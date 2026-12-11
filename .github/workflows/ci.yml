@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust-sdd-bdd-tdd:
+    name: Rust fmt, clippy, unit, contract & BDD tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
+        run: cargo test --workspace
+
+  python-wheel-smoke:
+    name: Build maturin wheel & verify Python 3.12+ zero-dep wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build maturin wheel
+        run: |
+          python3 -m pip install --upgrade pip maturin
+          maturin build --release --out dist
+      - name: Verify zero-dependency py3-none wheel
+        run: python3 tests/wheel_smoke.py dist/adrkit-*.whl

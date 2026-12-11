@@ -1,0 +1,22 @@
+[package]
+name = "adrkit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Core zero-IO domain model, configuration, schema contracts, and ADR lifecycle primitives"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+toml = "0.8"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+proptest = "1.5"
+tempfile = "3.10"

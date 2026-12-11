@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adrkit.dev/schemas/v1/context-bundle.schema.json",
+  "title": "AgentContextBundle",
+  "type": "object",
+  "required": [
+    "queried_paths",
+    "token_budget",
+    "token_estimate",
+    "truncated",
+    "active_decisions",
+    "do_not_follow"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "queried_paths": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "diff_base": {
+      "type": ["string", "null"]
+    },
+    "token_budget": {
+      "type": "integer",
+      "minimum": 100
+    },
+    "token_estimate": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "active_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "status", "path", "matched_by", "decision_summary"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[0-9]{4}$" },
+          "title": { "type": "string" },
+          "status": { "type": "string", "const": "accepted" },
+          "archetype": { "type": "string" },
+          "path": { "type": "string" },
+          "matched_by": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "owners": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "review_after": { "type": ["string", "null"], "format": "date" },
+          "decision_summary": { "type": "string" },
+          "key_consequences": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "do_not_follow": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "status", "path", "notice"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "string", "enum": ["rejected", "deprecated", "superseded"] },
+          "superseded_by": { "type": ["string", "null"] },
+          "path": { "type": "string" },
+          "notice": { "type": "string" }
+        }
+      }
+    }
+  }
+}

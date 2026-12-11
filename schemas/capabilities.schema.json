@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adrkit.dev/schemas/v1/capabilities.schema.json",
+  "title": "AdrCapabilitiesReport",
+  "type": "object",
+  "required": [
+    "binary_name",
+    "invoked_as",
+    "version",
+    "non_interactive",
+    "supported_personas",
+    "supported_formats",
+    "commands",
+    "audit_rules",
+    "resolved_config"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "binary_name": {
+      "type": "string",
+      "const": "adrkit"
+    },
+    "invoked_as": {
+      "type": "string",
+      "enum": ["adr", "pyadr", "git-adr"]
+    },
+    "version": {
+      "type": "string"
+    },
+    "non_interactive": {
+      "type": "boolean"
+    },
+    "supported_personas": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["adr", "pyadr", "git-adr"]
+      }
+    },
+    "supported_formats": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "summary"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "status": { "type": "string", "enum": ["ready", "planned"] },
+          "milestone": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "audit_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule_id", "name", "default_severity", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "rule_id": { "type": "string", "pattern": "^ADR[0-9]{3}$" },
+          "name": { "type": "string" },
+          "default_severity": { "type": "string", "enum": ["error", "warning", "info"] },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "resolved_config": {
+      "type": "object",
+      "required": [
+        "repo_root",
+        "records_dir",
+        "config_source",
+        "id_strategy",
+        "default_archetype",
+        "max_proposed_age_days",
+        "scan_code_refs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "repo_root": { "type": "string" },
+        "records_dir": { "type": "string" },
+        "config_source": {
+          "type": "string",
+          "enum": ["env", "toml", "pyproject", "legacy_ini", "default"]
+        },
+        "id_strategy": {
+          "type": "string",
+          "enum": ["draft_xxxx", "sequential"]
+        },
+        "default_archetype": { "type": "string" },
+        "template_pack_dir": { "type": ["string", "null"] },
+        "strict_after_id": { "type": ["integer", "null"], "minimum": 0 },
+        "strict_after_date": { "type": ["string", "null"] },
+        "max_proposed_age_days": { "type": "integer", "minimum": 1 },
+        "scan_code_refs": { "type": "boolean" },
+        "base_branch": { "type": "string" }
+      }
+    }
+  }
+}

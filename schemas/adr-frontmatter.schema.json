@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adrkit.dev/schemas/v1/adr-frontmatter.schema.json",
+  "title": "ADRFormatV2Frontmatter",
+  "type": "object",
+  "required": ["status", "date"],
+  "additionalProperties": true,
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["proposed", "accepted", "rejected", "deprecated", "superseded"]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "archetype": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "default": "default"
+    },
+    "owners": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "deciders": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "affects": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "review_after": {
+      "type": ["string", "null"],
+      "format": "date"
+    },
+    "supersedes": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[0-9]{4}$" }
+    },
+    "superseded_by": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}$"
+    },
+    "relates_to": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[0-9]{4}$" }
+    },
+    "deprecation_reason": {
+      "type": ["string", "null"]
+    }
+  }
+}
