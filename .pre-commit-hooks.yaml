@@ -1,0 +1,23 @@
+- id: adr-audit
+  name: Audit ADRs (adrkit)
+  description: Validate ADR formatting, archetype schemas, expiration dates, and link integrity
+  entry: adr audit
+  language: python
+  pass_filenames: false
+  always_run: true
+
+- id: adr-pre-merge
+  name: Pre-merge ADR checks (adrkit)
+  description: Ensure no unaccepted XXXX/proposed ADRs are merged onto protected branches
+  entry: adr audit --pre-merge
+  language: python
+  pass_filenames: false
+  always_run: true
+
+- id: pyadr-check-adr-repo
+  name: Check ADR repository (pyadr drop-in shim)
+  description: Drop-in replacement for pyadr check-adr-repo
+  entry: pyadr check-adr-repo
+  language: python
+  pass_filenames: false
+  always_run: true

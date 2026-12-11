@@ -1,0 +1,7 @@
+records_dir = "docs/adr"
+default_archetype = "default"
+id_strategy = "draft-xxxx"
+
+[audit]
+max_proposed_age_days = 30
+scan_code_refs = true
