@@ -289,173 +289,172 @@ pub struct CapabilitiesReport {
     pub resolved_config: ResolvedConfigSummary,
 }
 
+const READY_M0_COMMANDS: &[(&str, &str)] = &[
+    (
+        "capabilities",
+        "Emit self-describing CLI capabilities, rules, and resolved repository config",
+    ),
+    (
+        "schema",
+        "Serve embedded Draft 2020-12 JSON Schemas offline",
+    ),
+    (
+        "config",
+        "Inspect resolved repository configuration and source tier",
+    ),
+    (
+        "mcp",
+        "Run zero-extra-dependency JSON-RPC 2.0 MCP server over stdio",
+    ),
+];
+
+const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[
+    (
+        "init",
+        "M2",
+        "Initialize ADR repository directory, templates, and optional agent skills",
+    ),
+    (
+        "propose",
+        "M2",
+        "Create a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)",
+    ),
+    (
+        "accept",
+        "M2",
+        "Accept a proposed ADR and assign its sequential numeric ID",
+    ),
+    (
+        "reject",
+        "M2",
+        "Reject a proposed ADR and assign its sequential numeric ID",
+    ),
+    (
+        "deprecate",
+        "M2",
+        "Mark an accepted ADR as deprecated with date and reason",
+    ),
+    (
+        "supersede",
+        "M2",
+        "Atomically supersede an accepted ADR with bidirectional DAG validation",
+    ),
+    (
+        "index",
+        "M2",
+        "Regenerate index.md across all statuses with optional Mermaid lineage",
+    ),
+    (
+        "audit",
+        "M3",
+        "Run ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
+    ),
+    (
+        "context",
+        "M4",
+        "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
+    ),
+];
+
+const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
+    (
+        "ADR001",
+        "Duplicate ID",
+        AuditSeverity::Error,
+        "Two or more numbered ADRs share the same 4-digit ID prefix.",
+    ),
+    (
+        "ADR002",
+        "Filename / Slug Drift",
+        AuditSeverity::Error,
+        "Filename prefix disagrees with status or slug mismatches # Title.",
+    ),
+    (
+        "ADR003",
+        "Missing Core Metadata",
+        AuditSeverity::Error,
+        "Record lacks parseable title, valid status, or ISO-8601 date.",
+    ),
+    (
+        "ADR004",
+        "Archetype Schema Violation",
+        AuditSeverity::Error,
+        "Frontmatter field, TTL bound, or Markdown heading violates archetype schema.yaml.",
+    ),
+    (
+        "ADR005",
+        "Unfilled Boilerplate",
+        AuditSeverity::Error,
+        "Record still contains template placeholders such as TBD, TODO, or YYYY-MM-DD.",
+    ),
+    (
+        "ADR006",
+        "Proposed ADR on Protected Branch",
+        AuditSeverity::Error,
+        "Blocks merging proposed or XXXX- draft ADRs under --pre-merge.",
+    ),
+    (
+        "ADR007",
+        "Stale Proposal",
+        AuditSeverity::Warning,
+        "Proposed ADR exceeds configured max_proposed_age_days.",
+    ),
+    (
+        "ADR008",
+        "Expired Decision or Waiver",
+        AuditSeverity::Warning,
+        "Accepted record has review_after earlier than current date.",
+    ),
+    (
+        "ADR009",
+        "Broken or Cyclic Supersession Link",
+        AuditSeverity::Error,
+        "Supersession link target is missing, asymmetric, non-accepted, or cyclic.",
+    ),
+    (
+        "ADR010",
+        "Dead affects Path Glob",
+        AuditSeverity::Warning,
+        "Glob pattern in frontmatter affects matches zero repository files.",
+    ),
+    (
+        "ADR011",
+        "Stale In-Code Reference",
+        AuditSeverity::Warning,
+        "Source comment citing ADR-NNNN points to rejected, deprecated, superseded, or missing ADR.",
+    ),
+];
+
 pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
-    vec![
-        CommandDescriptor {
-            name: "capabilities".to_string(),
+    let ready = READY_M0_COMMANDS
+        .iter()
+        .map(|(name, summary)| CommandDescriptor {
+            name: (*name).to_string(),
             status: CommandStatus::Ready,
             milestone: "M0".to_string(),
-            summary: "Emit self-describing CLI capabilities, rules, and resolved repository config"
-                .to_string(),
-        },
-        CommandDescriptor {
-            name: "schema".to_string(),
-            status: CommandStatus::Ready,
-            milestone: "M0".to_string(),
-            summary: "Serve embedded Draft 2020-12 JSON Schemas offline".to_string(),
-        },
-        CommandDescriptor {
-            name: "config".to_string(),
-            status: CommandStatus::Ready,
-            milestone: "M0".to_string(),
-            summary: "Inspect resolved repository configuration and source tier".to_string(),
-        },
-        CommandDescriptor {
-            name: "mcp".to_string(),
-            status: CommandStatus::Ready,
-            milestone: "M0".to_string(),
-            summary: "Run zero-extra-dependency JSON-RPC 2.0 MCP server over stdio".to_string(),
-        },
-        CommandDescriptor {
-            name: "init".to_string(),
+            summary: (*summary).to_string(),
+        });
+    let planned = PLANNED_COMMANDS
+        .iter()
+        .map(|(name, milestone, summary)| CommandDescriptor {
+            name: (*name).to_string(),
             status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Initialize ADR repository directory, templates, and optional agent skills"
-                .to_string(),
-        },
-        CommandDescriptor {
-            name: "propose".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Create a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)".to_string(),
-        },
-        CommandDescriptor {
-            name: "accept".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Accept a proposed ADR and assign its sequential numeric ID".to_string(),
-        },
-        CommandDescriptor {
-            name: "reject".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Reject a proposed ADR and assign its sequential numeric ID".to_string(),
-        },
-        CommandDescriptor {
-            name: "deprecate".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Mark an accepted ADR as deprecated with date and reason".to_string(),
-        },
-        CommandDescriptor {
-            name: "supersede".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Atomically supersede an accepted ADR with bidirectional DAG validation"
-                .to_string(),
-        },
-        CommandDescriptor {
-            name: "index".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M2".to_string(),
-            summary: "Regenerate index.md across all statuses with optional Mermaid lineage"
-                .to_string(),
-        },
-        CommandDescriptor {
-            name: "audit".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M3".to_string(),
-            summary: "Run ADR001-ADR011 governance and schema audits (text/json/sarif/github)"
-                .to_string(),
-        },
-        CommandDescriptor {
-            name: "context".to_string(),
-            status: CommandStatus::Planned,
-            milestone: "M4".to_string(),
-            summary:
-                "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff"
-                    .to_string(),
-        },
-    ]
+            milestone: (*milestone).to_string(),
+            summary: (*summary).to_string(),
+        });
+    ready.chain(planned).collect()
 }
 
 pub fn builtin_rule_catalog() -> Vec<RuleCatalogEntry> {
-    vec![
-        RuleCatalogEntry {
-            rule_id: "ADR001".to_string(),
-            name: "Duplicate ID".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Two or more numbered ADRs share the same 4-digit ID prefix.".to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR002".to_string(),
-            name: "Filename / Slug Drift".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Filename prefix disagrees with status or slug mismatches # Title."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR003".to_string(),
-            name: "Missing Core Metadata".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Record lacks parseable title, valid status, or ISO-8601 date."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR004".to_string(),
-            name: "Archetype Schema Violation".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Frontmatter field, TTL bound, or Markdown heading violates archetype schema.yaml."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR005".to_string(),
-            name: "Unfilled Boilerplate".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Record still contains template placeholders such as TBD, TODO, or YYYY-MM-DD."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR006".to_string(),
-            name: "Proposed ADR on Protected Branch".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Blocks merging proposed or XXXX- draft ADRs under --pre-merge."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR007".to_string(),
-            name: "Stale Proposal".to_string(),
-            default_severity: AuditSeverity::Warning,
-            description: "Proposed ADR exceeds configured max_proposed_age_days.".to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR008".to_string(),
-            name: "Expired Decision or Waiver".to_string(),
-            default_severity: AuditSeverity::Warning,
-            description: "Accepted record has review_after earlier than current date.".to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR009".to_string(),
-            name: "Broken or Cyclic Supersession Link".to_string(),
-            default_severity: AuditSeverity::Error,
-            description: "Supersession link target is missing, asymmetric, non-accepted, or cyclic."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR010".to_string(),
-            name: "Dead affects Path Glob".to_string(),
-            default_severity: AuditSeverity::Warning,
-            description: "Glob pattern in frontmatter affects matches zero repository files."
-                .to_string(),
-        },
-        RuleCatalogEntry {
-            rule_id: "ADR011".to_string(),
-            name: "Stale In-Code Reference".to_string(),
-            default_severity: AuditSeverity::Warning,
-            description: "Source comment citing ADR-NNNN points to rejected, deprecated, superseded, or missing ADR."
-                .to_string(),
-        },
-    ]
+    AUDIT_RULES
+        .iter()
+        .map(|(rule_id, name, severity, description)| RuleCatalogEntry {
+            rule_id: (*rule_id).to_string(),
+            name: (*name).to_string(),
+            default_severity: *severity,
+            description: (*description).to_string(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
