@@ -103,28 +103,28 @@ fn validate_against_schema(val: &Value, schema: &Value, path: &str) {
     }
 }
 
+fn run_adr_json(args: &[&str]) -> (bool, Value) {
+    let output = Command::new(env!("CARGO_BIN_EXE_adr"))
+        .args(args)
+        .output()
+        .expect("run adr binary");
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| {
+        panic!(
+            "invalid JSON stdout for {args:?}: {e}\nstderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+    });
+    (output.status.success(), json)
+}
+
 #[test]
 fn capabilities_json_conforms_to_envelope_and_capabilities_schemas() {
     let envelope_schema = load_schema("cli-envelope.schema.json");
     let capabilities_schema = load_schema("capabilities.schema.json");
+    let root = workspace_root().to_str().unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_adr"))
-        .args([
-            "--repo-root",
-            workspace_root().to_str().unwrap(),
-            "capabilities",
-            "--json",
-        ])
-        .output()
-        .expect("run adr capabilities --json");
-
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let envelope: Value = serde_json::from_slice(&output.stdout).expect("valid JSON envelope");
+    let (ok, envelope) = run_adr_json(&["--repo-root", root, "capabilities", "--json"]);
+    assert!(ok);
     validate_against_schema(&envelope, &envelope_schema, "$");
     assert_eq!(envelope["ok"], true);
     validate_against_schema(&envelope["data"], &capabilities_schema, "$.data");
@@ -142,28 +142,39 @@ fn capabilities_json_conforms_to_envelope_and_capabilities_schemas() {
 #[test]
 fn config_json_and_error_envelopes_conform_to_cli_envelope_schema() {
     let envelope_schema = load_schema("cli-envelope.schema.json");
+    let root = workspace_root().to_str().unwrap();
 
-    let ok_out = Command::new(env!("CARGO_BIN_EXE_adr"))
-        .args([
-            "--repo-root",
-            workspace_root().to_str().unwrap(),
-            "config",
-            "--json",
-        ])
-        .output()
-        .expect("run adr config --json");
-    assert!(ok_out.status.success());
-    let ok_env: Value = serde_json::from_slice(&ok_out.stdout).expect("valid JSON");
+    let (ok, ok_env) = run_adr_json(&["--repo-root", root, "config", "--json"]);
+    assert!(ok);
     validate_against_schema(&ok_env, &envelope_schema, "$");
     assert_eq!(ok_env["data"]["config_source"], "toml");
 
-    let err_out = Command::new(env!("CARGO_BIN_EXE_adr"))
-        .args(["schema", "nonexistent-schema", "--json"])
-        .output()
-        .expect("run adr schema nonexistent --json");
-    assert!(!err_out.status.success());
-    let err_env: Value = serde_json::from_slice(&err_out.stdout).expect("valid failure JSON");
+    let (err_ok, err_env) = run_adr_json(&["schema", "nonexistent-schema", "--json"]);
+    assert!(!err_ok);
     validate_against_schema(&err_env, &envelope_schema, "$");
     assert_eq!(err_env["ok"], false);
     assert!(!err_env["diagnostics"].as_array().expect("diags").is_empty());
+}
+
+#[test]
+fn inspect_and_list_conform_to_envelope_and_adr_record_schemas() {
+    let envelope_schema = load_schema("cli-envelope.schema.json");
+    let record_schema = load_schema("adr-record.schema.json");
+    let root = workspace_root().to_str().unwrap();
+
+    let (ok_inspect, inspect_env) =
+        run_adr_json(&["--repo-root", root, "inspect", "0001", "--json"]);
+    assert!(ok_inspect);
+    validate_against_schema(&inspect_env, &envelope_schema, "$");
+    validate_against_schema(&inspect_env["data"], &record_schema, "$.data");
+    assert_eq!(inspect_env["data"]["numeric_id"], "0001");
+
+    let (ok_list, list_env) = run_adr_json(&["--repo-root", root, "list", "--json"]);
+    assert!(ok_list);
+    validate_against_schema(&list_env, &envelope_schema, "$");
+    let records = list_env["data"].as_array().expect("records array");
+    assert_eq!(records.len(), 3);
+    for (idx, rec) in records.iter().enumerate() {
+        validate_against_schema(rec, &record_schema, &format!("$.data[{idx}]"));
+    }
 }

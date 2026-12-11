@@ -1,8 +1,8 @@
 # SDD Spec 001: Dual Format Parser, Config Resolution & Atomic Writer
 
 **Milestone:** M1  
-**Schemas:** [adr-frontmatter.schema.json](../schemas/adr-frontmatter.schema.json)  
-**BDD Suites:** `tests/features/pyadr_compat.feature`, `tests/features/m0_foundation.feature`
+**Schemas:** [adr-frontmatter.schema.json](../schemas/adr-frontmatter.schema.json), [adr-record.schema.json](../schemas/adr-record.schema.json)  
+**BDD Suites:** `tests/features/m1_dual_parser.feature`, `tests/features/pyadr_compat.feature`, `tests/features/m0_foundation.feature`
 
 ## 1. Purpose
 
@@ -19,16 +19,18 @@ Configuration resolves from highest to lowest precedence:
 5. Legacy `.adr` INI file (`[adr]` `records-dir = ...`)
 6. Defaults (`records_dir = "docs/adr"`, `id_strategy = "draft_xxxx"`, `default_archetype = "default"`, `max_proposed_age_days = 30`, `scan_code_refs = true`, `base_branch = "main"`)
 
-## 3. Dual Parsing Rules
+## 3. Dual Parsing Rules & `ADR003` Diagnostics
 
 ### 3.1 Format v2 (YAML Frontmatter)
 * Triggered when file begins with `---\n` (or `---\r\n`) followed by a closing `---` fence.
-* Frontmatter deserialized via `serde_yaml` into `AdrFrontmatter` validating against `schemas/adr-frontmatter.schema.json`.
-* Markdown body scanned with `pulldown-cmark::Parser::into_offset_iter()`. Byte offsets map via precomputed newline byte index to exact 1-indexed `(line_start, line_end)` spans for every heading and section.
+* Frontmatter deserialized via `serde_yaml` into `AdrFrontmatter` validating against `schemas/adr-frontmatter.schema.json`; `date` and optional `review_after` validate strictly as calendar `YYYY-MM-DD` dates.
+* Unclosed fences, YAML parse failures, or invalid dates emit an `ADR003` diagnostic with exact 1-indexed line numbers (`line_start`/`line_end`) and remediation hints.
+* Markdown body scanned with `pulldown-cmark::Parser::into_offset_iter()`. Byte offsets map via precomputed newline byte index to exact 1-indexed `(line_start, line_end)` spans for every heading and section (`##`–`######`).
 
 ### 3.2 Format v1 (`pyadr` / MADR 2.1.2 Bullet Metadata)
 * Auto-detected when no leading YAML frontmatter fence is present.
-* Extracts first `# <Title>` heading, `* Status: <status> [optional phrase]`, `* Date: YYYY-MM-DD`, and optional `* Deciders: ...` lines while preserving byte-exact line spans.
+* Extracts first `# <Title>` heading, `* Status: <status> [optional phrase]`, `* Date: YYYY-MM-DD`, and optional `* Deciders: ...` lines (supporting `* ` or `- ` Markdown bullets) while preserving exact line numbers and relationship hints (`superseded by NNNN`, `supersedes NNNN`, `deprecated: <reason>`).
+* Missing `# Title`, missing/invalid `* Status:`, or missing/invalid `* Date:` triggers an `ADR003` diagnostic with exit code `1`.
 
 ### 3.3 Unicode Slugification (`slug::slugify`)
 * Applies Unicode NFKD normalization, strips combining diacritics, folds to ASCII lowercase `[a-z0-9]`, collapses non-alphanumeric runs to single `-`, and trims leading/trailing `-`.
@@ -36,6 +38,14 @@ Configuration resolves from highest to lowest precedence:
 
 ## 4. Format-Preserving & Atomic Writes
 
-* Mutating a Format v1 record (`accept`, `reject`, `deprecate`, `supersede`) updates `* Status:`, `* Date:`, and relationship phrases in-place without reformatting the rest of the Markdown file (`Invariant I4`).
-* Conversion from Format v1 to Format v2 occurs only via `adr migrate --to-v2`.
-* File writes stage into a same-directory temporary file and atomically rename over the target path.
+* Mutating a Format v1 record (`accept`, `reject`, `deprecate`, `supersede`) updates `# <Title>`, `* Status:`, and `* Date:` in-place without reformatting the rest of the Markdown file (`Invariant I4`).
+* Mutating a Format v2 record updates YAML frontmatter fields while preserving the Markdown body below `# <Title>` verbatim.
+* Conversion from Format v1 to Format v2 occurs only via `migrate_v1_to_v2` (`adr migrate --to-v2`).
+* File writes stage into a same-directory `NamedTempFile` and atomically persist over the target path.
+
+## 5. CLI & MCP Surface Exposed in M1
+
+* `adr inspect <id_or_path> [--json]`: Resolves direct file path, 4-digit numeric ID / integer (e.g. `42` -> `0042-*`), or filename stem/slug and emits `AdrRecord` conforming to `schemas/adr-record.schema.json`.
+* `adr list [--status <status>] [--json]`: Discovers `*.md` records under `records_dir` (excluding `index.md`, `README.md`, `template.md`), parses all files, optionally filters by status, and emits `Vec<AdrRecord>` (or aggregated `ADR003` diagnostics with exit code `1`).
+* MCP stdio tools: `adr_get(id_or_path)` and `adr_list(status?)`.
+

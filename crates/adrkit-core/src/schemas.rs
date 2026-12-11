@@ -6,6 +6,7 @@ pub enum SchemaKind {
     Envelope,
     Context,
     Capabilities,
+    Record,
 }
 
 impl SchemaKind {
@@ -15,6 +16,7 @@ impl SchemaKind {
             "envelope" | "cli-envelope" => Some(Self::Envelope),
             "context" | "context-bundle" => Some(Self::Context),
             "capabilities" => Some(Self::Capabilities),
+            "record" | "adr-record" => Some(Self::Record),
             _ => None,
         }
     }
@@ -25,6 +27,7 @@ impl SchemaKind {
             Self::Envelope => include_str!("../../../schemas/cli-envelope.schema.json"),
             Self::Context => include_str!("../../../schemas/context-bundle.schema.json"),
             Self::Capabilities => include_str!("../../../schemas/capabilities.schema.json"),
+            Self::Record => include_str!("../../../schemas/adr-record.schema.json"),
         }
     }
 
@@ -44,6 +47,7 @@ mod tests {
             SchemaKind::Envelope,
             SchemaKind::Context,
             SchemaKind::Capabilities,
+            SchemaKind::Record,
         ] {
             let parsed = kind.to_value().expect("schema JSON parses cleanly");
             assert_eq!(

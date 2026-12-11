@@ -1,0 +1,297 @@
+use std::io::Write as _;
+use std::path::Path;
+
+use tempfile::NamedTempFile;
+
+use crate::models::{AdrFrontmatter, AdrStatus, FormatVersion};
+
+use super::frontmatter_v2::{has_frontmatter_prefix, split_frontmatter};
+use super::lines::is_valid_iso_date;
+use super::{parse_adr_str, ParseError};
+
+#[derive(Debug, Clone, Default)]
+pub struct MutationPatch {
+    pub title: Option<String>,
+    pub status: Option<AdrStatus>,
+    pub date: Option<String>,
+    pub superseded_by: Option<String>,
+    pub add_supersedes: Vec<String>,
+    pub deprecation_reason: Option<String>,
+}
+
+fn line_ending_of(raw: &str) -> &'static str {
+    if raw.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
+fn format_v1_status_value(patch: &MutationPatch, existing_line: &str) -> String {
+    let status = patch.status.unwrap_or(AdrStatus::Proposed);
+    if status == AdrStatus::Superseded {
+        if let Some(ref target) = patch.superseded_by {
+            return format!("superseded by ADR-{target}");
+        }
+    }
+    if status == AdrStatus::Deprecated {
+        if let Some(ref reason) = patch.deprecation_reason {
+            if !reason.trim().is_empty() {
+                return format!("deprecated: {}", reason.trim());
+            }
+        }
+    }
+    if patch.status.is_none() {
+        if let Some((_, val)) = existing_line.split_once(':') {
+            return val.trim().to_string();
+        }
+    }
+    status.as_str().to_string()
+}
+
+fn patch_v1(raw: &str, patch: &MutationPatch) -> String {
+    let eol = line_ending_of(raw);
+    let had_trailing_nl = raw.ends_with('\n');
+    let mut updated_title = false;
+    let mut out_lines = Vec::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim_start();
+        if !updated_title && trimmed.starts_with("# ") {
+            updated_title = true;
+            if let Some(ref new_title) = patch.title {
+                out_lines.push(format!("# {new_title}"));
+                continue;
+            }
+        }
+        if let Some(bullet) = trimmed
+            .strip_prefix("* ")
+            .or_else(|| trimmed.strip_prefix("- "))
+        {
+            let marker = if trimmed.starts_with("* ") {
+                "* "
+            } else {
+                "- "
+            };
+            if let Some((k, _)) = bullet.split_once(':') {
+                let key = k.trim().to_ascii_lowercase();
+                if key == "status" && (patch.status.is_some() || patch.superseded_by.is_some()) {
+                    let val = format_v1_status_value(patch, bullet);
+                    out_lines.push(format!("{marker}Status: {val}"));
+                    continue;
+                }
+                if key == "date" {
+                    if let Some(ref new_date) = patch.date {
+                        out_lines.push(format!("{marker}Date: {new_date}"));
+                        continue;
+                    }
+                }
+            }
+        }
+        out_lines.push(line.to_string());
+    }
+
+    let mut result = out_lines.join(eol);
+    if had_trailing_nl {
+        result.push_str(eol);
+    }
+    result
+}
+
+fn replace_h1_title(body: &str, new_title: &str, eol: &str) -> String {
+    let had_trailing_nl = body.ends_with('\n');
+    let mut replaced = false;
+    let mut lines = Vec::new();
+    for line in body.lines() {
+        if !replaced && line.trim_start().starts_with("# ") {
+            replaced = true;
+            lines.push(format!("# {new_title}"));
+        } else {
+            lines.push(line.to_string());
+        }
+    }
+    let mut out = lines.join(eol);
+    if had_trailing_nl {
+        out.push_str(eol);
+    }
+    out
+}
+
+fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
+    let split = split_frontmatter(raw, "<memory>")?;
+    let mut fm: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(|err| {
+        ParseError::adr003(
+            "<memory>",
+            split.yaml_start_line,
+            format!("Invalid YAML frontmatter during write: {err}"),
+            "Fix malformed YAML frontmatter before mutating.",
+        )
+    })?;
+
+    if let Some(status) = patch.status {
+        fm.status = status;
+    }
+    if let Some(ref date) = patch.date {
+        if !is_valid_iso_date(date) {
+            return Err(ParseError::adr003(
+                "<memory>",
+                split.yaml_start_line,
+                format!("Invalid ISO date '{date}' in mutation patch."),
+                "Provide a valid YYYY-MM-DD calendar date.",
+            ));
+        }
+        fm.date = date.clone();
+    }
+    if let Some(ref sup_by) = patch.superseded_by {
+        fm.superseded_by = Some(sup_by.clone());
+    }
+    for old_id in &patch.add_supersedes {
+        if !fm.supersedes.contains(old_id) {
+            fm.supersedes.push(old_id.clone());
+        }
+    }
+    if let Some(ref reason) = patch.deprecation_reason {
+        fm.deprecation_reason = Some(reason.clone());
+    }
+
+    let yaml = serde_yaml::to_string(&fm).map_err(|err| {
+        ParseError::adr003(
+            "<memory>",
+            1,
+            format!("Failed to serialize YAML frontmatter: {err}"),
+            "Ensure all metadata values serialize cleanly to YAML.",
+        )
+    })?;
+    let eol = line_ending_of(raw);
+    let body = match patch.title {
+        Some(ref new_title) => replace_h1_title(split.body, new_title, eol),
+        None => split.body.to_string(),
+    };
+
+    Ok(format!("---{eol}{yaml}---{eol}{body}"))
+}
+
+pub fn apply_patch(
+    raw: &str,
+    format: FormatVersion,
+    patch: &MutationPatch,
+) -> Result<String, ParseError> {
+    match format {
+        FormatVersion::V1Madr2 => Ok(patch_v1(raw, patch)),
+        FormatVersion::V2Frontmatter => patch_v2(raw, patch),
+    }
+}
+
+pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError> {
+    if has_frontmatter_prefix(raw) {
+        return Ok(raw.to_string());
+    }
+    let rec = parse_adr_str(raw, file_path)?;
+    let mut fm = rec.frontmatter;
+    if fm.archetype == "legacy-madr2" {
+        fm.archetype = "default".to_string();
+    }
+    let yaml = serde_yaml::to_string(&fm).map_err(|err| {
+        ParseError::adr003(
+            file_path,
+            1,
+            format!("Failed to serialize migrated frontmatter: {err}"),
+            "Verify ADR metadata fields before migration.",
+        )
+    })?;
+
+    let eol = line_ending_of(raw);
+    let mut seen_h1 = false;
+    let mut in_meta_header = false;
+    let mut body_lines = Vec::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim_start();
+        if !seen_h1 && trimmed.starts_with("# ") {
+            seen_h1 = true;
+            in_meta_header = true;
+            body_lines.push(line.to_string());
+            continue;
+        }
+        if in_meta_header {
+            if trimmed.starts_with("## ") {
+                in_meta_header = false;
+            } else if let Some(bullet) = trimmed
+                .strip_prefix("* ")
+                .or_else(|| trimmed.strip_prefix("- "))
+            {
+                if let Some((k, _)) = bullet.split_once(':') {
+                    let key = k.trim().trim_matches('*').trim().to_ascii_lowercase();
+                    if matches!(key.as_str(), "status" | "date" | "deciders") {
+                        continue;
+                    }
+                }
+            }
+        }
+        body_lines.push(line.to_string());
+    }
+
+    let mut body = body_lines.join(eol);
+    if raw.ends_with('\n') {
+        body.push_str(eol);
+    }
+
+    Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
+}
+
+pub fn atomic_write_str(target: &Path, content: &str) -> Result<(), std::io::Error> {
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    let mut tmp = NamedTempFile::new_in(parent)?;
+    tmp.write_all(content.as_bytes())?;
+    tmp.flush()?;
+    tmp.persist(target).map_err(|err| err.error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::parse_adr_str;
+    use tempfile::TempDir;
+
+    #[test]
+    fn format_preserving_v1_patch_leaves_body_untouched() {
+        let v1 = "# Use Rust\n\n* Status: proposed\n* Deciders: Alice\n* Date: 2026-01-01\n\n## Decision\n\nKeep formatting exact.\n";
+        let patch = MutationPatch {
+            status: Some(AdrStatus::Accepted),
+            date: Some("2026-12-11".to_string()),
+            ..Default::default()
+        };
+        let updated = apply_patch(v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        assert!(updated.contains("* Status: accepted"));
+        assert!(updated.contains("* Deciders: Alice"));
+        assert!(updated.contains("* Date: 2026-12-11"));
+        assert!(updated.ends_with("## Decision\n\nKeep formatting exact.\n"));
+        assert!(!has_frontmatter_prefix(&updated));
+    }
+
+    #[test]
+    fn migrate_v1_to_v2_preserves_metadata_and_strips_legacy_bullets() {
+        let v1 = "# Adopt Tooling\n\n* Status: accepted\n* Deciders: Alice, Bob\n* Date: 2026-05-01\n\n## Context\n\nOriginal prose.\n";
+        let migrated = migrate_v1_to_v2(v1, "docs/adr/0001-adopt-tooling.md").expect("migrate");
+        assert!(has_frontmatter_prefix(&migrated));
+        assert!(!migrated.contains("* Status:"));
+        let reparsed =
+            parse_adr_str(&migrated, "docs/adr/0001-adopt-tooling.md").expect("valid v2");
+        assert_eq!(reparsed.format_version, FormatVersion::V2Frontmatter);
+        assert_eq!(reparsed.frontmatter.status, AdrStatus::Accepted);
+        assert_eq!(reparsed.frontmatter.deciders, vec!["Alice", "Bob"]);
+        assert_eq!(reparsed.sections[0].body_markdown, "Original prose.");
+    }
+
+    #[test]
+    fn atomic_write_persists_cleanly_in_directory() {
+        let dir = TempDir::new().expect("tempdir");
+        let file = dir.path().join("0001-test.md");
+        atomic_write_str(&file, "hello adrkit\n").expect("atomic write");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "hello adrkit\n"
+        );
+    }
+}
