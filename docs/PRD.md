@@ -1,15 +1,15 @@
 # Product Requirements Document (PRD): `adrkeep`
 
-**Status:** Baseline v0.1 Charter (Normative Living Specs in [openspec/specs/](../openspec/specs/))  
+**Status:** Baseline v0.1 Charter (Normative Living Specs in [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/))  
 **Target Stack:** Rust static multi-call binary + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`, Python 3.10–3.15+ & polyglot)  
 **Companion Documents:**
 * Technical Architecture Overview: [SPEC.md](./SPEC.md)
 * Entity-Relationship Model & JSON Schemas: [ERD.md](./ERD.md)
-* Living Capability Specifications: [openspec/specs/](../openspec/specs/)
+* Living Capability Specifications: [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
 * Architecture Decision Records: [docs/adr/index.md](./adr/index.md)
 
 > [!NOTE]
-> `adrkeep` is governed by **SDD -> BDD -> TDD**. This PRD captures the v0.1 product baseline; authoritative behavioral requirements live in [`openspec/specs/`](../openspec/specs/) (per [ADR-0005](./adr/0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md)), wire contracts in [`schemas/`](../schemas/), and architectural decisions in [`docs/adr/`](./adr/).
+> `adrkeep` is governed by **SDD -> BDD -> TDD**. This PRD captures the v0.1 product baseline; authoritative behavioral requirements live in [`openspec/specs/`](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/) (per [ADR-0005](./adr/0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md)), wire contracts in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas/), and architectural decisions in [`docs/adr/`](./adr/index.md).
 
 ---
 
