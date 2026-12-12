@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adrkit.dev/schemas/v1/adr-record.schema.json",
+  "title": "AdrRecord",
+  "type": "object",
+  "required": [
+    "adr_uid",
+    "numeric_id",
+    "is_draft_xxxx",
+    "slug",
+    "file_path",
+    "format_version",
+    "title",
+    "frontmatter",
+    "sections",
+    "links",
+    "content_sha256"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "adr_uid": { "type": "string" },
+    "numeric_id": { "type": ["string", "null"] },
+    "is_draft_xxxx": { "type": "boolean" },
+    "slug": { "type": "string" },
+    "file_path": { "type": "string" },
+    "format_version": {
+      "type": "string",
+      "enum": ["v1_madr2", "v2_frontmatter"]
+    },
+    "title": { "type": "string" },
+    "frontmatter": {
+      "type": "object",
+      "required": ["status", "date"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["proposed", "accepted", "rejected", "deprecated", "superseded"]
+        },
+        "date": { "type": "string" },
+        "archetype": { "type": "string" },
+        "owners": { "type": "array", "items": { "type": "string" } },
+        "deciders": { "type": "array", "items": { "type": "string" } },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "affects": { "type": "array", "items": { "type": "string" } },
+        "review_after": { "type": ["string", "null"] },
+        "supersedes": { "type": "array", "items": { "type": "string" } },
+        "superseded_by": { "type": ["string", "null"] },
+        "relates_to": { "type": "array", "items": { "type": "string" } },
+        "deprecation_reason": { "type": ["string", "null"] }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "heading_level",
+          "heading_text",
+          "line_start",
+          "line_end",
+          "body_markdown"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "heading_level": { "type": "integer", "minimum": 1 },
+          "heading_text": { "type": "string" },
+          "line_start": { "type": "integer", "minimum": 1 },
+          "line_end": { "type": "integer", "minimum": 1 },
+          "body_markdown": { "type": "string" }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "target_numeric_id",
+          "relation_type",
+          "is_reciprocal",
+          "line_number"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "target_numeric_id": { "type": "string" },
+          "relation_type": {
+            "type": "string",
+            "enum": ["supersedes", "superseded_by", "relates_to", "amends"]
+          },
+          "is_reciprocal": { "type": "boolean" },
+          "line_number": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "content_sha256": { "type": "string" }
+  }
+}

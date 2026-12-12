@@ -10,6 +10,33 @@ pub enum AdrStatus {
     Superseded,
 }
 
+impl AdrStatus {
+    pub fn parse_token(raw: &str) -> Option<Self> {
+        let token = raw
+            .trim()
+            .trim_end_matches(|c: char| !c.is_ascii_alphanumeric())
+            .to_ascii_lowercase();
+        match token.as_str() {
+            "proposed" => Some(Self::Proposed),
+            "accepted" | "approved" => Some(Self::Accepted),
+            "rejected" => Some(Self::Rejected),
+            "deprecated" => Some(Self::Deprecated),
+            "superseded" | "superceded" => Some(Self::Superseded),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Accepted => "accepted",
+            Self::Rejected => "rejected",
+            Self::Deprecated => "deprecated",
+            Self::Superseded => "superseded",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FormatVersion {
@@ -289,22 +316,36 @@ pub struct CapabilitiesReport {
     pub resolved_config: ResolvedConfigSummary,
 }
 
-const READY_M0_COMMANDS: &[(&str, &str)] = &[
+const READY_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "capabilities",
+        "M0",
         "Emit self-describing CLI capabilities, rules, and resolved repository config",
     ),
     (
         "schema",
+        "M0",
         "Serve embedded Draft 2020-12 JSON Schemas offline",
     ),
     (
         "config",
+        "M0",
         "Inspect resolved repository configuration and source tier",
     ),
     (
         "mcp",
+        "M0",
         "Run zero-extra-dependency JSON-RPC 2.0 MCP server over stdio",
+    ),
+    (
+        "inspect",
+        "M1",
+        "Parse and inspect a Format v1 or Format v2 ADR record by ID, path, or slug",
+    ),
+    (
+        "list",
+        "M1",
+        "Discover and parse ADR records in the configured records directory",
     ),
 ];
 
@@ -425,24 +466,21 @@ const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     ),
 ];
 
-pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
-    let ready = READY_M0_COMMANDS
-        .iter()
-        .map(|(name, summary)| CommandDescriptor {
-            name: (*name).to_string(),
-            status: CommandStatus::Ready,
-            milestone: "M0".to_string(),
-            summary: (*summary).to_string(),
-        });
-    let planned = PLANNED_COMMANDS
-        .iter()
+fn map_commands(rows: &[(&str, &str, &str)], status: CommandStatus) -> Vec<CommandDescriptor> {
+    rows.iter()
         .map(|(name, milestone, summary)| CommandDescriptor {
             name: (*name).to_string(),
-            status: CommandStatus::Planned,
+            status,
             milestone: (*milestone).to_string(),
             summary: (*summary).to_string(),
-        });
-    ready.chain(planned).collect()
+        })
+        .collect()
+}
+
+pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
+    let mut all = map_commands(READY_COMMANDS, CommandStatus::Ready);
+    all.extend(map_commands(PLANNED_COMMANDS, CommandStatus::Planned));
+    all
 }
 
 pub fn builtin_rule_catalog() -> Vec<RuleCatalogEntry> {

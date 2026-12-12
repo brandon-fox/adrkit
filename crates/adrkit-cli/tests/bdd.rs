@@ -36,11 +36,28 @@ fn adr_bin_path() -> PathBuf {
 
 fn json_lookup<'a>(mut cur: &'a Value, path: &str) -> &'a Value {
     for part in path.split('.') {
-        cur = cur
-            .get(part)
-            .unwrap_or_else(|| panic!("missing JSON key '{part}' along '{path}' in {cur}"));
+        cur = match (cur, part.parse::<usize>()) {
+            (Value::Array(items), Ok(idx)) => items
+                .get(idx)
+                .unwrap_or_else(|| panic!("index {idx} out of bounds along '{path}' in {cur}")),
+            _ => cur
+                .get(part)
+                .unwrap_or_else(|| panic!("missing JSON key '{part}' along '{path}' in {cur}")),
+        };
     }
     cur
+}
+
+fn write_repo_file(root: &Path, filename: &str, content: &str) {
+    let target = root.join(filename);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).expect("create parent dirs");
+    }
+    let normalized = content
+        .strip_prefix("\r\n")
+        .or_else(|| content.strip_prefix('\n'))
+        .unwrap_or(content);
+    std::fs::write(&target, normalized).expect("write fixture file");
 }
 
 #[given("an isolated repository directory")]
@@ -60,12 +77,18 @@ fn given_isolated_repo_with_file(
         .as_ref()
         .expect("step docstring required")
         .as_str();
-    let target = dir.path().join(filename);
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).expect("create parent dirs");
-    }
-    std::fs::write(&target, content).expect("write fixture file");
+    write_repo_file(dir.path(), &filename, content);
     world.repo = Some(dir);
+}
+
+#[given(expr = "file {string} containing:")]
+fn given_additional_file(world: &mut AdrWorld, filename: String, step: &cucumber::gherkin::Step) {
+    let content = step
+        .docstring
+        .as_ref()
+        .expect("step docstring required")
+        .as_str();
+    write_repo_file(world.repo_path(), &filename, content);
 }
 
 #[when(expr = "I invoke the {string} entrypoint with args {string}")]
@@ -137,12 +160,45 @@ fn then_json_bool(world: &mut AdrWorld, path: String, expected: String) {
     assert_eq!(actual, expected_bool);
 }
 
+#[then(expr = "JSON path {string} has length {int}")]
+fn then_json_length(world: &mut AdrWorld, path: String, expected_len: usize) {
+    let val = world.json_output();
+    let arr = json_lookup(&val, &path)
+        .as_array()
+        .unwrap_or_else(|| panic!("expected array at '{path}'"));
+    assert_eq!(arr.len(), expected_len, "array at '{path}': {arr:?}");
+}
+
+#[then(expr = "JSON path {string} equals integer {int}")]
+fn then_json_int(world: &mut AdrWorld, path: String, expected: i64) {
+    let val = world.json_output();
+    let actual = json_lookup(&val, &path)
+        .as_i64()
+        .unwrap_or_else(|| panic!("expected integer at '{path}'"));
+    assert_eq!(actual, expected);
+}
+
+#[then(expr = "JSON path {string} contains string {string}")]
+fn then_json_contains(world: &mut AdrWorld, path: String, needle: String) {
+    let val = world.json_output();
+    let actual = json_lookup(&val, &path)
+        .as_str()
+        .unwrap_or_else(|| panic!("expected string at '{path}'"));
+    assert!(
+        actual.contains(&needle),
+        "expected '{actual}' at '{path}' to contain '{needle}'"
+    );
+}
+
 #[tokio::main]
 async fn main() {
     let features_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/features");
     AdrWorld::cucumber()
         .filter_run_and_exit(&features_dir, |feature, _rule, scenario| {
-            feature.tags.iter().any(|t| t == "m0") || scenario.tags.iter().any(|t| t == "m0")
+            let has_tag = |tag: &str| {
+                feature.tags.iter().any(|t| t == tag) || scenario.tags.iter().any(|t| t == tag)
+            };
+            has_tag("m0") || has_tag("m1")
         })
         .await;
 }

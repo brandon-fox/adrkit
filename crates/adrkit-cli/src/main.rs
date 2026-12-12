@@ -7,9 +7,10 @@ use std::process::ExitCode;
 
 use adrkit_core::config::ResolvedConfig;
 use adrkit_core::models::{
-    builtin_command_catalog, builtin_rule_catalog, AuditSeverity, CapabilitiesReport, CliEnvelope,
-    Diagnostic, InvocationPersona,
+    builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditSeverity, CapabilitiesReport,
+    CliEnvelope, Diagnostic, InvocationPersona,
 };
+use adrkit_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use adrkit_core::schemas::SchemaKind;
 use clap::{Parser, Subcommand};
 
@@ -41,7 +42,7 @@ enum Commands {
     /// Discover CLI commands, audit rules, and resolved configuration
     Capabilities,
 
-    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities)
+    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record)
     Schema {
         /// Schema target name
         name: String,
@@ -49,6 +50,19 @@ enum Commands {
 
     /// Display resolved repository configuration and precedence source
     Config,
+
+    /// Parse and inspect a single ADR record by numeric ID, slug, or file path
+    Inspect {
+        /// Numeric ID (e.g. 0042 or 42), filename stem, or file path
+        target: String,
+    },
+
+    /// Discover and list ADR records in the configured records directory
+    List {
+        /// Optional status filter (proposed|accepted|rejected|deprecated|superseded)
+        #[arg(long)]
+        status: Option<String>,
+    },
 
     /// Run built-in JSON-RPC 2.0 MCP server over stdio
     Mcp,
@@ -161,50 +175,207 @@ fn print_json_envelope<T: serde::Serialize>(envelope: &CliEnvelope<T>) {
     }
 }
 
+fn emit_diagnostics(
+    command: &str,
+    exit_code: i32,
+    json_mode: bool,
+    diagnostics: Vec<Diagnostic>,
+) -> ExitCode {
+    if json_mode {
+        let env: CliEnvelope<serde_json::Value> =
+            CliEnvelope::failure(command, exit_code, diagnostics);
+        print_json_envelope(&env);
+    } else {
+        for diag in diagnostics {
+            match (diag.file_path, diag.line_start) {
+                (Some(path), Some(line)) => {
+                    eprintln!("error [{}] {path}:{line}: {}", diag.code, diag.message);
+                }
+                (Some(path), None) => {
+                    eprintln!("error [{}] {path}: {}", diag.code, diag.message);
+                }
+                _ => eprintln!("error [{}]: {}", diag.code, diag.message),
+            }
+        }
+    }
+    ExitCode::from(exit_code.clamp(1, 255) as u8)
+}
+
 fn emit_config_error(
     command: &str,
     json_mode: bool,
     err: &adrkit_core::config::ConfigError,
 ) -> ExitCode {
-    let diag = Diagnostic {
-        code: "CONFIG_ERROR".to_string(),
-        severity: AuditSeverity::Error,
-        file_path: None,
-        line_start: None,
-        line_end: None,
-        message: err.to_string(),
-        remediation_hint: Some(
-            "Check .adr.toml, pyproject.toml [tool.adr], or .adr INI syntax.".to_string(),
-        ),
-    };
-    if json_mode {
-        let env: CliEnvelope<serde_json::Value> = CliEnvelope::failure(command, 2, vec![diag]);
-        print_json_envelope(&env);
-    } else {
-        eprintln!("error [CONFIG_ERROR]: {err}");
-    }
-    ExitCode::from(2)
+    emit_diagnostics(
+        command,
+        2,
+        json_mode,
+        vec![Diagnostic {
+            code: "CONFIG_ERROR".to_string(),
+            severity: AuditSeverity::Error,
+            file_path: None,
+            line_start: None,
+            line_end: None,
+            message: err.to_string(),
+            remediation_hint: Some(
+                "Check .adr.toml, pyproject.toml [tool.adr], or .adr INI syntax.".to_string(),
+            ),
+        }],
+    )
 }
 
 fn emit_planned_stub(command: &str, milestone: &str, json_mode: bool) -> ExitCode {
-    let msg = format!("Command '{command}' is scheduled for Milestone {milestone} and is not yet implemented in M0.");
-    let hint = format!("Run `adr capabilities --json` to inspect ready Milestone M0 commands; implement {milestone} next.");
-    let diag = Diagnostic {
-        code: "NOT_IMPLEMENTED_YET".to_string(),
-        severity: AuditSeverity::Error,
-        file_path: None,
-        line_start: None,
-        line_end: None,
-        message: msg.clone(),
-        remediation_hint: Some(hint),
+    let msg = format!(
+        "Command '{command}' is scheduled for Milestone {milestone} and is not yet implemented."
+    );
+    let hint = format!(
+        "Run `adr capabilities --json` to inspect ready commands; implement {milestone} next."
+    );
+    emit_diagnostics(
+        command,
+        2,
+        json_mode,
+        vec![Diagnostic {
+            code: "NOT_IMPLEMENTED_YET".to_string(),
+            severity: AuditSeverity::Error,
+            file_path: None,
+            line_start: None,
+            line_end: None,
+            message: msg,
+            remediation_hint: Some(hint),
+        }],
+    )
+}
+
+fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: bool) -> ExitCode {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let path = match resolve_adr_target(repo_root, &records_dir, target) {
+        Ok(p) => p,
+        Err(err) => {
+            return emit_diagnostics(
+                "inspect",
+                err.exit_code(),
+                json_mode,
+                vec![err.to_diagnostic()],
+            )
+        }
     };
-    if json_mode {
-        let env: CliEnvelope<serde_json::Value> = CliEnvelope::failure(command, 2, vec![diag]);
-        print_json_envelope(&env);
-    } else {
-        eprintln!("error [NOT_IMPLEMENTED_YET]: {msg}");
+
+    match parse_adr_file(repo_root, &path) {
+        Ok(record) => {
+            if json_mode {
+                let env = CliEnvelope::success("inspect", record);
+                print_json_envelope(&env);
+            } else {
+                let id_display = record.numeric_id.as_deref().unwrap_or("XXXX");
+                println!(
+                    "{id_display} | {} | {} | {:?} | {}",
+                    record.frontmatter.status.as_str(),
+                    record.frontmatter.date,
+                    record.format_version,
+                    record.title
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => emit_diagnostics(
+            "inspect",
+            err.exit_code(),
+            json_mode,
+            vec![err.to_diagnostic()],
+        ),
     }
-    ExitCode::from(2)
+}
+
+fn run_list(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    status_filter: Option<&str>,
+    json_mode: bool,
+) -> ExitCode {
+    let filter = match status_filter {
+        Some(raw) => match AdrStatus::parse_token(raw) {
+            Some(s) => Some(s),
+            None => {
+                return emit_diagnostics(
+                    "list",
+                    2,
+                    json_mode,
+                    vec![Diagnostic {
+                        code: "INVALID_STATUS".to_string(),
+                        severity: AuditSeverity::Error,
+                        file_path: None,
+                        line_start: None,
+                        line_end: None,
+                        message: format!("Invalid ADR status filter '{raw}'."),
+                        remediation_hint: Some(
+                            "Use one of: proposed, accepted, rejected, deprecated, superseded."
+                                .to_string(),
+                        ),
+                    }],
+                );
+            }
+        },
+        None => None,
+    };
+
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let paths = match discover_adr_files(&records_dir) {
+        Ok(p) => p,
+        Err(err) => {
+            return emit_diagnostics(
+                "list",
+                2,
+                json_mode,
+                vec![Diagnostic {
+                    code: "IO_ERROR".to_string(),
+                    severity: AuditSeverity::Error,
+                    file_path: Some(records_dir.display().to_string()),
+                    line_start: None,
+                    line_end: None,
+                    message: format!("Failed to scan records directory: {err}"),
+                    remediation_hint: Some(
+                        "Verify records_dir exists and is readable.".to_string(),
+                    ),
+                }],
+            );
+        }
+    };
+
+    let mut records = Vec::new();
+    let mut diagnostics = Vec::new();
+    for path in paths {
+        match parse_adr_file(repo_root, &path) {
+            Ok(rec) => {
+                if filter.is_none() || filter == Some(rec.frontmatter.status) {
+                    records.push(rec);
+                }
+            }
+            Err(err) => diagnostics.push(err.to_diagnostic()),
+        }
+    }
+
+    if !diagnostics.is_empty() {
+        return emit_diagnostics("list", 1, json_mode, diagnostics);
+    }
+
+    if json_mode {
+        let env = CliEnvelope::success("list", records);
+        print_json_envelope(&env);
+    } else if records.is_empty() {
+        println!("No matching ADR records found in '{}'.", cfg.records_dir);
+    } else {
+        for rec in &records {
+            let id_display = rec.numeric_id.as_deref().unwrap_or("XXXX");
+            println!(
+                "{id_display} | {:10} | {} | {}",
+                rec.frontmatter.status.as_str(),
+                rec.frontmatter.date,
+                rec.title
+            );
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn main() -> ExitCode {
@@ -240,8 +411,7 @@ fn main() -> ExitCode {
                 resolved_config: cfg.to_summary(),
             };
             if cli.json {
-                let env = CliEnvelope::success("capabilities", report);
-                print_json_envelope(&env);
+                print_json_envelope(&CliEnvelope::success("capabilities", report));
             } else {
                 println!(
                     "adrkit {} (invoked as '{}', records_dir='{}', source={:?})",
@@ -255,32 +425,27 @@ fn main() -> ExitCode {
         }
         Commands::Schema { name } => {
             let Some(kind) = SchemaKind::parse(&name) else {
-                let diag = Diagnostic {
-                    code: "UNKNOWN_SCHEMA".to_string(),
-                    severity: AuditSeverity::Error,
-                    file_path: None,
-                    line_start: None,
-                    line_end: None,
-                    message: format!("Unknown schema '{name}'."),
-                    remediation_hint: Some(
-                        "Use one of: frontmatter, envelope, context, capabilities.".to_string(),
-                    ),
-                };
-                if cli.json {
-                    let env: CliEnvelope<serde_json::Value> =
-                        CliEnvelope::failure("schema", 2, vec![diag]);
-                    print_json_envelope(&env);
-                } else {
-                    eprintln!("error [UNKNOWN_SCHEMA]: Unknown schema '{name}'. Valid options: frontmatter, envelope, context, capabilities.");
-                }
-                return ExitCode::from(2);
+                return emit_diagnostics(
+                    "schema",
+                    2,
+                    cli.json,
+                    vec![Diagnostic {
+                        code: "UNKNOWN_SCHEMA".to_string(),
+                        severity: AuditSeverity::Error,
+                        file_path: None,
+                        line_start: None,
+                        line_end: None,
+                        message: format!("Unknown schema '{name}'."),
+                        remediation_hint: Some(
+                            "Use one of: frontmatter, envelope, context, capabilities, record."
+                                .to_string(),
+                        ),
+                    }],
+                );
             };
             if cli.json {
                 match kind.to_value() {
-                    Ok(val) => {
-                        let env = CliEnvelope::success("schema", val);
-                        print_json_envelope(&env);
-                    }
+                    Ok(val) => print_json_envelope(&CliEnvelope::success("schema", val)),
                     Err(err) => {
                         eprintln!("internal schema error: {err}");
                         return ExitCode::from(2);
@@ -298,8 +463,7 @@ fn main() -> ExitCode {
             };
             let summary = cfg.to_summary();
             if cli.json {
-                let env = CliEnvelope::success("config", summary);
-                print_json_envelope(&env);
+                print_json_envelope(&CliEnvelope::success("config", summary));
             } else {
                 println!(
                     "repo_root = {}\nrecords_dir = {}\nconfig_source = {:?}\nid_strategy = {:?}\ndefault_archetype = {}\nbase_branch = {}",
@@ -312,6 +476,20 @@ fn main() -> ExitCode {
                 );
             }
             ExitCode::SUCCESS
+        }
+        Commands::Inspect { target } => {
+            let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
+                Ok(c) => c,
+                Err(err) => return emit_config_error("inspect", cli.json, &err),
+            };
+            run_inspect(&cli.repo_root, &cfg, &target, cli.json)
+        }
+        Commands::List { status } => {
+            let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
+                Ok(c) => c,
+                Err(err) => return emit_config_error("list", cli.json, &err),
+            };
+            run_list(&cli.repo_root, &cfg, status.as_deref(), cli.json)
         }
         Commands::Mcp => match adrkit_mcp::run_stdio(cli.repo_root) {
             Ok(()) => ExitCode::SUCCESS,
