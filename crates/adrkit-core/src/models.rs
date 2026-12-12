@@ -487,6 +487,16 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "M4",
         "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
     ),
+    (
+        "changelog",
+        "M5",
+        "Manage Keep a Changelog entries, .changes fragments, and release notes",
+    ),
+    (
+        "release",
+        "M5",
+        "Verify REL001-REL010 release-cut gates and execute synchronized version cuts",
+    ),
 ];
 
 const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[];

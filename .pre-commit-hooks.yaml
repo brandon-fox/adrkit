@@ -21,3 +21,11 @@
   language: python
   pass_filenames: false
   always_run: true
+
+- id: adr-release-gates
+  name: Release readiness gates (adrkit)
+  description: Evaluate changelog and version-sync gates REL001-REL010
+  entry: adr release gates --mode ci
+  language: python
+  pass_filenames: false
+  always_run: true

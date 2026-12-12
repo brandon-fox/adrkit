@@ -162,6 +162,103 @@ impl GitClient {
 
         Ok(paths.into_iter().collect())
     }
+
+    pub fn is_worktree_clean(&self) -> Result<bool, GitError> {
+        let out = self.run_args(["status", "--porcelain"])?;
+        Ok(out.trim().is_empty())
+    }
+
+    pub fn head_commit_sha(&self) -> Result<String, GitError> {
+        self.run_args(["rev-parse", "HEAD"])
+    }
+
+    pub fn tag_commit_sha(&self, tag: &str) -> Result<Option<String>, GitError> {
+        validate_git_ref(tag)?;
+        let peeled = format!("refs/tags/{tag}^{{commit}}");
+        match self.run_args(["rev-parse", "--verify", "--quiet", &peeled]) {
+            Ok(sha) if !sha.trim().is_empty() => Ok(Some(sha)),
+            Ok(_) | Err(GitError::CommandFailed { .. }) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub fn list_version_tags(&self) -> Result<Vec<String>, GitError> {
+        let out = self.run_args(["tag", "--list", "v[0-9]*"])?;
+        Ok(out
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(ToString::to_string)
+            .collect())
+    }
+
+    pub fn commit_messages_since(&self, since_tag: Option<&str>) -> Result<Vec<String>, GitError> {
+        if !self.rev_exists("HEAD") {
+            return Ok(Vec::new());
+        }
+        let range = match since_tag {
+            Some(tag) => {
+                validate_git_ref(tag)?;
+                format!("refs/tags/{tag}..HEAD")
+            }
+            None => "HEAD".to_string(),
+        };
+        let output = Command::new("git")
+            .current_dir(&self.workdir)
+            .args(["log", "--format=%B%x1e", &range])
+            .output()?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(GitError::CommandFailed {
+                command: format!("git log --format=%B%x1e {range}"),
+                stderr,
+            });
+        }
+        let raw = String::from_utf8_lossy(&output.stdout);
+        Ok(raw
+            .split('\x1e')
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .map(ToString::to_string)
+            .collect())
+    }
+
+    pub fn is_ancestor(&self, ancestor_ref: &str, descendant_ref: &str) -> Result<bool, GitError> {
+        validate_git_ref(ancestor_ref)?;
+        validate_git_ref(descendant_ref)?;
+        let output = Command::new("git")
+            .current_dir(&self.workdir)
+            .args(["merge-base", "--is-ancestor", ancestor_ref, descendant_ref])
+            .output()?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(GitError::CommandFailed {
+                command: format!("merge-base --is-ancestor {ancestor_ref} {descendant_ref}"),
+                stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+            }),
+        }
+    }
+
+    pub fn create_annotated_tag(&self, tag: &str, message: &str) -> Result<(), GitError> {
+        validate_git_ref(tag)?;
+        self.run_args(["tag", "-a", tag, "-m", message])?;
+        Ok(())
+    }
+
+    pub fn is_reachable_from_release_branch(&self) -> bool {
+        let Ok(out) = self.run_args([
+            "for-each-ref",
+            "--contains",
+            "HEAD",
+            "--format=%(refname:short)",
+            "refs/heads/release",
+            "refs/remotes/origin/release",
+        ]) else {
+            return false;
+        };
+        out.lines().any(|l| !l.trim().is_empty())
+    }
 }
 
 #[cfg(test)]
@@ -255,5 +352,49 @@ mod tests {
         git.stage_paths(&[adr_file.as_path()]).expect("stage");
         let sha = git.commit("docs(adr): propose XXXX-test").expect("commit");
         assert!(!sha.is_empty());
+    }
+
+    #[test]
+    fn git_client_tags_cleanliness_and_commit_logs() {
+        let dir = TempDir::new().expect("tempdir");
+        let git = GitClient::new(dir.path());
+        git.init("main").expect("git init");
+        git.run_args(["config", "user.name", "Release Tester"])
+            .expect("name");
+        git.run_args(["config", "user.email", "rel@example.com"])
+            .expect("email");
+        git.run_args(["config", "commit.gpgsign", "false"])
+            .expect("gpgsign");
+
+        fs::write(dir.path().join("README.md"), "# Init\n").expect("write");
+        git.stage_paths(&[Path::new("README.md")]).expect("stage");
+        git.commit("chore: initial").expect("commit");
+        assert!(git.is_worktree_clean().expect("clean"));
+
+        git.create_annotated_tag("v0.1.0", "Release v0.1.0")
+            .expect("tag");
+        let head = git.head_commit_sha().expect("head");
+        assert_eq!(
+            git.tag_commit_sha("v0.1.0").expect("tag sha"),
+            Some(head.clone())
+        );
+        assert_eq!(git.tag_commit_sha("v9.9.9").expect("missing tag"), None);
+        assert_eq!(
+            git.list_version_tags().expect("list tags"),
+            vec!["v0.1.0".to_string()]
+        );
+
+        fs::write(dir.path().join("README.md"), "# Updated\n").expect("dirty");
+        assert!(!git.is_worktree_clean().expect("dirty"));
+        git.stage_paths(&[Path::new("README.md")]).expect("stage2");
+        git.commit("feat: add release checks\n\nBREAKING CHANGE: strict mode")
+            .expect("commit2");
+
+        let msgs = git
+            .commit_messages_since(Some("v0.1.0"))
+            .expect("commit logs");
+        assert_eq!(msgs.len(), 1);
+        assert!(msgs[0].contains("BREAKING CHANGE: strict mode"));
+        assert!(git.is_ancestor("v0.1.0", "HEAD").expect("ancestor"));
     }
 }

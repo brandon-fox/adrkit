@@ -53,3 +53,9 @@ cargo build --release
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+## Changelog & Releases
+
+- [`CHANGELOG.md`](CHANGELOG.md) follows Keep a Changelog + SemVer; per-PR entries live in `.changes/` fragments (`adr changelog add`).
+- Cut a release with `adr release cut <major|minor|patch|X.Y.Z>`; readiness is enforced by gates REL001–REL010 (`adr release gates`).
+- Runbook: [`docs/RELEASE.md`](docs/RELEASE.md). Spec: [`specs/005-changelog-and-release-engineering.md`](specs/005-changelog-and-release-engineering.md).

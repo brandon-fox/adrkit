@@ -1,0 +1,395 @@
+use std::cmp::Ordering;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BumpLevel {
+    None,
+    Patch,
+    Minor,
+    Major,
+}
+
+impl BumpLevel {
+    pub fn parse_cut_bump(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "patch" => Some(Self::Patch),
+            "minor" => Some(Self::Minor),
+            "major" => Some(Self::Major),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Patch => "patch",
+            Self::Minor => "minor",
+            Self::Major => "major",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreIdent {
+    Numeric(u64),
+    AlphaNum(String),
+}
+
+impl Ord for PreIdent {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Numeric(a), Self::Numeric(b)) => a.cmp(b),
+            (Self::Numeric(_), Self::AlphaNum(_)) => Ordering::Less,
+            (Self::AlphaNum(_), Self::Numeric(_)) => Ordering::Greater,
+            (Self::AlphaNum(a), Self::AlphaNum(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for PreIdent {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl fmt::Display for PreIdent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Numeric(n) => write!(f, "{n}"),
+            Self::AlphaNum(s) => f.write_str(s),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Eq)]
+pub struct SemVer {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+    pub pre: Vec<PreIdent>,
+    pub build: Option<String>,
+}
+
+impl PartialEq for SemVer {
+    fn eq(&self, other: &Self) -> bool {
+        self.major == other.major
+            && self.minor == other.minor
+            && self.patch == other.patch
+            && self.pre == other.pre
+    }
+}
+
+impl Ord for SemVer {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.major, self.minor, self.patch)
+            .cmp(&(other.major, other.minor, other.patch))
+            .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+                (true, true) => Ordering::Equal,
+                (true, false) => Ordering::Greater,
+                (false, true) => Ordering::Less,
+                (false, false) => {
+                    for (a, b) in self.pre.iter().zip(other.pre.iter()) {
+                        let ord = a.cmp(b);
+                        if ord != Ordering::Equal {
+                            return ord;
+                        }
+                    }
+                    self.pre.len().cmp(&other.pre.len())
+                }
+            })
+    }
+}
+
+impl PartialOrd for SemVer {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl fmt::Display for SemVer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)?;
+        if !self.pre.is_empty() {
+            f.write_str("-")?;
+            for (idx, part) in self.pre.iter().enumerate() {
+                if idx > 0 {
+                    f.write_str(".")?;
+                }
+                write!(f, "{part}")?;
+            }
+        }
+        if let Some(ref b) = self.build {
+            write!(f, "+{b}")?;
+        }
+        Ok(())
+    }
+}
+
+fn parse_u64_no_leading_zero(part: &str, label: &str) -> Result<u64, String> {
+    if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("invalid {label} component '{part}'"));
+    }
+    if part.len() > 1 && part.starts_with('0') {
+        return Err(format!(
+            "SemVer {label} component '{part}' cannot have leading zeros"
+        ));
+    }
+    part.parse::<u64>()
+        .map_err(|e| format!("invalid {label} '{part}': {e}"))
+}
+
+impl SemVer {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err("version string cannot be empty".to_string());
+        }
+        if trimmed.starts_with('v') || trimmed.starts_with('V') {
+            return Err(format!(
+                "SemVer version '{trimmed}' must not start with 'v' prefix"
+            ));
+        }
+        let (without_build, build) = match trimmed.split_once('+') {
+            Some((left, right)) => {
+                if right.is_empty()
+                    || right
+                        .split('.')
+                        .any(|seg| seg.is_empty() || !seg.bytes().all(is_ident_char))
+                {
+                    return Err(format!("invalid SemVer build metadata in '{trimmed}'"));
+                }
+                (left, Some(right.to_string()))
+            }
+            None => (trimmed, None),
+        };
+
+        let (core, pre_raw) = match without_build.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
+            None => (without_build, None),
+        };
+
+        let parts: Vec<&str> = core.split('.').collect();
+        if parts.len() != 3 {
+            return Err(format!(
+                "expected MAJOR.MINOR.PATCH version, got '{trimmed}'"
+            ));
+        }
+        let major = parse_u64_no_leading_zero(parts[0], "major")?;
+        let minor = parse_u64_no_leading_zero(parts[1], "minor")?;
+        let patch = parse_u64_no_leading_zero(parts[2], "patch")?;
+
+        let mut pre = Vec::new();
+        if let Some(p_str) = pre_raw {
+            if p_str.is_empty() {
+                return Err(format!("empty prerelease identifier in '{trimmed}'"));
+            }
+            for seg in p_str.split('.') {
+                if seg.is_empty() || !seg.bytes().all(is_ident_char) {
+                    return Err(format!(
+                        "invalid prerelease identifier '{seg}' in '{trimmed}'"
+                    ));
+                }
+                if seg.bytes().all(|b| b.is_ascii_digit()) {
+                    let num = parse_u64_no_leading_zero(seg, "prerelease")?;
+                    pre.push(PreIdent::Numeric(num));
+                } else {
+                    pre.push(PreIdent::AlphaNum(seg.to_string()));
+                }
+            }
+        }
+
+        Ok(Self {
+            major,
+            minor,
+            patch,
+            pre,
+            build,
+        })
+    }
+
+    pub fn parse_tag(raw: &str) -> Result<Self, String> {
+        let trimmed = raw.trim();
+        let rest = trimmed
+            .strip_prefix('v')
+            .ok_or_else(|| format!("release tag '{trimmed}' must start with lowercase 'v'"))?;
+        Self::parse(rest)
+    }
+
+    pub fn is_prerelease(&self) -> bool {
+        !self.pre.is_empty()
+    }
+
+    pub fn to_pep440(&self) -> String {
+        let base = format!("{}.{}.{}", self.major, self.minor, self.patch);
+        if self.pre.is_empty() {
+            return base;
+        }
+        match self.pre.as_slice() {
+            [PreIdent::AlphaNum(tag), PreIdent::Numeric(n)] => {
+                match tag.to_ascii_lowercase().as_str() {
+                    "alpha" | "a" => format!("{base}a{n}"),
+                    "beta" | "b" => format!("{base}b{n}"),
+                    "rc" | "c" => format!("{base}rc{n}"),
+                    "dev" => format!("{base}.dev{n}"),
+                    _ => format!("{base}.{tag}.{n}"),
+                }
+            }
+            [PreIdent::AlphaNum(tag)] => match tag.to_ascii_lowercase().as_str() {
+                "alpha" | "a" => format!("{base}a0"),
+                "beta" | "b" => format!("{base}b0"),
+                "rc" | "c" => format!("{base}rc0"),
+                "dev" => format!("{base}.dev0"),
+                _ => format!("{base}.{tag}"),
+            },
+            other => {
+                let joined = other
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(".");
+                format!("{base}.{joined}")
+            }
+        }
+    }
+
+    pub fn matches_pep440(&self, raw: &str) -> bool {
+        raw.trim() == self.to_pep440()
+    }
+
+    pub fn next_for_bump(&self, bump: BumpLevel) -> Result<Self, String> {
+        match bump {
+            BumpLevel::None => Err("cannot compute next version for BumpLevel::None".to_string()),
+            BumpLevel::Patch => {
+                if !self.pre.is_empty() {
+                    Ok(Self {
+                        major: self.major,
+                        minor: self.minor,
+                        patch: self.patch,
+                        pre: Vec::new(),
+                        build: None,
+                    })
+                } else {
+                    Ok(Self {
+                        major: self.major,
+                        minor: self.minor,
+                        patch: self.patch + 1,
+                        pre: Vec::new(),
+                        build: None,
+                    })
+                }
+            }
+            BumpLevel::Minor => Ok(Self {
+                major: self.major,
+                minor: self.minor + 1,
+                patch: 0,
+                pre: Vec::new(),
+                build: None,
+            }),
+            BumpLevel::Major => Ok(Self {
+                major: self.major + 1,
+                minor: 0,
+                patch: 0,
+                pre: Vec::new(),
+                build: None,
+            }),
+        }
+    }
+
+    pub fn resolve_target(&self, spec: &str) -> Result<Self, String> {
+        let trimmed = spec.trim();
+        if let Some(bump) = BumpLevel::parse_cut_bump(trimmed) {
+            return self.next_for_bump(bump);
+        }
+        Self::parse(trimmed)
+    }
+}
+
+fn is_ident_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'-'
+}
+
+pub fn bump_between(prev: &SemVer, next: &SemVer) -> Option<BumpLevel> {
+    if next <= prev {
+        return None;
+    }
+    if next.major > prev.major {
+        Some(BumpLevel::Major)
+    } else if next.minor > prev.minor {
+        Some(BumpLevel::Minor)
+    } else {
+        Some(BumpLevel::Patch)
+    }
+}
+
+pub fn breaking_bump_for(current: &SemVer) -> BumpLevel {
+    if current.major == 0 {
+        BumpLevel::Minor
+    } else {
+        BumpLevel::Major
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn semver_ordering_and_pep440_mapping() {
+        let a1 = SemVer::parse("1.0.0-alpha.1").expect("alpha.1");
+        let ab = SemVer::parse("1.0.0-alpha.beta").expect("alpha.beta");
+        let beta = SemVer::parse("1.0.0-beta").expect("beta");
+        let rc1 = SemVer::parse("1.0.0-rc.1").expect("rc.1");
+        let rel = SemVer::parse("1.0.0").expect("1.0.0");
+
+        assert!(a1 < ab);
+        assert!(ab < beta);
+        assert!(beta < rc1);
+        assert!(rc1 < rel);
+
+        assert_eq!(a1.to_pep440(), "1.0.0a1");
+        assert_eq!(beta.to_pep440(), "1.0.0b0");
+        assert_eq!(rc1.to_pep440(), "1.0.0rc1");
+        assert_eq!(rel.to_pep440(), "1.0.0");
+        assert!(rc1.matches_pep440("1.0.0rc1"));
+
+        assert!(SemVer::parse("v0.1.0").is_err());
+        assert_eq!(SemVer::parse_tag("v0.1.0").unwrap().to_string(), "0.1.0");
+        assert!(SemVer::parse("01.0.0").is_err());
+    }
+
+    #[test]
+    fn zero_major_breaking_bump_maps_to_minor() {
+        let zero = SemVer::parse("0.1.0").unwrap();
+        let one = SemVer::parse("1.0.0").unwrap();
+        assert_eq!(breaking_bump_for(&zero), BumpLevel::Minor);
+        assert_eq!(breaking_bump_for(&one), BumpLevel::Major);
+    }
+
+    proptest! {
+        #[test]
+        fn prop_semver_roundtrip_and_monotonic_bumps(
+            major in 0u64..100,
+            minor in 0u64..100,
+            patch in 0u64..100,
+        ) {
+            let v = SemVer {
+                major,
+                minor,
+                patch,
+                pre: Vec::new(),
+                build: None,
+            };
+            let reparsed = SemVer::parse(&v.to_string()).expect("roundtrip");
+            prop_assert_eq!(&reparsed, &v);
+            for bump in [BumpLevel::Patch, BumpLevel::Minor, BumpLevel::Major] {
+                let next = v.next_for_bump(bump).expect("next");
+                prop_assert!(next > v);
+                prop_assert!(bump_between(&v, &next).unwrap() >= bump);
+            }
+        }
+    }
+}

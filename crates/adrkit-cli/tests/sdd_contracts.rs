@@ -181,7 +181,7 @@ fn inspect_and_list_conform_to_envelope_and_adr_record_schemas() {
     assert!(ok_list);
     validate_against_schema(&list_env, &envelope_schema, "$");
     let records = list_env["data"].as_array().expect("records array");
-    assert_eq!(records.len(), 3);
+    assert_eq!(records.len(), 4);
     for (idx, rec) in records.iter().enumerate() {
         validate_against_schema(rec, &record_schema, &format!("$.data[{idx}]"));
     }
