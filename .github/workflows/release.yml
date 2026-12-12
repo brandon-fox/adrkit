@@ -32,8 +32,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    # `$/` is not a valid reusable-workflow reference here: cd4910f broke the release path, reverted in PR 44.
-    uses: ./.github/workflows/release-verify.yml # zizmor: ignore[self-repository]
+    uses: $/.github/workflows/release-verify.yml
     with:
       tag: ${{ needs.release-please.outputs.tag }}
 
@@ -92,7 +91,7 @@ jobs:
     if: needs.release-please.outputs.created == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/links.yml # zizmor: ignore[self-repository] (see release-verify above)
+    uses: $/.github/workflows/links.yml
 
   publish:
     needs: [release-please, links, wheels, sdist]
