@@ -2,7 +2,7 @@
 
 **Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI** written in pure safe Rust (`#![forbid(unsafe_code)]`).
 
-`adrkeep` replaces legacy `pyadr` across polyglot and Python 3.10–3.15+ repositories with a single static multi-call binary (`adr`, `pyadr`, `git-adr`), zero-dependency `maturin` Python wheels (`dependencies = []`), sandboxed `minijinja` templates, `ADR001`–`ADR011` repository audits, and a built-in stdio MCP server (`adrkeep mcp`).
+`adrkeep` replaces legacy `pyadr` across polyglot and Python 3.10–3.15+ repositories with a single static multi-call binary (`adrkeep`, `pyadr`, `git-adr`), zero-dependency `maturin` Python wheels (`dependencies = []`), sandboxed `minijinja` templates, `ADR001`–`ADR011` repository audits, and a built-in stdio MCP server (`adrkeep mcp`).
 
 <div class="grid cards" markdown>
 
@@ -61,9 +61,12 @@ adrkeep context --diff origin/main --json
 adrkeep audit
 ```
 
-!!! info "Distribution Status (Milestones M0–M5)"
-    * **Implemented today (M0–M4):** Config resolution, Format v1/v2 dual parser & atomic writer, full lifecycle (`init --agents/--mcp`, `propose`, `accept`, `reject`, `deprecate`, `supersede`, `index`, `sync`, `migrate --dry-run`), `pyadr`/`git-adr` shims, 3-tier sandboxed `minijinja` templates (6 built-in archetypes), `ADR001`–`ADR011` audit engine (`text`/`json`/`sarif`/`github`), token-budgeted `adrkeep context` (`I6`), and full stdio `adrkeep mcp` (12 tools, `adr://` resources/templates, and prompts).
-    * **Scheduled next (M5):** Published PyPI / release wheel artifacts (local `maturin` wheel builds and `tests/wheel_smoke.py` already run in CI).
+!!! info "v0.1 Scope"
+    v0.1 is the drop-in `pyadr` replacement (see [the scope ADR](adr/XXXX-scope-v0-1-to-the-pyadr-replacement-core.md)).
+
+    * **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, and the pre-commit hooks.
+    * **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`.
+    * **Deferred (present in the code, not supported):** SARIF output, `migrate`, fleet aggregation, and the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`).
 
 ## Milestone Snapshot
 
