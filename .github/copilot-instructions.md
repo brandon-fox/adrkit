@@ -2,7 +2,7 @@
 
 Follow [AGENTS.md](../AGENTS.md). In short:
 
-- **Workflow:** SDD -> BDD -> TDD. Specs (`specs/`) and JSON Schemas (`schemas/`) change before Rust code; Gherkin scenarios live in `tests/features/`.
+- **Workflow:** SDD -> BDD -> TDD. OpenSpec capability specs (`openspec/specs/`, changed via `openspec/changes/` deltas) and JSON Schemas (`schemas/`) change before Rust code; Gherkin scenarios live in `tests/features/`.
 - **Rust:** No `unsafe` (`#![forbid(unsafe_code)]`). Never add `libgit2-sys`, `openssl-sys`, or any C `-sys` crate; shell out to the `git` CLI instead.
 - **Python:** `pyproject.toml` `dependencies` must stay `[]`.
 - **CLI:** `--json` output must match `schemas/cli-envelope.schema.json`. No network I/O in normal commands.
