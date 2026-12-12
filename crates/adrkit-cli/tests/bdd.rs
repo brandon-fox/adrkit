@@ -254,7 +254,7 @@ fn given_proposed_madr1_adr(world: &mut AdrWorld, path: String) {
 fn given_repo_with_proposed_v2_adr(world: &mut AdrWorld, path: String) {
     let title = title_from_adr_path(&path);
     let body = format!(
-        "---\nstatus: proposed\ndate: 2026-02-10\n---\n\n# {title}\n\n## Context\n\nDraft ADR.\n"
+        "---\nstatus: proposed\ndate: 2026-02-10\n---\n\n# {title}\n\n## Context\n\nDraft ADR.\n\n## Decision\n\nPending acceptance.\n\n## Consequences\n\nTracked in review.\n"
     );
     write_repo_file(world.ensure_repo_path(), &path, &body);
 }
@@ -272,12 +272,25 @@ fn given_initialized_v2_repo(world: &mut AdrWorld) {
     );
 }
 
+#[given(expr = "an initialized repository with {string} in {string}")]
+fn given_initialized_repo_with_toml_setting(
+    world: &mut AdrWorld,
+    setting: String,
+    toml_file: String,
+) {
+    given_initialized_v2_repo(world);
+    let target = world.repo_path().join(&toml_file);
+    let mut existing = std::fs::read_to_string(&target).unwrap_or_default();
+    existing.push_str(&format!("\n[audit]\n{setting}\n"));
+    std::fs::write(&target, existing).expect("append .adr.toml");
+}
+
 #[given(expr = "an accepted ADR {string} titled {string}")]
 fn given_accepted_v2_titled(world: &mut AdrWorld, id: String, title: String) {
     let slug = slugify(&title);
     let filename = format!("docs/adr/{id}-{slug}.md");
     let body = format!(
-        "---\nstatus: accepted\ndate: 2026-02-01\n---\n\n# {title}\n\n## Context\n\nArchitecture decision.\n"
+        "---\nstatus: accepted\ndate: 2026-02-01\n---\n\n# {title}\n\n## Context\n\nArchitecture context.\n\n## Decision\n\nArchitecture decision.\n\n## Consequences\n\nOperational impact documented.\n"
     );
     write_repo_file(world.repo_path(), &filename, &body);
 }
@@ -288,18 +301,66 @@ fn given_accepted_superseding(world: &mut AdrWorld, id: String, target_id: Strin
     let cfg = ResolvedConfig::load(root, &BTreeMap::new()).expect("config");
     let records_dir = root.join(&cfg.records_dir);
     if resolve_adr_target(root, &records_dir, &target_id).is_err() {
-        let target_path = format!("docs/adr/{target_id}-prior-decision.md");
+        let target_path = format!("docs/adr/{target_id}-prior-decision-{target_id}.md");
         let target_body = format!(
-            "---\nstatus: accepted\ndate: 2026-01-15\n---\n\n# Prior Decision {target_id}\n\n## Context\n\nPrior decision.\n"
+            "---\nstatus: accepted\ndate: 2026-01-15\n---\n\n# Prior Decision {target_id}\n\n## Context\n\nPrior context.\n\n## Decision\n\nPrior decision.\n\n## Consequences\n\nReplaced later.\n"
         );
         write_repo_file(root, &target_path, &target_body);
     }
 
-    let path = format!("docs/adr/{id}-superseding-decision.md");
+    let path = format!("docs/adr/{id}-decision-{id}.md");
     let body = format!(
-        "---\nstatus: accepted\ndate: 2026-02-15\nsupersedes:\n  - \"{target_id}\"\n---\n\n# Decision {id}\n\n## Context\n\nSupersedes {target_id}.\n"
+        "---\nstatus: accepted\ndate: 2026-02-15\nsupersedes:\n  - \"{target_id}\"\n---\n\n# Decision {id}\n\n## Context\n\nSuperseding context.\n\n## Decision\n\nSupersedes {target_id}.\n\n## Consequences\n\nLegacy choice retired.\n"
     );
     write_repo_file(root, &path, &body);
+}
+
+#[given(
+    expr = "a security-waiver ADR {string} dated {string} with {string} and no {string} heading"
+)]
+fn given_security_waiver_adr(
+    world: &mut AdrWorld,
+    id: String,
+    date: String,
+    review_line: String,
+    omitted_heading: String,
+) {
+    let mut extra = String::new();
+    if omitted_heading != "Security Risk & Mitigations" {
+        extra.push_str("\n## Security Risk & Mitigations\n\nCompensating control active.\n");
+    }
+    let body = format!(
+        "---\nstatus: accepted\ndate: {date}\narchetype: security-waiver\n{review_line}\nowners:\n  - \"@security-team\"\n---\n\n# Security Waiver {id}\n\n## Context\n\nTemporary exception needed.\n\n## Decision\n\nGrant time-bounded exception.\n\n## Consequences\n\nReview before expiry.\n{extra}"
+    );
+    write_repo_file(
+        world.repo_path(),
+        &format!("docs/adr/{id}-security-waiver-{id}.md"),
+        &body,
+    );
+}
+
+#[given(expr = "a legacy MADR 2.1.2 ADR {string} lacking YAML frontmatter and modern headings")]
+fn given_legacy_madr_adr(world: &mut AdrWorld, id: String) {
+    let body = format!(
+        "# Legacy Decision {id}\n\n* Status: accepted\n* Date: 2023-05-10\n\n## Historical Notes\n\nLegacy note with TBD.\n"
+    );
+    write_repo_file(
+        world.repo_path(),
+        &format!("docs/adr/{id}-legacy-decision-{id}.md"),
+        &body,
+    );
+}
+
+#[given(expr = "a new Format v2 ADR {string} containing {string} in Decision")]
+fn given_new_v2_with_token(world: &mut AdrWorld, id: String, token: String) {
+    let body = format!(
+        "---\nstatus: accepted\ndate: 2026-12-11\n---\n\n# Decision {id}\n\n## Context\n\nEvaluating modern stack.\n\n## Decision\n\nRollout detail is {token}.\n\n## Consequences\n\nRequires follow-up.\n"
+    );
+    write_repo_file(
+        world.repo_path(),
+        &format!("docs/adr/{id}-decision-{id}.md"),
+        &body,
+    );
 }
 
 #[when(expr = "I invoke the {string} entrypoint with args {string}")]
@@ -559,6 +620,115 @@ fn then_git_latest_commit_contains(world: &mut AdrWorld, needle: String) {
     );
 }
 
+#[then(expr = "stdout contains {string}")]
+fn then_stdout_contains(world: &mut AdrWorld, needle: String) {
+    assert!(
+        world.last_stdout.contains(&needle),
+        "expected stdout to contain '{needle}', got:\n{}",
+        world.last_stdout
+    );
+}
+
+#[then("the output validates against SARIF v2.1.0")]
+fn then_validates_sarif_v2_1_0(world: &mut AdrWorld) {
+    let val = world.json_output();
+    assert_eq!(val["version"], "2.1.0");
+    assert!(val["$schema"]
+        .as_str()
+        .unwrap_or("")
+        .contains("sarif-2.1.0"));
+    let runs = val["runs"].as_array().expect("SARIF runs array");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["tool"]["driver"]["name"], "adrkit");
+    let rules = runs[0]["tool"]["driver"]["rules"]
+        .as_array()
+        .expect("driver rules");
+    assert_eq!(rules.len(), 11);
+    let results = runs[0]["results"].as_array().expect("SARIF results");
+    for res in results {
+        assert!(res["ruleId"].is_string());
+        assert!(matches!(
+            res["level"].as_str(),
+            Some("error" | "warning" | "note")
+        ));
+        assert!(res["message"]["text"].is_string());
+        let line = res["locations"][0]["physicalLocation"]["region"]["startLine"]
+            .as_u64()
+            .unwrap_or(0);
+        assert!(line >= 1, "expected startLine >= 1 in {res}");
+    }
+}
+
+#[then(expr = "findings include rule {string} with exact line_start and rule {string}")]
+fn then_findings_include_rules_with_line_start(world: &mut AdrWorld, rule1: String, rule2: String) {
+    let val = world.json_output();
+    if let Some(runs) = val.get("runs").and_then(Value::as_array) {
+        let results = runs[0]["results"].as_array().expect("SARIF results");
+        let r1 = results
+            .iter()
+            .find(|r| r["ruleId"] == rule1)
+            .unwrap_or_else(|| panic!("missing SARIF rule {rule1} in {results:?}"));
+        let line = r1["locations"][0]["physicalLocation"]["region"]["startLine"]
+            .as_u64()
+            .unwrap_or(0);
+        assert!(
+            line > 1,
+            "expected exact non-1 line_start for {rule1}: {r1}"
+        );
+        assert!(
+            results.iter().any(|r| r["ruleId"] == rule2),
+            "missing SARIF rule {rule2} in {results:?}"
+        );
+    } else {
+        let findings = val["data"]["findings"]
+            .as_array()
+            .expect("audit findings array");
+        let f1 = findings
+            .iter()
+            .find(|f| f["rule_id"] == rule1 && f["is_grandfathered"] == false)
+            .unwrap_or_else(|| panic!("missing finding {rule1} in {findings:?}"));
+        let line = f1["line_start"].as_u64().unwrap_or(0);
+        assert!(
+            line > 1,
+            "expected exact non-1 line_start for {rule1}: {f1}"
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f["rule_id"] == rule2 && f["is_grandfathered"] == false),
+            "missing finding {rule2} in {findings:?}"
+        );
+    }
+}
+
+#[then(expr = "findings contain {string} for ADR {string}")]
+fn then_findings_contain_for_adr(world: &mut AdrWorld, rule_id: String, adr_id: String) {
+    let val = world.json_output();
+    let findings = val["data"]["findings"]
+        .as_array()
+        .expect("audit findings array");
+    assert!(
+        findings.iter().any(|f| {
+            f["rule_id"] == rule_id && f["adr_id"] == adr_id && f["is_grandfathered"] == false
+        }),
+        "expected active finding '{rule_id}' for ADR '{adr_id}' in {findings:?}"
+    );
+}
+
+#[then(expr = "no active error findings are emitted for ADR {string}")]
+fn then_no_active_errors_for_adr(world: &mut AdrWorld, adr_id: String) {
+    let val = world.json_output();
+    let findings = val["data"]["findings"]
+        .as_array()
+        .expect("audit findings array");
+    assert!(
+        !findings.iter().any(|f| {
+            f["adr_id"] == adr_id && f["is_grandfathered"] == false && f["severity"] == "error"
+        }),
+        "unexpected active error finding for ADR '{adr_id}' in {findings:?}"
+    );
+}
+
 #[tokio::main]
 async fn main() {
     let features_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/features");
@@ -567,7 +737,7 @@ async fn main() {
             let has_tag = |tag: &str| {
                 feature.tags.iter().any(|t| t == tag) || scenario.tags.iter().any(|t| t == tag)
             };
-            has_tag("m0") || has_tag("m1") || has_tag("m2")
+            has_tag("m0") || has_tag("m1") || has_tag("m2") || has_tag("m3")
         })
         .await;
 }

@@ -236,3 +236,40 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
         }
     }
 }
+
+#[test]
+fn audit_and_sarif_outputs_conform_to_schemas_and_dogfood_repo_passes() {
+    let envelope_schema = load_schema("cli-envelope.schema.json");
+    let audit_schema = load_schema("audit-report.schema.json");
+    let root = workspace_root().to_str().unwrap();
+
+    let (ok_schema, schema_env) = run_adr_json(&["schema", "audit", "--json"]);
+    assert!(ok_schema);
+    validate_against_schema(&schema_env, &envelope_schema, "$");
+    assert_eq!(schema_env["data"]["title"], "AdrAuditReport");
+
+    let (ok_audit, audit_env) = run_adr_json(&[
+        "--repo-root",
+        root,
+        "audit",
+        "--pre-merge",
+        "--format",
+        "json",
+    ]);
+    assert!(ok_audit, "dogfood audit failed: {audit_env}");
+    validate_against_schema(&audit_env, &envelope_schema, "$");
+    validate_against_schema(&audit_env["data"], &audit_schema, "$.data");
+    assert_eq!(audit_env["data"]["error_count"], 0);
+    assert_eq!(audit_env["data"]["warning_count"], 0);
+
+    let (ok_sarif, sarif) = run_adr_json(&["--repo-root", root, "audit", "--format", "sarif"]);
+    assert!(ok_sarif);
+    assert_eq!(sarif["version"], "2.1.0");
+    assert_eq!(
+        sarif["runs"][0]["tool"]["driver"]["rules"]
+            .as_array()
+            .unwrap()
+            .len(),
+        11
+    );
+}

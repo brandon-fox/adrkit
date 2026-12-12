@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod commands_audit;
 mod commands_lifecycle;
 
 use std::collections::BTreeMap;
@@ -16,10 +17,11 @@ use adrkit_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target
 use adrkit_core::schemas::SchemaKind;
 use clap::{Parser, Subcommand};
 
+use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
 use commands_lifecycle::{
-    emit_config_error, emit_diagnostics, print_json_envelope, run_baseline_audit_cmd, run_commit,
-    run_deprecate, run_helper, run_index, run_init, run_migrate, run_propose, run_supersede,
-    run_sync, run_transition, CmdContext, GitOpts, GitStageCommitArgs,
+    emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate,
+    run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
+    run_transition, CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
 };
 
 #[derive(Debug, Parser)]
@@ -46,11 +48,22 @@ struct Cli {
 }
 
 #[derive(Debug, Subcommand)]
+enum TemplatesSubcommand {
+    /// List available archetypes across repo-local, org-pack, and built-in tiers
+    List,
+    /// Show template source and schema constraints for a single archetype
+    Show {
+        /// Archetype name (e.g. default, security-waiver, data-contract)
+        name: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum Commands {
     /// Discover CLI commands, audit rules, and resolved configuration
     Capabilities,
 
-    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle)
+    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
     Schema {
         /// Schema target name
         name: String,
@@ -70,6 +83,12 @@ enum Commands {
         /// Optional status filter (proposed|accepted|rejected|deprecated|superseded)
         #[arg(long)]
         status: Option<String>,
+    },
+
+    /// List and inspect 3-tier sandboxed ADR archetypes and schemas
+    Templates {
+        #[command(subcommand)]
+        action: TemplatesSubcommand,
     },
 
     /// Run built-in JSON-RPC 2.0 MCP server over stdio
@@ -96,6 +115,8 @@ enum Commands {
         /// Skip automatic branch creation (for git-adr persona)
         #[arg(long)]
         no_branch: bool,
+        #[command(flatten)]
+        meta: ProposeMetaArgs,
         #[command(flatten)]
         git: GitStageCommitArgs,
     },
@@ -163,7 +184,7 @@ enum Commands {
         to_v2: bool,
     },
 
-    /// Audit repository ADRs (baseline ADR001/ADR002/ADR003/ADR006/ADR009 in M2; full ADR001-ADR011 in M3)
+    /// Audit repository ADRs against ADR001-ADR011 (alias: check-adr-repo)
     #[command(visible_alias = "check-adr-repo")]
     Audit {
         /// Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
@@ -172,7 +193,13 @@ enum Commands {
         /// Fail on proposed / XXXX- draft ADRs (ADR006)
         #[arg(long)]
         pre_merge: bool,
-        /// Output format (text or json; sarif/github arrive in M3)
+        /// Auto-fix ADR002 filename-slug drift before auditing
+        #[arg(long)]
+        fix: bool,
+        /// Fail with exit code 1 if any non-grandfathered warnings exist
+        #[arg(long)]
+        deny_warnings: bool,
+        /// Output format (text|json|sarif|github)
         #[arg(long, default_value = "text")]
         format: String,
     },
@@ -213,6 +240,7 @@ impl Commands {
             Self::Config => "config",
             Self::Inspect { .. } => "inspect",
             Self::List { .. } => "list",
+            Self::Templates { .. } => "templates",
             Self::Mcp => "mcp",
             Self::Init { .. } => "init",
             Self::Propose { .. } => "propose",
@@ -333,7 +361,7 @@ fn run_schema(name: &str, json_mode: bool) -> ExitCode {
                 line_end: None,
                 message: format!("Unknown schema '{name}'."),
                 remediation_hint: Some(
-                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle."
+                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle, audit."
                         .to_string(),
                 ),
             }],
@@ -541,12 +569,17 @@ fn main() -> ExitCode {
         Commands::Config => run_config(&cfg, cli.json),
         Commands::Inspect { target } => run_inspect(&cli.repo_root, &cfg, &target, cli.json),
         Commands::List { status } => run_list(&cli.repo_root, &cfg, status.as_deref(), cli.json),
+        Commands::Templates { action } => match action {
+            TemplatesSubcommand::List => run_templates_list(ctx),
+            TemplatesSubcommand::Show { name } => run_templates_show(ctx, &name),
+        },
         Commands::Init { format } => run_init(ctx, format.as_deref()),
         Commands::Propose {
             title,
             from_json,
             branch,
             no_branch,
+            meta,
             git,
         } => {
             let opts = GitOpts {
@@ -554,7 +587,7 @@ fn main() -> ExitCode {
                 no_branch,
                 ..git.into()
             };
-            run_propose(ctx, &title, from_json.as_deref(), opts)
+            run_propose(ctx, &title, from_json.as_deref(), meta, opts)
         }
         Commands::Accept { target, git } => {
             run_transition(ctx, target.as_deref(), AdrStatus::Accepted, git.into())
@@ -579,13 +612,31 @@ fn main() -> ExitCode {
         Commands::Audit {
             compat_pyadr,
             pre_merge,
+            fix,
+            deny_warnings,
             format,
-        } => {
-            let json_out = cli.json || format.eq_ignore_ascii_case("json");
-            let pre = pre_merge && !compat_pyadr && persona != InvocationPersona::Pyadr;
-            run_baseline_audit_cmd(ctx, "audit", pre, json_out)
-        }
-        Commands::PreMergeChecks => run_baseline_audit_cmd(ctx, "pre-merge-checks", true, cli.json),
+        } => run_audit_cmd(
+            ctx,
+            "audit",
+            AuditCliFlags {
+                compat_pyadr,
+                pre_merge,
+                fix,
+                deny_warnings,
+                format: &format,
+            },
+        ),
+        Commands::PreMergeChecks => run_audit_cmd(
+            ctx,
+            "pre-merge-checks",
+            AuditCliFlags {
+                compat_pyadr: false,
+                pre_merge: true,
+                fix: false,
+                deny_warnings: false,
+                format: "text",
+            },
+        ),
         Commands::Commit {
             action,
             paths,

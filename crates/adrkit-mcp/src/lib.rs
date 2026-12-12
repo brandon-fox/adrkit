@@ -4,14 +4,17 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
+use adrkit_core::audit::{run_audit, AuditOptions};
 use adrkit_core::config::ResolvedConfig;
 use adrkit_core::lifecycle::{
     deprecate_adr, propose_adr, supersede_adr, transition_proposed, DraftInput,
 };
 use adrkit_core::models::{
-    builtin_command_catalog, builtin_rule_catalog, AdrStatus, CapabilitiesReport, InvocationPersona,
+    builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditMode, CapabilitiesReport,
+    InvocationPersona,
 };
 use adrkit_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
+use adrkit_core::templates::list_archetypes;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
@@ -243,6 +246,8 @@ impl McpServer {
             Err(msg) => return tool_text(id, msg, true),
         };
         let draft = DraftInput {
+            archetype: opt_str_arg(arguments, "archetype").map(ToString::to_string),
+            review_after: opt_str_arg(arguments, "review_after").map(ToString::to_string),
             context: opt_str_arg(arguments, "context").map(ToString::to_string),
             decision: opt_str_arg(arguments, "decision").map(ToString::to_string),
             consequences: opt_str_arg(arguments, "consequences").map(ToString::to_string),
@@ -252,6 +257,53 @@ impl McpServer {
             affects: string_list_arg(arguments, "affects"),
         };
         match propose_adr(&self.repo_root, &cfg, title, &draft, None) {
+            Ok(rep) => tool_json(id, &rep),
+            Err(err) => tool_text(id, err.to_string(), true),
+        }
+    }
+
+    fn call_adr_list_templates(&self, id: Value) -> RpcResponse {
+        let cfg = match self.load_config() {
+            Ok(c) => c,
+            Err(msg) => return tool_text(id, msg, true),
+        };
+        let items = list_archetypes(&self.repo_root, &cfg);
+        tool_json(id, &items)
+    }
+
+    fn call_adr_audit(&self, id: Value, arguments: &Value) -> RpcResponse {
+        let cfg = match self.load_config() {
+            Ok(c) => c,
+            Err(msg) => return tool_text(id, msg, true),
+        };
+        let pre_merge = arguments
+            .get("pre_merge")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let compat_pyadr = arguments
+            .get("compat_pyadr")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let fix = arguments
+            .get("fix")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let mode = if pre_merge {
+            AuditMode::PreMerge
+        } else if compat_pyadr {
+            AuditMode::CompatPyadr
+        } else {
+            AuditMode::Full
+        };
+        match run_audit(
+            &self.repo_root,
+            &cfg,
+            &AuditOptions {
+                mode,
+                fix,
+                today: None,
+            },
+        ) {
             Ok(rep) => tool_json(id, &rep),
             Err(err) => tool_text(id, err.to_string(), true),
         }
@@ -315,17 +367,18 @@ impl McpServer {
             "adr_capabilities" => self.call_capabilities(id),
             "adr_get" => self.call_adr_get(id, arguments),
             "adr_list" => self.call_adr_list(id, arguments),
+            "adr_list_templates" => self.call_adr_list_templates(id),
             "adr_propose" => self.call_adr_propose(id, arguments),
             "adr_accept" => self.call_adr_transition(id, arguments, AdrStatus::Accepted),
             "adr_reject" => self.call_adr_transition(id, arguments, AdrStatus::Rejected),
             "adr_deprecate" => self.call_adr_deprecate(id, arguments),
             "adr_supersede" => self.call_adr_supersede(id, arguments),
+            "adr_audit" => self.call_adr_audit(id, arguments),
             "adr_context_for_paths" => tool_text(
                 id,
                 "Tool 'adr_context_for_paths' is scheduled for Milestone M4.",
                 true,
             ),
-            "adr_audit" => tool_text(id, "Tool 'adr_audit' is scheduled for Milestone M3.", true),
             unknown => rpc_err(id, -32602, format!("Unknown tool: {unknown}")),
         }
     }
@@ -372,11 +425,19 @@ fn tools_manifest() -> Value {
                 }),
             ),
             tool_entry(
+                "adr_list_templates",
+                "List resolved 3-tier archetypes and schema.yaml requirements.",
+                &[],
+                json!({}),
+            ),
+            tool_entry(
                 "adr_propose",
                 "Create a new proposed ADR draft (XXXX-slug.md or sequential NNNN-slug.md).",
                 &["title"],
                 json!({
                     "title": { "type": "string" },
+                    "archetype": { "type": "string" },
+                    "review_after": { "type": "string" },
                     "context": { "type": "string" },
                     "decision": { "type": "string" },
                     "consequences": { "type": "string" },
@@ -418,6 +479,16 @@ fn tools_manifest() -> Value {
                 }),
             ),
             tool_entry(
+                "adr_audit",
+                "Run full ADR001-ADR011 repository compliance audit.",
+                &[],
+                json!({
+                    "pre_merge": { "type": "boolean" },
+                    "compat_pyadr": { "type": "boolean" },
+                    "fix": { "type": "boolean" }
+                }),
+            ),
+            tool_entry(
                 "adr_context_for_paths",
                 "Return active accepted ADRs and do_not_follow guardrails for file paths (Milestone M4).",
                 &[],
@@ -425,12 +496,6 @@ fn tools_manifest() -> Value {
                     "paths": { "type": "array", "items": { "type": "string" } },
                     "diff_base": { "type": ["string", "null"] }
                 }),
-            ),
-            tool_entry(
-                "adr_audit",
-                "Run ADR001-ADR011 repository compliance audit (Milestone M3).",
-                &[],
-                json!({ "pre_merge": { "type": "boolean" } }),
             ),
         ]
     })
@@ -525,15 +590,25 @@ mod tests {
             "adr_capabilities",
             "adr_get",
             "adr_list",
+            "adr_list_templates",
             "adr_propose",
             "adr_accept",
             "adr_supersede",
+            "adr_audit",
         ] {
             assert!(tools.iter().any(|t| t["name"] == required));
         }
 
         let cap = call_tool(&server, 3, "adr_capabilities", serde_json::json!({}));
         assert_eq!(cap["result"]["isError"], false);
+
+        let templates = parse_tool_payload(&call_tool(
+            &server,
+            10,
+            "adr_list_templates",
+            serde_json::json!({}),
+        ));
+        assert_eq!(templates.as_array().unwrap().len(), 6);
 
         let rec = parse_tool_payload(&call_tool(
             &server,
@@ -551,7 +626,7 @@ mod tests {
         ));
         assert_eq!(items.as_array().unwrap().len(), 1);
 
-        // Propose -> accept -> supersede roundtrip over MCP
+        // Propose -> accept -> supersede -> audit roundtrip over MCP
         let accepted = parse_tool_payload(&call_tool(
             &server,
             6,
@@ -579,6 +654,10 @@ mod tests {
             "superseded"
         );
         assert_eq!(superseded["secondary_record"]["numeric_id"], "0003");
+
+        let audited =
+            parse_tool_payload(&call_tool(&server, 11, "adr_audit", serde_json::json!({})));
+        assert!(audited["checked_records"].as_u64().unwrap() >= 3);
 
         let err_reply = server
             .handle_line(r#"{"jsonrpc":"2.0","id":9,"method":"nope/method"}"#)

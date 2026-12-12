@@ -12,6 +12,9 @@ workspace = true
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+globset = { version = "0.4", default-features = false }
+ignore = "0.4"
+minijinja = { version = "3.1", default-features = false, features = ["builtins", "fuel", "json", "macros", "serde", "std_collections"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
