@@ -55,7 +55,7 @@ flowchart LR
     TDD --> Gate["4. CI Gate<br/>fmt + clippy + doc + test + audit"]
 ```
 
-1. **SDD First:** Update or add the relevant specification in [`specs/`](https://github.com/brandon-fox/adrkeep/tree/main/specs) and Draft 2020-12 JSON Schema in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) before writing Rust implementation code.
+1. **SDD First:** Update or add the relevant capability specification in [`openspec/specs/`](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs) (via an `openspec/changes/` delta) and Draft 2020-12 JSON Schema in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) before writing Rust implementation code.
 2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
 3. **TDD Third:** Write failing unit/property tests (`proptest`), implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
