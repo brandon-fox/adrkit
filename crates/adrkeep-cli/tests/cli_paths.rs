@@ -13,20 +13,21 @@ fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_adrkeep")
 }
 
-fn git(root: &Path, args: &[&str]) {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(root)
-        .env("GIT_AUTHOR_NAME", "t")
+/// Fixed identity, and no signing so contributors with `commit.gpgsign` need no key.
+fn git_env(cmd: &mut Command) -> &mut Command {
+    cmd.env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
         .env("GIT_COMMITTER_EMAIL", "t@example.com")
-        // Contributors with signing enabled must not need a key for fixture commits.
         .env("GIT_CONFIG_COUNT", "2")
         .env("GIT_CONFIG_KEY_0", "commit.gpgsign")
         .env("GIT_CONFIG_VALUE_0", "false")
         .env("GIT_CONFIG_KEY_1", "tag.gpgsign")
         .env("GIT_CONFIG_VALUE_1", "false")
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let out = git_env(Command::new("git").args(args).current_dir(root))
         .output()
         .expect("git runs");
     assert!(
@@ -42,16 +43,6 @@ fn run_as(root: &Path, persona: Option<&str>, args: &[&str]) -> Output {
         .arg(root)
         .args(args)
         .current_dir(root)
-        .env("GIT_AUTHOR_NAME", "t")
-        .env("GIT_AUTHOR_EMAIL", "t@example.com")
-        .env("GIT_COMMITTER_NAME", "t")
-        .env("GIT_COMMITTER_EMAIL", "t@example.com")
-        // Contributors with signing enabled must not need a key for fixture commits.
-        .env("GIT_CONFIG_COUNT", "2")
-        .env("GIT_CONFIG_KEY_0", "commit.gpgsign")
-        .env("GIT_CONFIG_VALUE_0", "false")
-        .env("GIT_CONFIG_KEY_1", "tag.gpgsign")
-        .env("GIT_CONFIG_VALUE_1", "false")
         .env("ADRKEEP_NON_INTERACTIVE", "1")
         .env_remove("EDITOR")
         .env_remove("VISUAL");
@@ -60,6 +51,7 @@ fn run_as(root: &Path, persona: Option<&str>, args: &[&str]) -> Output {
             cmd.env_remove(k);
         }
     }
+    git_env(&mut cmd);
     if let Some(p) = persona {
         cmd.env("ADRKEEP_INVOKED_AS", p);
     }
