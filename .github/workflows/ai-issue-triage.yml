@@ -7,10 +7,11 @@ on:
 permissions:
   contents: read
   issues: write
-  models: read
+  models: read # Grants GITHUB_TOKEN access to GitHub Models free tier
 
 jobs:
   triage-issue:
+    # Run on newly opened issues, or when manually re-triggered with the "ai-triage" label
     if: github.event.action == 'opened' || github.event.label.name == 'ai-triage'
     runs-on: ubuntu-latest
     steps:
@@ -44,6 +45,7 @@ jobs:
               "Content-Type": "application/json",
           }
 
+          # 1. Gather repo file tree & existing specs/ADRs for validation context
           tracked_files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
           tree_summary = "\n".join(tracked_files[:200])
 
@@ -57,18 +59,25 @@ jobs:
                       pass
           specs_context = "\n\n".join(spec_snippets)[:12000] or "No spec/ADR files found."
 
+          # 2. Fetch existing open issues (for duplicate detection) and available repo labels
           def gh_get(url):
               req = urllib.request.Request(url, headers=gh_headers)
-              with urllib.request.urlopen(req) as resp:
-                  return json.loads(resp.read().decode("utf-8"))
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  raw = resp.read().decode("utf-8", errors="replace").strip()
+                  return json.loads(raw) if raw else []
 
-          open_issues = gh_get(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=30")
-          other_issues = [
-              f"#{i['number']}: {i['title']}"
-              for i in open_issues
-              if str(i["number"]) != str(issue_number) and "pull_request" not in i
-          ]
-          existing_labels = [lbl["name"] for lbl in gh_get(f"https://api.github.com/repos/{repo}/labels?per_page=100")]
+          try:
+              open_issues = gh_get(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=30")
+              other_issues = [
+                  f"#{i['number']}: {i['title']}"
+                  for i in open_issues
+                  if str(i["number"]) != str(issue_number) and "pull_request" not in i
+              ]
+              existing_labels = [lbl["name"] for lbl in gh_get(f"https://api.github.com/repos/{repo}/labels?per_page=100")]
+          except Exception as e:
+              print(f"Failed to fetch repo issues/labels ({type(e).__name__}): {e}")
+              other_issues = []
+              existing_labels = []
 
           system_prompt = (
               "You are a principal software architect performing automated issue triage, validation, and spec refinement. "
@@ -115,39 +124,63 @@ jobs:
 
           try:
               with urllib.request.urlopen(req, timeout=60) as resp:
-                  result = json.loads(resp.read().decode("utf-8"))
-                  parsed = json.loads(result["choices"][0]["message"]["content"])
+                  raw_body = resp.read().decode("utf-8", errors="replace").strip()
+                  if not raw_body:
+                      print(f"GitHub Models returned empty response (HTTP {resp.status}); skipping triage.")
+                      raise SystemExit(0)
+                  result = json.loads(raw_body)
+                  content = result["choices"][0]["message"]["content"].strip()
+                  parsed = json.loads(content)
+          except SystemExit:
+              raise
+          except urllib.error.HTTPError as e:
+              err_body = e.read().decode("utf-8", errors="replace")
+              print(f"GitHub Models API error {e.code}: {err_body}")
+              raise SystemExit(0)
           except Exception as e:
-              print(f"GitHub Models triage skipped: {e}")
+              print(f"GitHub Models triage skipped ({type(e).__name__}): {e}")
               raise SystemExit(0)
 
+          # 3. Apply suggested labels (filtered to existing labels so GitHub doesn't auto-create junk labels)
           valid_labels = [l for l in parsed.get("labels", []) if l in existing_labels]
           if valid_labels:
-              label_req = urllib.request.Request(
-                  f"https://api.github.com/repos/{repo}/issues/{issue_number}/labels",
-                  data=json.dumps({"labels": valid_labels}).encode("utf-8"),
-                  headers=gh_headers,
-                  method="POST",
-              )
-              urllib.request.urlopen(label_req)
+              try:
+                  label_req = urllib.request.Request(
+                      f"https://api.github.com/repos/{repo}/issues/{issue_number}/labels",
+                      data=json.dumps({"labels": valid_labels}).encode("utf-8"),
+                      headers=gh_headers,
+                      method="POST",
+                  )
+                  urllib.request.urlopen(label_req, timeout=30)
+              except Exception as e:
+                  print(f"Failed to apply labels ({type(e).__name__}): {e}")
 
+          # 4. Upsert structured triage & spec refinement comment
           MARKER = "<!-- github-models-issue-triage -->"
           status_badge = parsed.get("status", "TRIAGED")
           body = f"{MARKER}\n### AI Issue Triage & Spec Refinement (`{status_badge}`)\n\n{parsed.get('markdown_review', '')}"
 
           comments_url = f"https://api.github.com/repos/{repo}/issues/{issue_number}/comments"
-          comments = gh_get(comments_url)
+          try:
+              comments = gh_get(comments_url)
+          except Exception as e:
+              print(f"Failed to list issue comments ({type(e).__name__}): {e}")
+              comments = []
+
           existing_id = next((c["id"] for c in comments if MARKER in c.get("body", "")), None)
 
           target_url = f"https://api.github.com/repos/{repo}/issues/comments/{existing_id}" if existing_id else comments_url
           method = "PATCH" if existing_id else "POST"
 
-          post_req = urllib.request.Request(
-              target_url,
-              data=json.dumps({"body": body}).encode("utf-8"),
-              headers=gh_headers,
-              method=method,
-          )
-          urllib.request.urlopen(post_req)
-          print(f"Triaged issue #{issue_number} with status {status_badge} and labels {valid_labels}")
+          try:
+              post_req = urllib.request.Request(
+                  target_url,
+                  data=json.dumps({"body": body}).encode("utf-8"),
+                  headers=gh_headers,
+                  method=method,
+              )
+              urllib.request.urlopen(post_req, timeout=30)
+              print(f"Triaged issue #{issue_number} with status {status_badge} and labels {valid_labels}")
+          except Exception as e:
+              print(f"Failed to post triage comment ({type(e).__name__}): {e}")
           EOF
