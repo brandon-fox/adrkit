@@ -39,9 +39,9 @@ def _strip_code(text: str) -> str:
     for line in text.splitlines():
         match = _FENCE.match(line)
         if fence:
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
-                if not line.strip().lstrip(fence[0]):
-                    fence = ""
+            closes = match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
+            if closes and not line.strip().lstrip(fence[0]):
+                fence = ""
             continue
         if match:
             fence = match.group(1)

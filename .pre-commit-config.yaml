@@ -2,7 +2,17 @@
 # bumps hook revs monthly. Rust formatting and clippy fixes are handled by the
 # autofix.ci workflow (.github/workflows/autofix.yml), since pre-commit.ci has
 # no Rust toolchain.
+#
+# Local use: `pre-commit install` (installs the pre-commit and pre-push hooks).
+# Fast checks run on commit, the Rust build checks on push, so Sonar-class
+# findings (shell, workflow, Python) are caught before CI instead of by it.
+# actionlint is not used: it rejects the `uses: $/...` self-repository syntax
+# that zizmor requires; zizmor covers workflow security and shellcheck the scripts.
+default_install_hook_types: [pre-commit, pre-push]
+
 ci:
+  # Local hooks need the Rust toolchain, which pre-commit.ci does not have.
+  skip: [cargo-fmt, cargo-clippy]
   autofix_commit_msg: "style: pre-commit.ci autofix"
   autoupdate_commit_msg: "ci: pre-commit autoupdate"
   autoupdate_schedule: monthly
@@ -23,3 +33,39 @@ repos:
       - id: check-json
       - id: check-merge-conflict
       - id: check-added-large-files
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        # Sonar flags `[` where `[[` is safer; plain shellcheck does not.
+        args: [--shell=bash, --enable=require-double-brackets]
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        files: ^\.github/workflows/
+        args: [--offline]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt --check
+        entry: cargo fmt --all -- --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [pre-push]
+      - id: cargo-clippy
+        name: cargo clippy -D warnings
+        entry: cargo clippy --workspace --all-targets -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+        stages: [pre-push]

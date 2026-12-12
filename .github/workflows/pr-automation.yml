@@ -1,8 +1,9 @@
 name: PR Automation
 
 # Plain pull_request: GitHub blocks pull_request_target on public repos by
-# default. Dependabot and fork PRs get a read-only token here, so labeling and
-# size steps are skipped for them; Dependabot sets its own assignees and labels.
+# default. Dependabot and fork PRs get a read-only token here, so labeling is
+# skipped for them; Dependabot sets its own labels. Size labels and auto-assign were
+# dropped as noise (#92); the conventional-title check below is required.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
@@ -11,9 +12,10 @@ permissions: {}
 
 jobs:
   triage:
-    name: Label, size, assign
+    name: Label
     if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write
@@ -21,21 +23,11 @@ jobs:
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           sync-labels: true
-      - uses: codelytv/pr-size-labeler@19c335e7695ba922de938806dd129f0a9b992644 # v1.12.0
-        with:
-          xs_label: "size/XS"
-          s_label: "size/S"
-          m_label: "size/M"
-          l_label: "size/L"
-          xl_label: "size/XL"
-          fail_if_xl: "false"
-          files_to_ignore: "Cargo.lock"
-      - if: github.event.action == 'opened'
-        uses: toshimaru/auto-author-assign@415448809ea5ba0e171b251632720b009df3d8d6 # v3.1.1
 
   semantic-title:
     name: Conventional PR title
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       pull-requests: read
     steps:

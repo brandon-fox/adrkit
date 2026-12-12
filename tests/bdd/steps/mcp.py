@@ -3,7 +3,6 @@
 import json
 
 from pytest_bdd import parsers, then, when
-
 from support import TYPES
 
 NO_NETWORK = {k: "http://127.0.0.1:9" for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")}
