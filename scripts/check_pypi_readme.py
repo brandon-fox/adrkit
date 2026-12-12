@@ -25,18 +25,28 @@ _TARGETS = re.compile(
     re.MULTILINE,
 )
 _ABSOLUTE = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|#)")
-_FENCE = re.compile(r"^\s{0,3}(```|~~~)")
+_FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 
 def _strip_code(text: str) -> str:
-    """Drop fenced code blocks and inline code spans; links in code are not rendered."""
-    out, in_fence = [], False
+    """Drop fenced code blocks and inline code spans; links in code are not rendered.
+
+    A fence closes only on the same character repeated at least as many times (CommonMark),
+    so a ```` block that shows a nested ``` example stays code until its own closer.
+    """
+    out: list[str] = []
+    fence = ""
     for line in text.splitlines():
-        if _FENCE.match(line):
-            in_fence = not in_fence
+        match = _FENCE.match(line)
+        if fence:
+            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence):
+                if not line.strip().lstrip(fence[0]):
+                    fence = ""
             continue
-        if not in_fence:
-            out.append(re.sub(r"`[^`]*`", "", line))
+        if match:
+            fence = match.group(1)
+            continue
+        out.append(re.sub(r"`[^`]*`", "", line))
     return "\n".join(out)
 
 
