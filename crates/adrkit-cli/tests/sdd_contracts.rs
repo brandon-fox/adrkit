@@ -129,6 +129,14 @@ fn capabilities_json_conforms_to_envelope_and_capabilities_schemas() {
     assert_eq!(envelope["ok"], true);
     validate_against_schema(&envelope["data"], &capabilities_schema, "$.data");
 
+    let commands = envelope["data"]["commands"]
+        .as_array()
+        .expect("commands array");
+    assert!(commands
+        .iter()
+        .any(|c| c["name"] == "context" && c["status"] == "ready"));
+    assert!(commands.iter().all(|c| c["status"] == "ready"));
+
     let rules = envelope["data"]["audit_rules"]
         .as_array()
         .expect("rules array");
@@ -271,5 +279,100 @@ fn audit_and_sarif_outputs_conform_to_schemas_and_dogfood_repo_passes() {
             .unwrap()
             .len(),
         11
+    );
+}
+
+#[test]
+fn context_json_conforms_to_envelope_and_context_bundle_schemas_and_migrate_dry_run() {
+    let envelope_schema = load_schema("cli-envelope.schema.json");
+    let context_schema = load_schema("context-bundle.schema.json");
+
+    let (ok_schema, schema_env) = run_adr_json(&["schema", "context", "--json"]);
+    assert!(ok_schema);
+    validate_against_schema(&schema_env, &envelope_schema, "$");
+    assert_eq!(schema_env["data"]["title"], "AgentContextBundle");
+
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let root = dir.path().to_str().unwrap();
+
+    let (ok_init, _) = run_adr_json(&[
+        "--repo-root",
+        root,
+        "init",
+        "--format",
+        "v2",
+        "--agents",
+        "--json",
+    ]);
+    assert!(ok_init);
+    assert!(dir.path().join(".agents/skills/adr/SKILL.md").is_file());
+    assert!(dir.path().join("AGENTS.md").is_file());
+    assert!(dir.path().join(".mcp.json").is_file());
+
+    let _ = run_adr_json(&[
+        "--repo-root",
+        root,
+        "propose",
+        "Use Structured Logging",
+        "--affects",
+        "src/api/**",
+        "--json",
+    ]);
+    let (ok_acc, _) = run_adr_json(&["--repo-root", root, "accept", "--json"]);
+    assert!(ok_acc);
+
+    let _ = run_adr_json(&[
+        "--repo-root",
+        root,
+        "propose",
+        "Log Raw Payloads",
+        "--affects",
+        "src/api/**",
+        "--json",
+    ]);
+    let (ok_rej, _) = run_adr_json(&["--repo-root", root, "reject", "--json"]);
+    assert!(ok_rej);
+
+    let (ok_ctx, ctx_env) = run_adr_json(&[
+        "--repo-root",
+        root,
+        "context",
+        "src/api/handler.rs",
+        "--token-budget",
+        "600",
+        "--json",
+    ]);
+    assert!(ok_ctx, "adr context failed: {ctx_env}");
+    validate_against_schema(&ctx_env, &envelope_schema, "$");
+    assert_eq!(ctx_env["command"], "context");
+    assert_eq!(ctx_env["ok"], true);
+    validate_against_schema(&ctx_env["data"], &context_schema, "$.data");
+
+    let active = ctx_env["data"]["active_decisions"].as_array().unwrap();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0]["id"], "0001");
+    assert_eq!(active[0]["status"], "accepted");
+
+    let dnf = ctx_env["data"]["do_not_follow"].as_array().unwrap();
+    assert_eq!(dnf.len(), 1);
+    assert_eq!(dnf[0]["id"], "0002");
+    assert_eq!(dnf[0]["status"], "rejected");
+
+    let legacy_path = dir.path().join("docs/adr/0099-legacy-v1.md");
+    let legacy_raw =
+        "# 99. Legacy Record\n\n* Status: accepted\n* Date: 2025-01-15\n\n## Context\n\nOld text\n";
+    std::fs::write(&legacy_path, legacy_raw).expect("write v1");
+    let (ok_dry, dry_env) = run_adr_json(&[
+        "--repo-root",
+        root,
+        "migrate",
+        "--all",
+        "--dry-run",
+        "--json",
+    ]);
+    assert!(ok_dry, "dry-run failed: {dry_env}");
+    assert_eq!(
+        std::fs::read_to_string(&legacy_path).expect("read"),
+        legacy_raw
     );
 }
