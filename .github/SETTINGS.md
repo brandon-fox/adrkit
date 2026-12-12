@@ -35,9 +35,9 @@ when a workflow starts failing for no code reason.
   commit SHA" on. Allowlist (non-GitHub owners):
   `dtolnay/rust-toolchain@*, Swatinem/rust-cache@*, taiki-e/install-action@*,
   EmbarkStudios/cargo-deny-action@*, PyO3/maturin-action@*, zizmorcore/zizmor-action@*,
-  amannn/action-semantic-pull-request@*, codelytv/pr-size-labeler@*,
-  toshimaru/auto-author-assign@*, crazy-max/ghaction-github-labeler@*,
+  amannn/action-semantic-pull-request@*, crazy-max/ghaction-github-labeler@*,
   autofix-ci/action@*, codacy/codacy-coverage-reporter-action@*,
+  SonarSource/sonarqube-scan-action@*,
   googleapis/release-please-action@*, pypa/gh-action-pypi-publish@*,
   ossf/scorecard-action@*`. GitHub-owned (`actions/*`, `github/codeql-action/*`)
   are covered by "Allow actions created by GitHub". Regenerate the list with
@@ -73,7 +73,7 @@ Advisory only; none of these are required checks.
 
 - pre-commit.ci (required check `pre-commit.ci - pr`)
 - autofix.ci
-- Codacy, SonarCloud (project key still `brandon-fox_adrkit`)
+- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; automatic analysis today via `.sonarcloud.properties`; CI analysis with coverage via `sonar-project.properties` once `SONAR_TOKEN` is set and automatic analysis is off)
 - CodeRabbit, Greptile
 - Socket Security
 - Claude
