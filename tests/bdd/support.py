@@ -20,6 +20,7 @@ import parse
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXE_SUFFIX = ".exe" if sys.platform == "win32" else ""
+GIT = shutil.which("git") or "git"
 
 
 def adrkeep_bin() -> Path:
@@ -146,7 +147,7 @@ class World:
 
     def git(self, *args: str) -> str:
         proc = subprocess.run(
-            ["git", *args], cwd=self.repo, capture_output=True, text=True, check=False
+            [GIT, *args], cwd=self.repo, capture_output=True, text=True, check=False
         )
         assert proc.returncode == 0, f"git {args} failed:\n{proc.stdout}\n{proc.stderr}"
         return proc.stdout.strip()

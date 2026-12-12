@@ -27,11 +27,11 @@ def v2_adr(status: str, date: str, title: str, context: str, decision: str,
     )
 
 
-def write_fixture_adr(world: World, id: str, status: str, title: str, affects: str,
+def write_fixture_adr(world: World, adr_id: str, status: str, title: str, affects: str,
                       superseded_by: str | None = None) -> None:
     extra = f'superseded_by: "{superseded_by}"\n' if superseded_by else ""
     world.write(
-        f"docs/adr/{id}-{world.slug(title)}.md",
+        f"docs/adr/{adr_id}-{world.slug(title)}.md",
         v2_adr(
             status, "2026-12-01", title,
             f"Architectural scope covering `{affects}`.",
@@ -86,10 +86,10 @@ def _(world, setting, toml_file):
     target.write_text(f"{existing}\n[audit]\n{setting}\n", encoding="utf-8")
 
 
-@given(P("an initialized v2 repository with ADR {id:q} affecting {affects:q}"))
-def _(world, id, affects):
+@given(P("an initialized v2 repository with ADR {adr_id:q} affecting {affects:q}"))
+def _(world, adr_id, affects):
     initialized_v2_repo(world)
-    write_fixture_adr(world, id, "accepted", f"Decision {id}", affects)
+    write_fixture_adr(world, adr_id, "accepted", f"Decision {adr_id}", affects)
 
 
 # --- MADR 2.1.2 (Format v1) records -----------------------------------------
@@ -106,10 +106,10 @@ def _(world, path):
                       "## Context\n\nProposed migration.\n")
 
 
-@given(P("a legacy MADR 2.1.2 ADR {id:q} lacking YAML frontmatter and modern headings"))
-def _(world, id):
-    world.write(f"docs/adr/{id}-legacy-decision-{id}.md",
-                f"# Legacy Decision {id}\n\n* Status: accepted\n* Date: 2023-05-10\n\n"
+@given(P("a legacy MADR 2.1.2 ADR {adr_id:q} lacking YAML frontmatter and modern headings"))
+def _(world, adr_id):
+    world.write(f"docs/adr/{adr_id}-legacy-decision-{adr_id}.md",
+                f"# Legacy Decision {adr_id}\n\n* Status: accepted\n* Date: 2023-05-10\n\n"
                 "## Historical Notes\n\nLegacy note with TBD.\n")
 
 
@@ -121,65 +121,65 @@ def _(world, path):
                              "Draft ADR.", "Pending acceptance.", "Tracked in review."))
 
 
-@given(P("an accepted ADR {id:q} titled {title:q}"))
-def _(world, id, title):
-    world.write(f"docs/adr/{id}-{world.slug(title)}.md",
+@given(P("an accepted ADR {adr_id:q} titled {title:q}"))
+def _(world, adr_id, title):
+    world.write(f"docs/adr/{adr_id}-{world.slug(title)}.md",
                 v2_adr("accepted", "2026-02-01", title, "Architecture context.",
                        "Architecture decision.", "Operational impact documented."))
 
 
-@given(P("an accepted ADR {id:q} superseding {target:q}"))
-def _(world, id, target):
+@given(P("an accepted ADR {adr_id:q} superseding {target:q}"))
+def _(world, adr_id, target):
     if not list((world.repo / "docs/adr").glob(f"{target}-*.md")):
         world.write(f"docs/adr/{target}-prior-decision-{target}.md",
                     v2_adr("accepted", "2026-01-15", f"Prior Decision {target}",
                            "Prior context.", "Prior decision.", "Replaced later."))
-    world.write(f"docs/adr/{id}-decision-{id}.md",
-                v2_adr("accepted", "2026-02-15", f"Decision {id}", "Superseding context.",
+    world.write(f"docs/adr/{adr_id}-decision-{adr_id}.md",
+                v2_adr("accepted", "2026-02-15", f"Decision {adr_id}", "Superseding context.",
                        f"Supersedes {target}.", "Legacy choice retired.",
                        extra_frontmatter=f'supersedes:\n  - "{target}"\n'))
 
 
-@given(P("a security-waiver ADR {id:q} dated {date:q} with {review_line:q} and no {omitted:q} heading"))
-def _(world, id, date, review_line, omitted):
+@given(P("a security-waiver ADR {adr_id:q} dated {date:q} with {review_line:q} and no {omitted:q} heading"))
+def _(world, adr_id, date, review_line, omitted):
     extra = ""
     if omitted != "Security Risk & Mitigations":
         extra = "\n## Security Risk & Mitigations\n\nCompensating control active.\n"
-    world.write(f"docs/adr/{id}-security-waiver-{id}.md",
-                v2_adr("accepted", date, f"Security Waiver {id}", "Temporary exception needed.",
+    world.write(f"docs/adr/{adr_id}-security-waiver-{adr_id}.md",
+                v2_adr("accepted", date, f"Security Waiver {adr_id}", "Temporary exception needed.",
                        "Grant time-bounded exception.", "Review before expiry.",
                        extra_frontmatter=f'archetype: security-waiver\n{review_line}\n'
                                          'owners:\n  - "@security-team"\n',
                        extra_body=extra))
 
 
-@given(P("a new Format v2 ADR {id:q} containing {token:q} in Decision"))
-def _(world, id, token):
-    world.write(f"docs/adr/{id}-decision-{id}.md",
-                v2_adr("accepted", "2026-12-11", f"Decision {id}", "Evaluating modern stack.",
+@given(P("a new Format v2 ADR {adr_id:q} containing {token:q} in Decision"))
+def _(world, adr_id, token):
+    world.write(f"docs/adr/{adr_id}-decision-{adr_id}.md",
+                v2_adr("accepted", "2026-12-11", f"Decision {adr_id}", "Evaluating modern stack.",
                        f"Rollout detail is {token}.", "Requires follow-up."))
 
 
-@given(P("an accepted ADR {id:q} affecting {affects:q}"))
-def _(world, id, affects):
-    write_fixture_adr(world, id, "accepted", f"Decision {id}", affects)
+@given(P("an accepted ADR {adr_id:q} affecting {affects:q}"))
+def _(world, adr_id, affects):
+    write_fixture_adr(world, adr_id, "accepted", f"Decision {adr_id}", affects)
 
 
-@given(P("a superseded ADR {id:q} affecting {affects:q} superseded by {successor:q}"))
-def _(world, id, affects, successor):
-    write_fixture_adr(world, id, "superseded", f"Superseded {id}", affects, successor)
+@given(P("a superseded ADR {adr_id:q} affecting {affects:q} superseded by {successor:q}"))
+def _(world, adr_id, affects, successor):
+    write_fixture_adr(world, adr_id, "superseded", f"Superseded {adr_id}", affects, successor)
 
 
-@given(P("a rejected ADR {id:q} affecting {affects:q}"))
-def _(world, id, affects):
-    write_fixture_adr(world, id, "rejected", f"Rejected {id}", affects)
+@given(P("a rejected ADR {adr_id:q} affecting {affects:q}"))
+def _(world, adr_id, affects):
+    write_fixture_adr(world, adr_id, "rejected", f"Rejected {adr_id}", affects)
 
 
-@given(P("an accepted ADR {id:q} titled {title:q} affecting {affects:q}"))
-def _(world, id, title, affects):
-    write_fixture_adr(world, id, "accepted", title, affects)
+@given(P("an accepted ADR {adr_id:q} titled {title:q} affecting {affects:q}"))
+def _(world, adr_id, title, affects):
+    write_fixture_adr(world, adr_id, "accepted", title, affects)
 
 
-@given(P("a rejected ADR {id:q} titled {title:q} affecting {affects:q}"))
-def _(world, id, title, affects):
-    write_fixture_adr(world, id, "rejected", title, affects)
+@given(P("a rejected ADR {adr_id:q} titled {title:q} affecting {affects:q}"))
+def _(world, adr_id, title, affects):
+    write_fixture_adr(world, adr_id, "rejected", title, affects)

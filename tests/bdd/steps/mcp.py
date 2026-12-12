@@ -36,12 +36,12 @@ def _(world, docstring):
     stream(world, docstring.lstrip("\n"))
 
 
-@then(P('"adrkeep mcp" responds with valid JSON-RPC 2.0 results containing ADR {id:q}'))
-def _(world, id):
+@then(P('"adrkeep mcp" responds with valid JSON-RPC 2.0 results containing ADR {adr_id:q}'))
+def _(world, adr_id):
     assert world.last.exit_code == 0, world.last
     resps = responses(world)
     assert len(resps) == 2, resps
-    assert id in resps[1]["result"]["content"][0]["text"], resps[1]
+    assert adr_id in resps[1]["result"]["content"][0]["text"], resps[1]
 
 
 @then('"adrkeep mcp" makes zero network requests')

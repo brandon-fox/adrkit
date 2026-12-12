@@ -41,6 +41,8 @@ updates:
     directory: "/tests/bdd"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     assignees: ["brandon-fox"]
     commit-message:
       prefix: "test"

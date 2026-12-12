@@ -62,24 +62,24 @@ def _(world, rel, status):
     assert record["frontmatter"]["status"] == status, record
 
 
-@then(P("ADR {id:q} has status {status:q} and frontmatter {key:q} equal to {expected:q}"))
-def _(world, id, status, key, expected):
-    fm = world.inspect(id)["frontmatter"]
+@then(P("ADR {adr_id:q} has status {status:q} and frontmatter {key:q} equal to {expected:q}"))
+def _(world, adr_id, status, key, expected):
+    fm = world.inspect(adr_id)["frontmatter"]
     assert fm["status"] == status and fm.get(key) == expected, fm
 
 
-@then(P("ADR {id:q} has status {status:q} and frontmatter {key:q} containing {expected:q}"))
-def _(world, id, status, key, expected):
-    fm = world.inspect(id)["frontmatter"]
+@then(P("ADR {adr_id:q} has status {status:q} and frontmatter {key:q} containing {expected:q}"))
+def _(world, adr_id, status, key, expected):
+    fm = world.inspect(adr_id)["frontmatter"]
     assert fm["status"] == status and expected in fm.get(key, []), fm
 
 
-@then(P("ADR {id:q} has status {status:q} and format_version {fmt:q}"))
-def _(world, id, status, fmt):
-    record = world.inspect(id)
+@then(P("ADR {adr_id:q} has status {status:q} and format_version {fmt:q}"))
+def _(world, adr_id, status, fmt):
+    record = world.inspect(adr_id)
     assert record["frontmatter"]["status"] == status and record["format_version"] == fmt, record
 
 
-@then(P("ADR {id:q} remains {status:q} on disk"))
-def _(world, id, status):
-    assert world.inspect(id)["frontmatter"]["status"] == status
+@then(P("ADR {adr_id:q} remains {status:q} on disk"))
+def _(world, adr_id, status):
+    assert world.inspect(adr_id)["frontmatter"]["status"] == status

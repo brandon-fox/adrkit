@@ -16,8 +16,17 @@ import sys
 from pathlib import Path
 
 
-def load(path: str) -> tuple[float, dict[str, tuple[int, int]]]:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))["data"][0]
+def workspace_file(arg: str) -> Path:
+    """Resolve a report path and refuse anything outside the current workspace."""
+    root = Path.cwd().resolve()
+    path = (root / arg).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise SystemExit(f"not a file inside the workspace: {arg}")
+    return path
+
+
+def load(path: Path) -> tuple[float, dict[str, tuple[int, int]]]:
+    data = json.loads(path.read_text(encoding="utf-8"))["data"][0]
     files = {}
     for entry in data["files"]:
         name = entry["filename"].replace("\\", "/").split("/crates/", 1)[-1]
@@ -34,9 +43,9 @@ def main() -> int:
     if len(sys.argv) != 4:
         print(__doc__, file=sys.stderr)
         return 2
-    feat_total, feat = load(sys.argv[1])
-    all_total, every = load(sys.argv[2])
-    floor = float(Path(sys.argv[3]).read_text(encoding="utf-8").split()[0])
+    feat_total, feat = load(workspace_file(sys.argv[1]))
+    all_total, every = load(workspace_file(sys.argv[2]))
+    floor = float(workspace_file(sys.argv[3]).read_text(encoding="utf-8").split()[0])
 
     ok = feat_total >= floor
     print("## Line coverage\n")

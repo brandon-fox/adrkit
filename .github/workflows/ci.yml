@@ -110,13 +110,13 @@ jobs:
           set -euo pipefail
           source <(cargo llvm-cov show-env --sh)
           cargo llvm-cov clean --workspace
-          cargo build --workspace --bins
+          cargo build --workspace --bins --locked
           python -m pytest tests/bdd -q
           cargo llvm-cov report --json --summary-only --output-path features.json
           find "$CARGO_LLVM_COV_TARGET_DIR" -maxdepth 1 -name '*.profraw' -delete
-          cargo test --workspace --no-run
+          cargo test --workspace --no-run --locked
           python -m pytest tests/bdd -q
-          cargo test --workspace
+          cargo test --workspace --locked
           cargo llvm-cov report --json --summary-only --output-path all.json
           cargo llvm-cov report --lcov --output-path lcov.info
       - name: Feature coverage summary and floor

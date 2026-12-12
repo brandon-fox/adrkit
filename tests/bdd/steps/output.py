@@ -184,7 +184,7 @@ def _(world, keep, omit):
     assert keep in ids and omit not in ids, ids
 
 
-@then(P("do_not_follow contains {id:q} with status {status:q}"))
-def _(world, id, status):
+@then(P("do_not_follow contains {adr_id:q} with status {status:q}"))
+def _(world, adr_id, status):
     items = world.last.json()["data"]["do_not_follow"]
-    assert any(i["id"] == id and i["status"] == status for i in items), items
+    assert any(i["id"] == adr_id and i["status"] == status for i in items), items
