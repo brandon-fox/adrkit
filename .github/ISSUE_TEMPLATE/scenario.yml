@@ -1,0 +1,34 @@
+name: Behavior scenario (Gherkin)
+description: Describe one behavior as Given / When / Then. A maintainer turns it into a pending feature test.
+assignees: ["brandon-fox"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write what `adrkeep` should do, as one or more Gherkin scenarios. Reuse step wording from
+        [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) where you can.
+        A maintainer runs `scripts/issue_to_scenario.py` to add it as a pending test (ADR-0009).
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Scenario
+      description: One or more `Scenario:` blocks. No `Feature:` line.
+      render: gherkin
+      placeholder: |
+        Scenario: accept refuses an ADR that is already accepted
+          Given an initialized v2 repository
+          And an accepted ADR "0001" titled "Use Postgres"
+          When I invoke the "adrkeep" entrypoint with args "accept 0001 --json"
+          Then the command exits with non-zero code
+    validations:
+      required: true
+  - type: input
+    id: feature_file
+    attributes:
+      label: Feature file
+      description: Existing file in tests/features/ (for example `pyadr_compat.feature`). Leave blank for a new file for this issue.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Who needs this behavior, or which bug it guards against.

@@ -59,7 +59,7 @@ For a complete end-to-end command trace, module breakdown, and step-by-step exte
 Per [`AGENTS.md`](./AGENTS.md) and [ADR-0002](./docs/adr/0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md):
 
 1. **SDD First:** Propose a behavioral delta in [`openspec/changes/`](./openspec/changes) against the living capability spec in [`openspec/specs/<capability>/spec.md`](./openspec/specs), and update the Draft 2020-12 JSON Schema in [`schemas/`](./schemas) before writing Rust code.
-2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and Python step definitions in [`tests/bdd/steps/`](./tests/bdd/steps) (pytest-bdd, [ADR-0009](./docs/adr/0009-choose-the-feature-test-runner-for-gherkin-scenarios.md)). Run them with `cargo build && python -m pytest tests/bdd`.
+2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and Python step definitions in [`tests/bdd/steps/`](./tests/bdd/steps) (pytest-bdd, [ADR-0009](./docs/adr/0009-choose-the-feature-test-runner-for-gherkin-scenarios.md)). Run them with `cargo build && python -m pytest tests/bdd`. A scenario filed with the **Behavior scenario (Gherkin)** issue form becomes a pending test with `python scripts/issue_to_scenario.py <issue>`: it is tagged `@pending @issue-N` and runs as strict xfail until its steps and behavior exist.
 3. **TDD Third:** Write failing unit/`proptest` tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
 ---
