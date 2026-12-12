@@ -155,3 +155,21 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     And JSON path "ok" equals boolean false
     And JSON path "diagnostics.0.code" equals string "CONFIG_ERROR"
     And file "../victim/index.md" does not exist
+
+  Scenario: --records-dir still overrides an unsafe records_dir stored in config
+    Given an isolated repository directory with file ".adr.toml" containing:
+      """
+      records_dir = "../victim"
+      """
+    And file "docs/adr/0001-keep-records.md" containing:
+      """
+      ---
+      status: accepted
+      date: 2026-12-11
+      ---
+
+      # Keep Records
+      """
+    When I invoke the "adrkeep" entrypoint with args "--records-dir docs/adr list --json"
+    Then the command exits with code 0
+    And JSON path "ok" equals boolean true
