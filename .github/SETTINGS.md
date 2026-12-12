@@ -37,6 +37,7 @@ when a workflow starts failing for no code reason.
   EmbarkStudios/cargo-deny-action@*, PyO3/maturin-action@*, zizmorcore/zizmor-action@*,
   amannn/action-semantic-pull-request@*, crazy-max/ghaction-github-labeler@*,
   autofix-ci/action@*, codacy/codacy-coverage-reporter-action@*,
+  SonarSource/sonarqube-auth-action@*,
   SonarSource/sonarqube-scan-action@*,
   googleapis/release-please-action@*, pypa/gh-action-pypi-publish@*,
   ossf/scorecard-action@*`. GitHub-owned (`actions/*`, `github/codeql-action/*`)
@@ -73,7 +74,7 @@ Advisory only; none of these are required checks.
 
 - pre-commit.ci (required check `pre-commit.ci - pr`)
 - autofix.ci
-- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; automatic analysis today via `.sonarcloud.properties`; CI analysis with coverage via `sonar-project.properties` once `SONAR_TOKEN` is set and automatic analysis is off)
+- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; automatic analysis today via `.sonarcloud.properties`; CI analysis with coverage via `sonar-project.properties`, secretless (OIDC, no token), once repository variable `SONAR_ENABLED=true` and automatic analysis is off)
 - CodeRabbit, Greptile
 - Socket Security
 - Claude

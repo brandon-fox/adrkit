@@ -9,8 +9,6 @@ on:
     secrets:
       CODACY_PROJECT_TOKEN:
         required: false
-      SONAR_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -23,6 +21,9 @@ jobs:
     name: Coverage (cargo-llvm-cov -> Codacy, SonarCloud)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # secretless SonarCloud analysis: exchange the GitHub OIDC token for a short-lived one
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,15 +83,14 @@ jobs:
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
           coverage-reports: lcov.info
-      # SonarCloud CI analysis reuses lcov.info. Skipped without the secret (fork PRs, or
-      # before setup). Not a required check. Automatic analysis must be off in SonarCloud.
-      - name: Check for SonarCloud token
-        id: sonar
-        env:
-          TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: echo "enabled=$([[ -n "$TOKEN" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # SonarCloud CI analysis reuses lcov.info and authenticates with the job's OIDC token
+      # (secretless analysis: no stored token). Off until the repository variable SONAR_ENABLED
+      # is "true", which is set after automatic analysis is switched off in SonarCloud.
+      # Fork PRs get no OIDC token, so they skip it. Not a required check.
+      - name: Authenticate to SonarCloud
+        id: sonar-auth
+        if: vars.SONAR_ENABLED == 'true' && github.event.pull_request.head.repo.fork != true
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
       - name: Analyze with SonarCloud
-        if: steps.sonar.outputs.enabled == 'true'
+        if: steps.sonar-auth.outcome == 'success'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
