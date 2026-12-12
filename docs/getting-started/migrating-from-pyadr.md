@@ -41,25 +41,31 @@ pip uninstall pyadr
 pip install adrkeep
 ```
 
-The wheel installs a `pyadr` command, so scripts and habits keep working (`pyadr new`, `pyadr accept`, `pyadr toc`, `pyadr check-adr-repo`). Run `pyadr check-adr-repo` once and commit. Existing records are not rewritten; status changes edit only the header bullets.
+The wheel installs a `pyadr` command, so scripts and habits keep working. This is the classic `pyadr` workflow running on `adrkeep` (the block runs in CI against the current binary):
+
+```console
+$ pyadr init
+init: 0000 (accepted) -> docs/adr/0000-record-architecture-decisions.md
+
+$ pyadr new "Use PostgreSQL for Primary Storage"
+propose: XXXX (proposed) -> docs/adr/XXXX-use-postgresql-for-primary-storage.md
+
+$ pyadr accept
+accept: 0001 (accepted) -> docs/adr/0001-use-postgresql-for-primary-storage.md
+
+$ pyadr toc
+index: 1 file(s) updated
+
+$ pyadr check-adr-repo
+OK: audited 2 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+
+```
+
+In an existing repository, run `pyadr check-adr-repo` once and commit. Existing records are not rewritten; status changes edit only the header bullets.
 
 ### Step 2: Point `pre-commit` at the PyPI Package
 
-Use a `local` hook that installs the wheel. Referencing this Git repository instead makes `pre-commit` build the Rust source, which needs a Rust toolchain:
-
-```yaml
-- repo: local
-  hooks:
-    - id: pyadr-check-adr-repo
-      name: Check ADR repository
-      entry: pyadr check-adr-repo
-      language: python
-      additional_dependencies: ["adrkeep==0.1.0"]
-      pass_filenames: false
-      always_run: true
-```
-
-Use `entry: adrkeep audit --pre-merge` in the same shape to block unaccepted `XXXX-` / proposed drafts from merging.
+Replace the `pyadr` hook with a `local` hook that installs the `adrkeep` wheel, as shown in [Auditing & CI](../guides/auditing-and-ci.md#pre-commit-hooks), using `entry: pyadr check-adr-repo`. Referencing this Git repository instead makes `pre-commit` build the Rust source, which needs a Rust toolchain.
 
 ### Step 3: Introduce `.adr.toml` with Grandfathering Watermarks
 

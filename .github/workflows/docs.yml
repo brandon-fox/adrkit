@@ -6,6 +6,8 @@ on:
     paths:
       - "mkdocs.yml"
       - "docs/**"
+      - "schemas/**"
+      - ".pre-commit-hooks.yaml"
       - "crates/**"
       - "README.md"
       - "CONTRIBUTING.md"
@@ -14,6 +16,8 @@ on:
     paths:
       - "mkdocs.yml"
       - "docs/**"
+      - "schemas/**"
+      - ".pre-commit-hooks.yaml"
       - "crates/**"
       - "README.md"
       - "CONTRIBUTING.md"
