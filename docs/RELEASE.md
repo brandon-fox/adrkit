@@ -1,6 +1,6 @@
 # Release Runbook
 
-Releases are produced by **release-please**; `adrkeep release` provides read-only readiness gates around it. See [spec 005](https://github.com/brandon-fox/adrkeep/blob/main/specs/005-release-readiness-gates.md) and [ADR-0007](./adr/0007-read-only-release-readiness-gates-alongside-release-please.md).
+Releases are produced by **release-please**; `adrkeep release` provides read-only readiness gates around it. See the [release-readiness-gates spec](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/release-readiness-gates/spec.md) and [ADR-0007](./adr/0007-read-only-release-readiness-gates-alongside-release-please.md).
 
 ## Flow
 
@@ -16,7 +16,7 @@ Releases are produced by **release-please**; `adrkeep release` provides read-onl
 
 ## Gates
 
-`REL001`–`REL010` are defined in [spec 005](https://github.com/brandon-fox/adrkeep/blob/main/specs/005-release-readiness-gates.md). Use `--format github` for annotations or `--json` for the `release-report` envelope.
+`REL001`–`REL010` are defined in the [release-readiness-gates spec](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/release-readiness-gates/spec.md). Use `--format github` for annotations or `--json` for the `release-report` envelope.
 
 ## Troubleshooting
 

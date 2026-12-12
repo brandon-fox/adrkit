@@ -15,7 +15,7 @@ affects:
   - "crates/adrkeep-core/src/release/**"
   - "crates/adrkeep-cli/src/commands_release.rs"
   - "schemas/release-report.schema.json"
-  - "specs/005-release-readiness-gates.md"
+  - "openspec/specs/release-readiness-gates/**"
 ---
 
 # Read-Only Release Readiness Gates Alongside release-please

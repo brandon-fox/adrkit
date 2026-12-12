@@ -116,4 +116,4 @@ MIT — see [LICENSE](./LICENSE).
 
 ## Releases
 
-Releases are automated by release-please (Conventional Commits → Release PR → tag → PyPI). `adrkeep release gates|status` adds read-only readiness gates `REL001`–`REL010`. See [`docs/RELEASE.md`](docs/RELEASE.md) and [`specs/005-release-readiness-gates.md`](specs/005-release-readiness-gates.md).
+Releases are automated by release-please (Conventional Commits → Release PR → tag → PyPI). `adrkeep release gates|status` adds read-only readiness gates `REL001`–`REL010`. See [`docs/RELEASE.md`](docs/RELEASE.md) and [`openspec/specs/release-readiness-gates/spec.md`](openspec/specs/release-readiness-gates/spec.md).
