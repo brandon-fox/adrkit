@@ -59,6 +59,8 @@ def scenario_text(raw: str) -> str:
         raise SystemExit("issue has no scenario")
     if re.search(r"^\s*Feature:", text, flags=re.M):
         raise SystemExit("scenario must not contain a Feature: line")
+    if re.search(r"^\s*Rule:", text, flags=re.M):
+        raise SystemExit("scenario must not contain a Rule: line")
     return text
 
 
@@ -80,10 +82,42 @@ def check(feature_text: str) -> int:
         doc = Parser().parse(feature_text)
     except CompositeParserException as err:
         raise SystemExit(f"not valid Gherkin:\n{err}") from None
-    scenarios = [c for c in doc["feature"]["children"] if "scenario" in c]
+    scenarios = [c["scenario"] for c in doc["feature"]["children"] if "scenario" in c]
     if not scenarios:
         raise SystemExit("no Scenario found")
+    names = [s["name"] for s in scenarios]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    if dupes:
+        raise SystemExit(f"duplicate scenario name(s): {', '.join(dupes)}")
     return len(scenarios)
+
+
+def build(issue: dict, number: int) -> tuple[Path, str, int]:
+    """Return (target file, its new text, scenarios added); writes nothing."""
+    sections = form_sections(issue.get("body") or "")
+    block = tagged(scenario_text(sections.get("Scenario", "")), number)
+
+    name = sections.get("Feature file", "").strip().strip("`")
+    if name and name != NO_RESPONSE:
+        # Pick from the files on disk so issue text never becomes a path.
+        known = {p.name: p for p in FEATURES.glob("*.feature")}
+        if name not in known:
+            raise SystemExit(f"not an existing file in {FEATURES}/: {name}")
+        target = known[name]
+        existing = target.read_text(encoding="utf-8")
+        if f"@issue-{number}" in existing:
+            raise SystemExit(f"issue #{number} is already in {target}")
+        new_text = existing.rstrip("\n") + "\n\n" + block
+    else:
+        target = FEATURES / f"issue_{number}.feature"
+        if target.exists():
+            raise SystemExit(f"{target} already exists")
+        title = " ".join(str(issue.get("title", "")).split()) or f"Issue {number}"
+        new_text = f"Feature: {title}\n  From issue #{number}.\n\n{block}"
+
+    added = check("Feature: probe\n\n" + block)
+    check(new_text)
+    return target, new_text, added
 
 
 def main() -> int:
@@ -100,27 +134,8 @@ def main() -> int:
         issue = json.loads(saved.read_text(encoding="utf-8"))
     else:
         issue = fetch_issue(args.number)
-    sections = form_sections(issue.get("body") or "")
-    block = tagged(scenario_text(sections.get("Scenario", "")), args.number)
 
-    name = sections.get("Feature file", "").strip().strip("`")
-    if name and name != NO_RESPONSE:
-        # Pick from the files on disk so issue text never becomes a path.
-        known = {p.name: p for p in FEATURES.glob("*.feature")}
-        if name not in known:
-            raise SystemExit(f"not an existing file in {FEATURES}/: {name}")
-        target = known[name]
-        existing = target.read_text(encoding="utf-8")
-        new_text = existing.rstrip("\n") + "\n\n" + block
-    else:
-        target = FEATURES / f"issue_{args.number}.feature"
-        if target.exists():
-            raise SystemExit(f"{target} already exists")
-        title = " ".join(str(issue.get("title", "")).split()) or f"Issue {args.number}"
-        new_text = f"Feature: {title}\n  From issue #{args.number}.\n\n{block}"
-
-    check(new_text)
-    added = check("Feature: probe\n\n" + block)
+    target, new_text, added = build(issue, args.number)
     target.write_text(new_text, encoding="utf-8")
     print(f"added {added} pending scenario(s) to {target}")
     print("Next: see what each pending scenario still needs (first missing step or failing check):")
