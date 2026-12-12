@@ -39,7 +39,8 @@ use commands_release::{run_release, ReleaseAction};
 #[command(
     name = "adrkeep",
     version,
-    about = "Fast, portable, agent-native ADR lifecycle and governance CLI (adrkeep / pyadr / git-adr)"
+    about = "Fast, portable, agent-native ADR lifecycle and governance CLI (adrkeep / pyadr / git-adr)",
+    after_long_help = "Exit codes:\n  0  Success (or audit warnings without --deny-warnings)\n  1  Domain or governance failure: audit errors, invalid state transition, supersession cycle, unparseable ADR, or warnings with --deny-warnings\n  2  Usage, configuration, I/O, or missing/ambiguous target error"
 )]
 struct Cli {
     /// Repository root path (defaults to current working directory)
@@ -201,7 +202,7 @@ enum Commands {
         git: GitStageCommitArgs,
     },
 
-    /// Regenerate ADR index.md across all statuses (alias: toc)
+    /// Regenerate ADR index.md across all statuses
     #[command(visible_alias = "toc")]
     Index {
         /// Include a Mermaid flowchart lineage graph
@@ -233,7 +234,7 @@ enum Commands {
         action: ReleaseAction,
     },
 
-    /// Audit repository ADRs against ADR001-ADR011 (alias: check-adr-repo)
+    /// Audit repository ADRs against ADR001-ADR011
     #[command(visible_alias = "check-adr-repo")]
     Audit {
         /// Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)

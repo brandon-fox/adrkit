@@ -64,6 +64,10 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
+  # Include source-of-truth files (schemas/, .pre-commit-hooks.yaml) instead of copying them.
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.superfences:
@@ -79,7 +83,7 @@ nav:
       - Configuration: getting-started/configuration.md
       - Migrating from pyadr: getting-started/migrating-from-pyadr.md
   - User Guides:
-      - CLI Reference: guides/cli-reference.md
+      - CLI Reference: reference/cli.md
       - Templates & Archetypes: guides/templates-and-archetypes.md
       - Auditing & CI: guides/auditing-and-ci.md
       - Agent-Native & MCP: guides/agent-native-and-mcp.md
