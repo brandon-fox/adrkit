@@ -10,6 +10,10 @@ Per [ADR-0008](../../../docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.m
 - Emit `text` (default), `json` (conforming to `schemas/cli-envelope.schema.json`), and `markdown` outputs.
 - Exit non-zero when `fleet.toml` is missing/invalid, any listed repository path is missing/unreadable, or a scan-time I/O/access failure occurs; completed scans with repository-level ADR audit findings are reported in the summary with exit code `0`.
 
+## Scope Changes vs. PRD FR-08
+- **Input:** FR-08 describes `fleet-summarize <reports...>` over saved JSON audit payloads. This change scans repositories listed in `fleet.toml` instead, so the summary cannot drift from the code it describes and status/waiver data (absent from `AuditReport`) is available.
+- **Adoption rates:** FR-08's "adoption rates per repo" is out of scope for this change. The PRD does not define the rate's numerator or denominator, and the per-repo counts above are enough to derive one later. Revisit if a governance user asks for it.
+
 ## Impact
 - **Specs:** Introduces new capability spec `openspec/specs/fleet-aggregation/spec.md`.
 - **Schemas:** Extends or documents the `fleet-summarize` `data` payload under `schemas/cli-envelope.schema.json`.
