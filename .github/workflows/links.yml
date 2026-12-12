@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - name: README links are absolute (PyPI renders README with no repo base)
-        run: python3 scripts/check_pypi_readme.py README.md
+        run: python3 scripts/check_pypi_readme.py
       - name: Install lychee (hash-pinned release binary; no third-party action)
         env:
           LYCHEE_VERSION: "0.24.2"

@@ -5,7 +5,7 @@
 Every link in `README.md` MUST be absolute, because PyPI renders it with no repository base. Every link in `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md` and `docs/` SHALL resolve, checked on every pull request and before PyPI publish.
 
 #### Scenario: Relative README link is rejected before it reaches PyPI
-- **WHEN** `scripts/check_pypi_readme.py` inspects a README or built wheel whose description links `./docs/getting-started/index.md`
+- **WHEN** `scripts/check_pypi_readme.py` (README) or `tests/wheel_smoke.py` (built wheel) inspects a description that links `./docs/getting-started/index.md`
 - **THEN** it exits non-zero and names the relative link
 
 #### Scenario: Absolute README links pass the PyPI check

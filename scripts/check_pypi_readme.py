@@ -5,15 +5,15 @@ PyPI renders README.md with no repository base, so a relative link such as
 `./docs/getting-started/index.md` resolves to https://pypi.org/project/adrkeep/docs/...
 and 404s. Every link and image in the README MUST be absolute (or an in-page `#anchor`).
 
-Usage: check_pypi_readme.py <README.md | built.whl>
-A wheel is checked through the description in its METADATA, which is what PyPI renders.
+Usage: check_pypi_readme.py  (checks the repository README.md)
+tests/wheel_smoke.py imports this module to check a built wheel's METADATA description,
+which is what PyPI renders.
 """
 
 from __future__ import annotations
 
 import re
 import sys
-import zipfile
 from email.parser import Parser
 from pathlib import Path
 
@@ -49,29 +49,29 @@ def relative_links(markdown: str) -> list[str]:
     return found
 
 
-def description_of(path: Path) -> str:
-    if path.suffix == ".whl":
-        with zipfile.ZipFile(path) as zf:
-            (name,) = [n for n in zf.namelist() if n.endswith(".dist-info/METADATA")]
-            message = Parser().parsestr(zf.read(name).decode("utf-8"))
-        return message.get_payload() or message.get("Description", "")
-    return path.read_text(encoding="utf-8")
+README = Path(__file__).resolve().parent.parent / "README.md"
 
 
-def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    path = Path(sys.argv[1])
-    bad = relative_links(description_of(path))
+def description_from_metadata(metadata_text: str) -> str:
+    """Return the long description from a wheel METADATA file (what PyPI renders)."""
+    message = Parser().parsestr(metadata_text)
+    return message.get_payload() or message.get("Description", "")
+
+
+def report(label: str, markdown: str) -> int:
+    bad = relative_links(markdown)
     if bad:
-        print(f"{path.name}: {len(bad)} relative link(s) will 404 on PyPI:", file=sys.stderr)
+        print(f"{label}: {len(bad)} relative link(s) will 404 on PyPI:", file=sys.stderr)
         for target in bad:
             print(f"  {target}", file=sys.stderr)
         print("Use absolute https://github.com/brandon-fox/adrkeep/blob/main/... URLs.", file=sys.stderr)
         return 1
-    print(f"{path.name}: all README links are absolute")
+    print(f"{label}: all README links are absolute")
     return 0
+
+
+def main() -> int:
+    return report("README.md", README.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

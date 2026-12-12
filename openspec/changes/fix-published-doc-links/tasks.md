@@ -4,7 +4,7 @@
 
 ## 2. Test first
 
-- [x] 2.1 `scripts/check_pypi_readme.py` fails on the published 0.1.0 wheel (27 relative links)
+- [x] 2.1 `tests/wheel_smoke.py` (via `scripts/check_pypi_readme.py`) fails on the published 0.1.0 wheel (27 relative links)
 - [x] 2.2 `tests/wheel_smoke.py` runs it on every built wheel
 
 ## 3. Fix
