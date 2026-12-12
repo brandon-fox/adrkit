@@ -1,0 +1,133 @@
+{
+  "name": "main",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "~DEFAULT_BRANCH"
+      ],
+      "exclude": []
+    }
+  },
+  "bypass_actors": [],
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "required_reviewers": [],
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true,
+        "require_extra_approval_for_unattributed_changes": true,
+        "allowed_merge_methods": [
+          "squash"
+        ]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "Rust fmt, clippy, unit, contract & BDD tests",
+            "integration_id": 15368
+          },
+          {
+            "context": "Rust tests (macos-latest)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Rust tests (windows-latest)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Build maturin wheel & verify Python 3.12+ zero-dep wheel",
+            "integration_id": 15368
+          },
+          {
+            "context": "Wheel smoke + pyadr workflow (macos-latest, Python 3.12)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Wheel smoke + pyadr workflow (windows-latest, Python 3.12)",
+            "integration_id": 15368
+          },
+          {
+            "context": "adrkeep audit (SARIF dogfood)",
+            "integration_id": 15368
+          },
+          {
+            "context": "cargo-deny supply chain",
+            "integration_id": 15368
+          },
+          {
+            "context": "cargo-deny (advisories, licenses, bans, sources)",
+            "integration_id": 15368
+          },
+          {
+            "context": "zizmor (workflow security)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Analyze (rust)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Analyze (python)",
+            "integration_id": 15368
+          },
+          {
+            "context": "README, changelog and docs links resolve",
+            "integration_id": 15368
+          },
+          {
+            "context": "Conventional PR title",
+            "integration_id": 15368
+          },
+          {
+            "context": "pre-commit.ci - pr"
+          }
+        ]
+      }
+    },
+    {
+      "type": "code_scanning",
+      "parameters": {
+        "code_scanning_tools": [
+          {
+            "tool": "CodeQL",
+            "security_alerts_threshold": "high_or_higher",
+            "alerts_threshold": "errors"
+          },
+          {
+            "tool": "adrkeep",
+            "security_alerts_threshold": "high_or_higher",
+            "alerts_threshold": "errors"
+          },
+          {
+            "tool": "zizmor",
+            "security_alerts_threshold": "high_or_higher",
+            "alerts_threshold": "errors"
+          }
+        ]
+      }
+    },
+    {
+      "type": "code_quality",
+      "parameters": {
+        "severity": "errors"
+      }
+    }
+  ]
+}
