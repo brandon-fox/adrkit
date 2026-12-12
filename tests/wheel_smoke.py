@@ -61,6 +61,11 @@ def main() -> int:
             check=True,
         )
 
+        bare_adr = bin_dir / ("adr.exe" if sys.platform == "win32" else "adr")
+        if bare_adr.exists():
+            print(f"unexpected bare adr executable installed: {bare_adr}", file=sys.stderr)
+            return 1
+
         adr_bin = bin_dir / ("adrkeep.exe" if sys.platform == "win32" else "adrkeep")
         size_bytes = adr_bin.stat().st_size
         size_mb = size_bytes / (1024 * 1024)
@@ -85,6 +90,7 @@ def main() -> int:
             elapsed_ms = (time.perf_counter() - start) * 1000.0
             payload = json.loads(proc.stdout)
             assert payload["ok"] is True, payload
+            assert payload["data"]["binary_name"] == "adrkeep", payload
             assert payload["data"]["invoked_as"] == persona, payload
             assert payload["data"]["resolved_config"]["records_dir"] == "docs/decisions", payload
             print(f"  {persona}: ok=True, invoked_as={persona}, elapsed={elapsed_ms:.1f} ms")
