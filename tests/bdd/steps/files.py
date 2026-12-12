@@ -3,7 +3,6 @@
 import json
 
 from pytest_bdd import parsers, then
-
 from support import TYPES
 
 

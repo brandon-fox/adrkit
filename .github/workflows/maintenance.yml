@@ -1,0 +1,49 @@
+name: Maintenance
+
+# Housekeeping that no PR waits on: label sync when labels.yml changes, and a weekly
+# cargo-deny run because the advisory database moves without any commit here.
+# (Scorecard stays in scorecard.yml: publishing results requires a minimal workflow.)
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/labels.yml", ".github/workflows/maintenance.yml"]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  label-sync:
+    name: Sync labels
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: crazy-max/ghaction-github-labeler@092cfbf23c7572d3b5d55be3d667ede3df412e52 # v7.0.0
+        with:
+          yaml-file: .github/labels.yml
+          skip-delete: true
+
+  cargo-deny:
+    name: Weekly cargo-deny
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+          arguments: --workspace

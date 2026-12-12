@@ -1,7 +1,6 @@
 """Git fixtures and checks. Each repo gets a local identity and unsigned commits."""
 
 from pytest_bdd import given, parsers, then, when
-
 from support import TYPES
 
 

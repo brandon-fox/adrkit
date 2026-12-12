@@ -88,8 +88,7 @@ class World:
     def write(self, rel: str, content: str) -> None:
         target = self.repo / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        if content.startswith("\n"):
-            content = content[1:]
+        content = content.removeprefix("\n")
         target.write_bytes(content.encode("utf-8"))
 
     def read(self, rel: str) -> str:
