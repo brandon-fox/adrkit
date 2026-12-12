@@ -101,7 +101,7 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   python-wheel-smoke:
-    # Job name is a required status check in the "main quality" ruleset; keep it stable.
+    # Job name is a required status check in .github/rulesets/main.json; keep them in sync.
     name: Build maturin wheel & verify Python 3.12+ zero-dep wheel
     runs-on: ubuntu-latest
     env:
