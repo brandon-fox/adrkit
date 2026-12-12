@@ -58,6 +58,8 @@ pub struct GateOptions {
     pub no_git: bool,
     /// Require every non-merge commit since the latest tag to be a Conventional Commit.
     pub require_conventional: bool,
+    /// Analyze commits since this tag instead of the latest release tag (ci/pre-cut modes).
+    pub since_tag: Option<String>,
 }
 
 pub(crate) struct EvaluatedContext {
@@ -134,16 +136,47 @@ pub(crate) fn evaluate_context(
     }
     let latest_tag = parsed_tags.last().map(|(_, t)| t.clone());
 
-    let commit_messages = if git_available {
-        git.commit_messages_since(latest_tag.as_deref())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
+    // The tag that history (bump recommendation, REL003, REL004 alignment, REL008) is read from.
+    // In verify-cut/tag mode the current version may already be tagged at HEAD, so compare
+    // against the previous release (the highest tag strictly below the manifest version).
+    let previous_release: Option<(SemVer, String)> = match (mode, &current_version) {
+        (ReleaseGateMode::VerifyCut | ReleaseGateMode::Tag, Some(cur)) => {
+            parsed_tags.iter().rev().find(|(tv, _)| tv < cur).cloned()
+        }
+        _ => None,
+    };
+    let history_base: Option<String> = match mode {
+        ReleaseGateMode::VerifyCut | ReleaseGateMode::Tag => {
+            previous_release.as_ref().map(|(_, t)| t.clone())
+        }
+        _ => opts.since_tag.clone().or_else(|| latest_tag.clone()),
     };
 
-    let commit_summary = current_version
+    // A failed history read is kept as an error so dependent gates fail instead of treating
+    // the range as empty.
+    let commit_history: Result<Vec<String>, String> = if git_available {
+        git.commit_messages_since(history_base.as_deref())
+            .map_err(|e| {
+                format!(
+                    "Failed to read commit history since {}: {e}",
+                    history_base.as_deref().unwrap_or("repository start")
+                )
+            })
+    } else {
+        Ok(Vec::new())
+    };
+    let commit_messages: &[String] = commit_history.as_deref().unwrap_or(&[]);
+    let history_error: Option<&String> = commit_history.as_ref().err();
+
+    // Bumps are relative to the release the commits build on.
+    let bump_base = previous_release
         .as_ref()
-        .map(|cur| analyze_commits(cur, &commit_messages, latest_tag.clone()));
+        .map(|(v, _)| v.clone())
+        .or_else(|| current_version.clone());
+    let commit_summary = match (&bump_base, history_error) {
+        (Some(base), None) => Some(analyze_commits(base, commit_messages, history_base.clone())),
+        _ => None,
+    };
 
     let recommended_bump = commit_summary
         .as_ref()
@@ -240,6 +273,14 @@ pub(crate) fn evaluate_context(
         .map(|c| c.releasable_commits)
         .unwrap_or(0);
     match mode {
+        ReleaseGateMode::PreCut if history_error.is_some() => gates.push(fail_gate(
+            "REL003",
+            "Releasable Change Delta",
+            None,
+            None,
+            history_error.cloned().unwrap_or_default(),
+            "Fetch full history and tags (e.g. `git fetch --tags --unshallow`) and re-run.",
+        )),
         ReleaseGateMode::PreCut => {
             if opts.allow_empty || releasable > 0 {
                 gates.push(pass_gate(
@@ -249,7 +290,7 @@ pub(crate) fn evaluate_context(
                     None,
                     format!(
                         "{releasable} releasable Conventional Commit(s) since {} (recommended bump: {}).",
-                        latest_tag.as_deref().unwrap_or("repository start"),
+                        history_base.as_deref().unwrap_or("repository start"),
                         recommended_bump.as_str()
                     ),
                 ));
@@ -261,7 +302,7 @@ pub(crate) fn evaluate_context(
                     None,
                     format!(
                         "No releasable feat/fix/perf/breaking commits since {}.",
-                        latest_tag.as_deref().unwrap_or("repository start")
+                        history_base.as_deref().unwrap_or("repository start")
                     ),
                     "Merge a Conventional Commit (`feat:`, `fix:`, `perf:` or `!`) before cutting, or pass `--allow-empty`.",
                 ));
@@ -297,7 +338,12 @@ pub(crate) fn evaluate_context(
                 ));
             } else if let (Some(ref cur), Some(ref target)) = (&current_version, &target_version) {
                 let mut err: Option<(String, String)> = None;
-                if target <= cur {
+                if target.to_pep440().is_none() {
+                    err = Some((
+                        format!("Target version '{target}' has no valid PEP 440 equivalent, so the Python package could not be built."),
+                        "Use a release or a prerelease of the form alpha.N, beta.N, rc.N or dev.N.".to_string(),
+                    ));
+                } else if target <= cur {
                     err = Some((
                         format!("Target version '{target}' must be strictly greater than current version '{cur}'."),
                         "Choose a higher SemVer bump or version.".to_string(),
@@ -356,8 +402,28 @@ pub(crate) fn evaluate_context(
                 let newer = parsed_tags
                     .iter()
                     .find(|(tv, tname)| tname != &cur_tag && tv >= cur);
-                match newer {
-                    Some((_, tname)) => gates.push(fail_gate(
+                let misaligned: Option<(String, String)> = match (&previous_release, history_error) {
+                    (_, Some(err)) => Some((
+                        err.clone(),
+                        "Fetch full history and tags (e.g. `git fetch --tags --unshallow`) and re-run.".to_string(),
+                    )),
+                    (Some((prev, prev_tag)), None) => {
+                        let actual = bump_between(prev, cur).unwrap_or(BumpLevel::None);
+                        (actual < recommended_bump).then(|| {
+                            (
+                                format!(
+                                    "Release '{prev_tag}' -> '{cur}' is a '{}' bump, but commits since '{prev_tag}' require at least '{}'.",
+                                    actual.as_str(),
+                                    recommended_bump.as_str()
+                                ),
+                                format!("Release at least a '{}' bump.", recommended_bump.as_str()),
+                            )
+                        })
+                    }
+                    (None, None) => None,
+                };
+                match (newer, misaligned) {
+                    (Some((_, tname)), _) => gates.push(fail_gate(
                         "REL004",
                         "SemVer Monotonicity & Bump Alignment",
                         Some("Cargo.toml".to_string()),
@@ -365,12 +431,20 @@ pub(crate) fn evaluate_context(
                         format!("Manifest version '{cur}' does not strictly exceed existing tag '{tname}'."),
                         "Ensure the active version strictly exceeds all prior release tags.",
                     )),
-                    None => gates.push(pass_gate(
+                    (None, Some((msg, hint))) => gates.push(fail_gate(
+                        "REL004",
+                        "SemVer Monotonicity & Bump Alignment",
+                        Some("Cargo.toml".to_string()),
+                        Some(1),
+                        msg,
+                        hint,
+                    )),
+                    (None, None) => gates.push(pass_gate(
                         "REL004",
                         "SemVer Monotonicity & Bump Alignment",
                         AuditSeverity::Error,
                         Some("Cargo.toml".to_string()),
-                        format!("Version '{cur}' is monotonic across release tags."),
+                        format!("Version '{cur}' is monotonic across release tags and covers the bump its commits require."),
                     )),
                 }
             }
@@ -541,9 +615,17 @@ pub(crate) fn evaluate_context(
 
     // REL008: Conventional Commit hygiene
     if opts.require_conventional {
-        match (&current_version, git_available) {
-            (Some(cur), true) => {
-                let bad = non_conventional_subjects(cur, &commit_messages);
+        match (&current_version, git_available, history_error) {
+            (_, true, Some(err)) => gates.push(fail_gate(
+                "REL008",
+                "Conventional Commit Hygiene",
+                None,
+                None,
+                err.clone(),
+                "Fetch full history and tags (e.g. `git fetch --tags --unshallow`) and re-run.",
+            )),
+            (Some(cur), true, None) => {
+                let bad = non_conventional_subjects(cur, commit_messages);
                 if bad.is_empty() {
                     gates.push(pass_gate(
                         "REL008",
@@ -553,7 +635,7 @@ pub(crate) fn evaluate_context(
                         format!(
                             "All {} commit(s) since {} are Conventional Commits.",
                             commit_messages.len(),
-                            latest_tag.as_deref().unwrap_or("repository start")
+                            history_base.as_deref().unwrap_or("repository start")
                         ),
                     ));
                 } else {
@@ -755,6 +837,11 @@ pub(crate) fn evaluate_context(
         },
     }
 
+    let latest_tag = match mode {
+        ReleaseGateMode::Ci | ReleaseGateMode::PreCut => history_base,
+        _ => latest_tag,
+    };
+
     EvaluatedContext {
         mode,
         current_version,
@@ -805,7 +892,19 @@ fn evaluate_tag_verification(
         }
     }
 
-    if git_available {
+    if !git_available {
+        gates.push(fail_gate(
+            "REL010",
+            "Git Tag Integrity & Non-Collision",
+            None,
+            None,
+            format!("Cannot verify release tag '{tag}' without git: tag existence and HEAD cannot be checked."),
+            "Run tag verification inside a git checkout without `--no-git`.",
+        ));
+        return;
+    }
+
+    {
         let head = match git.head_commit_sha() {
             Ok(h) => h,
             Err(err) => {
@@ -857,23 +956,42 @@ fn evaluate_tag_verification(
             }
         }
 
-        let origin_base = format!("refs/remotes/origin/{}", cfg.base_branch);
-        if git.rev_exists(&origin_base) {
-            let on_base = git.is_ancestor("HEAD", &origin_base).unwrap_or(false);
-            let on_release_branch = git
-                .current_branch()
-                .map(|b| b.starts_with("release/"))
-                .unwrap_or(false)
-                || git.is_reachable_from_release_branch();
-            if !on_base && !on_release_branch {
+        let on_release_branch = git
+            .current_branch()
+            .map(|b| b.starts_with("release/"))
+            .unwrap_or(false)
+            || git.is_reachable_from_release_branch();
+        if !on_release_branch {
+            let origin_base = format!("refs/remotes/origin/{}", cfg.base_branch);
+            let local_base = format!("refs/heads/{}", cfg.base_branch);
+            let base_ref = [origin_base, local_base]
+                .into_iter()
+                .find(|r| git.rev_exists(r));
+            let Some(base_ref) = base_ref else {
                 gates.push(fail_gate(
                     "REL010",
                     "Git Tag Integrity & Non-Collision",
                     None,
                     None,
                     format!(
-                        "Tagged commit HEAD is not reachable from '{}' or a 'release/*' branch.",
-                        origin_base
+                        "Cannot prove tag '{tag}' is reachable: neither 'origin/{0}' nor local '{0}' exists.",
+                        cfg.base_branch
+                    ),
+                    format!(
+                        "Fetch the base branch (`git fetch origin {}`) and re-run.",
+                        cfg.base_branch
+                    ),
+                ));
+                return;
+            };
+            if !git.is_ancestor("HEAD", &base_ref).unwrap_or(false) {
+                gates.push(fail_gate(
+                    "REL010",
+                    "Git Tag Integrity & Non-Collision",
+                    None,
+                    None,
+                    format!(
+                        "Tagged commit HEAD is not reachable from '{base_ref}' or a 'release/*' branch."
                     ),
                     "Cut and tag releases from the merged base branch or a release/* branch.",
                 ));

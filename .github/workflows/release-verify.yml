@@ -74,7 +74,7 @@ jobs:
         include:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-13, target: x86_64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:
@@ -86,22 +86,28 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --locked --bin adrkeep --target ${{ matrix.target }}
-      - name: Size gate and archive
+        run: cargo build --release --locked --bin adrkeep --bin pyadr --bin git-adr --target ${{ matrix.target }}
+      - name: Size gate, smoke test and archive
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
           VERSION: ${{ needs.release-gate.outputs.version }}
         run: |
           ext=""; case "$TARGET" in *windows*) ext=".exe" ;; esac
-          bin="target/$TARGET/release/adrkeep$ext"
-          size=$(wc -c < "$bin")
-          echo "binary size: $size"
-          test "$size" -lt 5242880
           name="adrkeep-$VERSION-$TARGET"
           mkdir -p "dist/$name"
-          cp "$bin" README.md "dist/$name/"
+          # Ship every documented entrypoint: adrkeep plus the pyadr / git-adr launchers,
+          # which exec their sibling adrkeep binary from the same directory.
+          for b in adrkeep pyadr git-adr; do
+            bin="target/$TARGET/release/$b$ext"
+            size=$(wc -c < "$bin")
+            echo "$b size: $size"
+            test "$size" -lt 5242880
+            cp "$bin" "dist/$name/"
+          done
+          cp README.md "dist/$name/"
           if [ -f CHANGELOG.md ]; then cp CHANGELOG.md "dist/$name/"; fi
+          for b in adrkeep pyadr git-adr; do "dist/$name/$b$ext" --version; done
           cd dist
           if [ -n "$ext" ]; then 7z a "$name.zip" "$name" >/dev/null; f="$name.zip"; else tar czf "$name.tar.gz" "$name"; f="$name.tar.gz"; fi
           if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi

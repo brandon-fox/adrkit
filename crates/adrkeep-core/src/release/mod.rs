@@ -14,9 +14,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::config::ResolvedConfig;
-use crate::git::GitClient;
-
-use commits::{analyze_commits, CommitAnalysisSummary};
+use commits::CommitAnalysisSummary;
 use gates::{evaluate_context, GateCheckResult, GateOptions, ReleaseGateMode};
 use semver::BumpLevel;
 
@@ -49,33 +47,18 @@ pub fn release_status(
     require_conventional: bool,
     no_git: bool,
 ) -> ReleaseReport {
+    // The `--since-tag` range is selected once inside `evaluate_context`, so the summary and
+    // REL008 always read the same commits.
     let opts = GateOptions {
         mode: Some(ReleaseGateMode::Ci),
         allow_dirty: true,
         allow_branch: true,
         no_git,
         require_conventional,
+        since_tag: since_tag.map(ToString::to_string),
         ..GateOptions::default()
     };
-    let mut ctx = evaluate_context(repo_root, cfg, &opts);
-
-    if let Some(explicit_tag) = since_tag {
-        let git = GitClient::new(repo_root);
-        if !no_git && git.is_inside_work_tree() {
-            if let Ok(msgs) = git.commit_messages_since(Some(explicit_tag)) {
-                ctx.latest_tag = Some(explicit_tag.to_string());
-                ctx.commit_summary = ctx
-                    .current_version
-                    .as_ref()
-                    .map(|cur| analyze_commits(cur, &msgs, Some(explicit_tag.to_string())));
-                ctx.recommended_bump = ctx
-                    .commit_summary
-                    .as_ref()
-                    .map(|c| c.recommended_bump)
-                    .unwrap_or(BumpLevel::None);
-            }
-        }
-    }
+    let ctx = evaluate_context(repo_root, cfg, &opts);
 
     let gates = gates::filter_status_gates(ctx.gates);
     let ready = gates.iter().all(|g| g.passed);

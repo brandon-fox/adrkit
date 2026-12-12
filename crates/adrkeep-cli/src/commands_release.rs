@@ -209,6 +209,7 @@ pub(crate) fn run_release(ctx: CmdContext<'_>, action: ReleaseAction) -> ExitCod
                     allow_branch: a.allow_branch,
                     no_git: a.no_git,
                     require_conventional: a.require_conventional,
+                    since_tag: None,
                 },
             );
             if format == "github" && !ctx.json_mode {
