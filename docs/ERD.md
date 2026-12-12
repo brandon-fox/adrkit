@@ -181,206 +181,26 @@ Every mutation and audit pass enforces six formal invariants defined in `adrkeep
 
 ## 4. Authoritative SDD JSON Schema Contracts (`schemas/`)
 
-Under `adrkeep`'s Spec-Driven Development discipline, these Draft 2020-12 JSON Schemas are committed under `schemas/` before code implementation and validated automatically on every test run.
+Under `adrkeep`'s Spec-Driven Development discipline, these Draft 2020-12 JSON Schemas are committed under `schemas/` before code implementation and validated automatically on every test run. The excerpts below are included from those files when the site is built, so they always match `schemas/` (on GitHub the include line shows instead; open the linked file).
 
-### 4.1 `schemas/adr-frontmatter.schema.json`
+### 4.1 [`schemas/adr-frontmatter.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/adr-frontmatter.schema.json)
 
 ```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:adrkeep:schema:v1:adr-frontmatter",
-  "title": "ADRFormatV2Frontmatter",
-  "type": "object",
-  "required": ["status", "date"],
-  "additionalProperties": true,
-  "properties": {
-    "status": {
-      "type": "string",
-      "enum": ["proposed", "accepted", "rejected", "deprecated", "superseded"]
-    },
-    "date": {
-      "type": "string",
-      "format": "date"
-    },
-    "archetype": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]*$",
-      "default": "default"
-    },
-    "owners": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 }
-    },
-    "deciders": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 }
-    },
-    "tags": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "uniqueItems": true
-    },
-    "affects": {
-      "type": "array",
-      "items": { "type": "string", "minLength": 1 }
-    },
-    "review_after": {
-      "type": ["string", "null"],
-      "format": "date"
-    },
-    "supersedes": {
-      "type": "array",
-      "items": { "type": "string", "pattern": "^[0-9]{4}$" }
-    },
-    "superseded_by": {
-      "type": ["string", "null"],
-      "pattern": "^[0-9]{4}$"
-    },
-    "relates_to": {
-      "type": "array",
-      "items": { "type": "string", "pattern": "^[0-9]{4}$" }
-    },
-    "deprecation_reason": {
-      "type": ["string", "null"]
-    }
-  }
-}
+--8<-- "schemas/adr-frontmatter.schema.json"
 ```
 
-### 4.2 `schemas/cli-envelope.schema.json`
+### 4.2 [`schemas/cli-envelope.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/cli-envelope.schema.json)
 
 Every `adrkeep <subcommand> --json` invocation returns an instance matching this envelope so coding agents parse outcomes and self-heal failures uniformly:
 
 ```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:adrkeep:schema:v1:cli-envelope",
-  "title": "AdrCliJsonEnvelope",
-  "type": "object",
-  "required": ["schema_version", "ok", "command", "exit_code", "data", "diagnostics"],
-  "additionalProperties": false,
-  "properties": {
-    "schema_version": {
-      "type": "string",
-      "const": "1.0"
-    },
-    "ok": {
-      "type": "boolean"
-    },
-    "command": {
-      "type": "string"
-    },
-    "exit_code": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "data": {
-      "type": ["object", "array", "null"]
-    },
-    "diagnostics": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["code", "severity", "message"],
-        "additionalProperties": false,
-        "properties": {
-          "code": { "type": "string" },
-          "severity": { "type": "string", "enum": ["error", "warning", "info"] },
-          "file_path": { "type": ["string", "null"] },
-          "line_start": { "type": ["integer", "null"], "minimum": 1 },
-          "line_end": { "type": ["integer", "null"], "minimum": 1 },
-          "message": { "type": "string" },
-          "remediation_hint": { "type": ["string", "null"] }
-        }
-      }
-    }
-  }
-}
+--8<-- "schemas/cli-envelope.schema.json"
 ```
 
-### 4.3 `schemas/context-bundle.schema.json`
+### 4.3 [`schemas/context-bundle.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/context-bundle.schema.json)
 
 Defines the `data` payload returned by `adrkeep context --json` and the `adr_context_for_paths` MCP tool:
 
 ```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:adrkeep:schema:v1:context-bundle",
-  "title": "AgentContextBundle",
-  "type": "object",
-  "required": [
-    "queried_paths",
-    "token_budget",
-    "token_estimate",
-    "truncated",
-    "active_decisions",
-    "do_not_follow"
-  ],
-  "additionalProperties": false,
-  "properties": {
-    "queried_paths": {
-      "type": "array",
-      "items": { "type": "string" }
-    },
-    "diff_base": {
-      "type": ["string", "null"]
-    },
-    "token_budget": {
-      "type": "integer",
-      "minimum": 100
-    },
-    "token_estimate": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "truncated": {
-      "type": "boolean"
-    },
-    "active_decisions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "title", "status", "path", "matched_by", "decision_summary"],
-        "additionalProperties": false,
-        "properties": {
-          "id": { "type": "string", "pattern": "^[0-9]{4}$" },
-          "title": { "type": "string" },
-          "status": { "type": "string", "const": "accepted" },
-          "archetype": { "type": "string" },
-          "path": { "type": "string" },
-          "matched_by": {
-            "type": "array",
-            "items": { "type": "string" }
-          },
-          "owners": {
-            "type": "array",
-            "items": { "type": "string" }
-          },
-          "review_after": { "type": ["string", "null"], "format": "date" },
-          "decision_summary": { "type": "string" },
-          "key_consequences": {
-            "type": "array",
-            "items": { "type": "string" }
-          }
-        }
-      }
-    },
-    "do_not_follow": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "title", "status", "path", "notice"],
-        "additionalProperties": false,
-        "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "status": { "type": "string", "enum": ["rejected", "deprecated", "superseded"] },
-          "superseded_by": { "type": ["string", "null"] },
-          "path": { "type": "string" },
-          "notice": { "type": "string" }
-        }
-      }
-    }
-  }
-}
+--8<-- "schemas/context-bundle.schema.json"
 ```

@@ -12,7 +12,9 @@
         { "type": "toml", "path": "pyproject.toml", "jsonpath": "$.project.version" },
         { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='adrkeep-core')].version" },
         { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='adrkeep-mcp')].version" },
-        { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='adrkeep-cli')].version" }
+        { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='adrkeep-cli')].version" },
+        { "type": "generic", "path": "README.md" },
+        { "type": "generic", "path": "docs/guides/auditing-and-ci.md" }
       ]
     }
   }
