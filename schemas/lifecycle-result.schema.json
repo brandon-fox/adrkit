@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adrkit.dev/schemas/v1/lifecycle-result.schema.json",
+  "title": "AdrLifecycleReport",
+  "type": "object",
+  "required": [
+    "action",
+    "records_dir",
+    "affected_files",
+    "removed_files"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "init",
+        "propose",
+        "accept",
+        "reject",
+        "deprecate",
+        "supersede",
+        "index",
+        "sync",
+        "migrate",
+        "commit",
+        "helper"
+      ]
+    },
+    "records_dir": {
+      "type": "string"
+    },
+    "affected_files": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "removed_files": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "primary_record": {
+      "type": ["object", "null"]
+    },
+    "secondary_record": {
+      "type": ["object", "null"]
+    },
+    "index_path": {
+      "type": ["string", "null"]
+    },
+    "git_branch": {
+      "type": ["string", "null"]
+    },
+    "git_commit": {
+      "type": ["string", "null"]
+    },
+    "output": {
+      "type": ["string", "null"]
+    }
+  }
+}

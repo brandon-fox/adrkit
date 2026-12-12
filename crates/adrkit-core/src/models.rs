@@ -265,6 +265,26 @@ pub struct ContextBundle {
     pub do_not_follow: Vec<DoNotFollowNotice>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleReport {
+    pub action: String,
+    pub records_dir: String,
+    pub affected_files: Vec<String>,
+    pub removed_files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_record: Option<AdrRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_record: Option<AdrRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommandStatus {
@@ -347,13 +367,10 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "M1",
         "Discover and parse ADR records in the configured records directory",
     ),
-];
-
-const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "init",
         "M2",
-        "Initialize ADR repository directory, templates, and optional agent skills",
+        "Initialize ADR repository directory, templates, and initial index",
     ),
     (
         "propose",
@@ -386,9 +403,37 @@ const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[
         "Regenerate index.md across all statuses with optional Mermaid lineage",
     ),
     (
+        "sync",
+        "M2",
+        "Synchronize ADR filenames with their # Title heading slug",
+    ),
+    (
+        "migrate",
+        "M2",
+        "Convert legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter",
+    ),
+    (
+        "commit",
+        "M2",
+        "Stage and commit ADR changes with standardized git-adr messages",
+    ),
+    (
+        "helper",
+        "M2",
+        "Run pyadr/git-adr utility helpers (title-slug, title-lowercase, sync-filename)",
+    ),
+    (
+        "pre-merge-checks",
+        "M2",
+        "Run git-adr baseline pre-merge checks including ADR006 draft gate",
+    ),
+];
+
+const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[
+    (
         "audit",
         "M3",
-        "Run ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
+        "Run full ADR001-ADR011 governance and schema audits (baseline compat ready in M2)",
     ),
     (
         "context",

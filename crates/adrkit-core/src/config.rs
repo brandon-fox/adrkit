@@ -79,7 +79,17 @@ impl ResolvedConfig {
             base_branch: "main".to_string(),
         };
 
-        // 4. Legacy `.adr` INI (lowest file tier, matches pyadr / git-adr)
+        // 5. Lowest-tier `.git/config` INI used by `git-adr`
+        let git_config_path = repo_root.join(".git/config");
+        if git_config_path.is_file() {
+            if let Ok(raw) = fs::read_to_string(&git_config_path) {
+                if apply_legacy_ini(&mut cfg, &raw)? {
+                    cfg.config_source = ConfigSource::LegacyIni;
+                }
+            }
+        }
+
+        // 4. Legacy `.adr` INI (overrides `.git/config`, matches pyadr)
         let ini_path = repo_root.join(".adr");
         if ini_path.is_file() {
             let raw = fs::read_to_string(&ini_path).map_err(|source| ConfigError::Io {
@@ -234,7 +244,8 @@ fn apply_toml_section(cfg: &mut ResolvedConfig, sec: TomlAdrSection) -> Result<(
     Ok(())
 }
 
-fn apply_legacy_ini(cfg: &mut ResolvedConfig, raw: &str) -> Result<(), ConfigError> {
+fn apply_legacy_ini(cfg: &mut ResolvedConfig, raw: &str) -> Result<bool, ConfigError> {
+    let mut matched = false;
     let mut current_section = String::new();
     for line in raw.lines() {
         let trimmed = line.trim();
@@ -250,19 +261,26 @@ fn apply_legacy_ini(cfg: &mut ResolvedConfig, raw: &str) -> Result<(), ConfigErr
                 let key = k.trim().to_ascii_lowercase();
                 let val = v.trim().trim_matches('"').trim_matches('\'').to_string();
                 match key.as_str() {
-                    "records-dir" | "records_dir" => cfg.records_dir = val,
-                    "base-branch" | "base_branch" | "target-branch" => cfg.base_branch = val,
+                    "records-dir" | "records_dir" => {
+                        cfg.records_dir = val;
+                        matched = true;
+                    }
+                    "base-branch" | "base_branch" | "target-branch" => {
+                        cfg.base_branch = val;
+                        matched = true;
+                    }
                     "id-strategy" | "id_strategy" => {
                         let parsed = IdStrategy::parse(&val);
                         cfg.id_strategy =
                             parsed.ok_or(ConfigError::InvalidValue { key, value: val })?;
+                        matched = true;
                     }
                     _ => {}
                 }
             }
         }
     }
-    Ok(())
+    Ok(matched)
 }
 
 fn apply_env(cfg: &mut ResolvedConfig, env: &BTreeMap<String, String>) -> Result<(), ConfigError> {
@@ -348,5 +366,30 @@ mod tests {
         let cfg_env = ResolvedConfig::load(dir.path(), &env).expect("load env");
         assert_eq!(cfg_env.records_dir, "override/adr");
         assert_eq!(cfg_env.config_source, ConfigSource::Env);
+    }
+
+    #[test]
+    fn git_config_ini_fallback_is_applied_and_overridden_by_dot_adr() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::create_dir_all(dir.path().join(".git")).expect("mkdir .git");
+        fs::write(
+            dir.path().join(".git/config"),
+            "[core]\n\tbare = false\n[adr]\n\trecords-dir = adr-from-git\n\tbase-branch = trunk\n",
+        )
+        .expect("write .git/config");
+
+        let cfg_git = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("load .git/config");
+        assert_eq!(cfg_git.records_dir, "adr-from-git");
+        assert_eq!(cfg_git.base_branch, "trunk");
+        assert_eq!(cfg_git.config_source, ConfigSource::LegacyIni);
+
+        fs::write(
+            dir.path().join(".adr"),
+            "[adr]\nrecords-dir = dot-adr-wins\n",
+        )
+        .expect("write .adr");
+        let cfg_dot_adr = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("load .adr");
+        assert_eq!(cfg_dot_adr.records_dir, "dot-adr-wins");
+        assert_eq!(cfg_dot_adr.base_branch, "trunk");
     }
 }

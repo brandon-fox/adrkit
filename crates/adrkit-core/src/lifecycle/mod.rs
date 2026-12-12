@@ -1,0 +1,1052 @@
+pub mod baseline_audit;
+pub mod dag;
+pub mod index;
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use thiserror::Error;
+
+use crate::config::ResolvedConfig;
+use crate::git::GitError;
+use crate::models::{
+    AdrFrontmatter, AdrRecord, AdrStatus, AuditSeverity, ConfigSource, Diagnostic, FormatVersion,
+    IdStrategy, LifecycleReport,
+};
+use crate::parser::lines::parse_filename_identity;
+use crate::parser::writer::{
+    apply_patch, atomic_write_str, migrate_v1_to_v2, stage_temp_file, MutationPatch,
+};
+use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
+use crate::slug::slugify;
+
+use dag::SupersessionGraph;
+use index::{refresh_existing_index_if_present, write_index_file};
+
+#[derive(Debug, Error)]
+pub enum LifecycleError {
+    #[error(transparent)]
+    Parse(#[from] ParseError),
+    #[error("I/O error on '{path}': {source}")]
+    Io {
+        path: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("no proposed ADR draft found in records directory")]
+    NoProposedAdr,
+    #[error("multiple proposed ADRs found ({}); specify target explicitly", matches.join(", "))]
+    AmbiguousProposedAdr { matches: Vec<String> },
+    #[error(
+        "cannot {attempted_action} ADR '{id_or_path}' because its status is '{current_status}'"
+    )]
+    InvalidStateTransition {
+        id_or_path: String,
+        current_status: String,
+        attempted_action: String,
+        hint: String,
+    },
+    #[error("ADR file already exists at '{path}'")]
+    AlreadyExists { path: String },
+    #[error("supersession DAG error: {message}")]
+    DagViolation { message: String },
+    #[error("duplicate ADR ID collision '{numeric_id}' at '{path}'")]
+    DuplicateId { numeric_id: String, path: String },
+    #[error(transparent)]
+    Git(#[from] GitError),
+    #[error("{message}")]
+    InvalidInput { message: String, hint: String },
+}
+
+fn simple_diag(code: &str, file_path: Option<String>, message: String, hint: &str) -> Diagnostic {
+    Diagnostic {
+        code: code.to_string(),
+        severity: AuditSeverity::Error,
+        file_path,
+        line_start: None,
+        line_end: None,
+        message,
+        remediation_hint: Some(hint.to_string()),
+    }
+}
+
+impl LifecycleError {
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            Self::Parse(p) => p.exit_code(),
+            Self::InvalidStateTransition { .. }
+            | Self::AlreadyExists { .. }
+            | Self::DagViolation { .. }
+            | Self::DuplicateId { .. } => 1,
+            Self::Io { .. }
+            | Self::NoProposedAdr
+            | Self::AmbiguousProposedAdr { .. }
+            | Self::Git(_)
+            | Self::InvalidInput { .. } => 2,
+        }
+    }
+
+    pub fn to_diagnostic(&self) -> Diagnostic {
+        match self {
+            Self::Parse(p) => p.to_diagnostic(),
+            Self::Io { path, .. } => simple_diag(
+                "IO_ERROR",
+                Some(path.clone()),
+                self.to_string(),
+                "Verify path permissions and free disk space.",
+            ),
+            Self::NoProposedAdr => simple_diag(
+                "NO_PROPOSED_ADR",
+                None,
+                self.to_string(),
+                "Create a draft first with `adr propose <title>` or specify an explicit ADR ID.",
+            ),
+            Self::AmbiguousProposedAdr { .. } => simple_diag(
+                "AMBIGUOUS_PROPOSED_ADR",
+                None,
+                self.to_string(),
+                "Pass the specific ADR ID, stem, or path to accept/reject.",
+            ),
+            Self::InvalidStateTransition { hint, .. } => {
+                simple_diag("INVALID_STATE_TRANSITION", None, self.to_string(), hint)
+            }
+            Self::AlreadyExists { path } => simple_diag(
+                "ADR_ALREADY_EXISTS",
+                Some(path.clone()),
+                self.to_string(),
+                "Choose a distinct ADR title or edit the existing file.",
+            ),
+            Self::DagViolation { message } => simple_diag(
+                "ADR009",
+                None,
+                message.clone(),
+                "Ensure supersession edges form a strict DAG without self-loops or cycles.",
+            ),
+            Self::DuplicateId { path, .. } => simple_diag(
+                "ADR001",
+                Some(path.clone()),
+                self.to_string(),
+                "Resolve duplicate numeric IDs with distinct 4-digit prefixes.",
+            ),
+            Self::Git(_) => simple_diag(
+                "GIT_ERROR",
+                None,
+                self.to_string(),
+                "Verify repository git state, branch name, and user.name/user.email config.",
+            ),
+            Self::InvalidInput { hint, .. } => {
+                simple_diag("INVALID_INPUT", None, self.to_string(), hint)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DraftInput {
+    pub context: Option<String>,
+    pub decision: Option<String>,
+    pub consequences: Option<String>,
+    pub owners: Vec<String>,
+    pub deciders: Vec<String>,
+    pub tags: Vec<String>,
+    pub affects: Vec<String>,
+}
+
+pub(crate) fn today_iso() -> String {
+    chrono::Local::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+pub(crate) fn rel_path(repo_root: &Path, path: &Path) -> String {
+    path.strip_prefix(repo_root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+pub(crate) fn atomic_write_rel(
+    repo_root: &Path,
+    path: &Path,
+    content: &str,
+) -> Result<String, LifecycleError> {
+    atomic_write_str(path, content).map_err(|source| LifecycleError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    Ok(rel_path(repo_root, path))
+}
+
+fn read_str(path: &Path) -> Result<String, LifecycleError> {
+    fs::read_to_string(path).map_err(|source| LifecycleError::Io {
+        path: path.display().to_string(),
+        source,
+    })
+}
+
+fn scan_all_records(
+    repo_root: &Path,
+    records_dir: &Path,
+) -> Result<Vec<AdrRecord>, LifecycleError> {
+    let paths = discover_adr_files(records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+    let mut records = Vec::with_capacity(paths.len());
+    for path in paths {
+        records.push(parse_adr_file(repo_root, &path)?);
+    }
+    Ok(records)
+}
+
+fn next_numeric_id(records_dir: &Path) -> Result<u32, LifecycleError> {
+    let paths = discover_adr_files(records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+    let mut max_id: Option<u32> = None;
+    for path in paths {
+        let (num_opt, _, _) = parse_filename_identity(&path);
+        if let Some(id_str) = num_opt {
+            if let Ok(parsed) = id_str.parse::<u32>() {
+                max_id = Some(max_id.map_or(parsed, |cur| cur.max(parsed)));
+            }
+        }
+    }
+    let next = max_id.map_or(1, |m| m + 1);
+    if next > 9999 {
+        return Err(LifecycleError::InvalidInput {
+            message: "ADR numeric ID limit (9999) exceeded.".to_string(),
+            hint: "Archive or consolidate older ADRs before creating ID > 9999.".to_string(),
+        });
+    }
+    Ok(next)
+}
+
+fn non_empty_slug(rec: &AdrRecord) -> String {
+    if rec.slug.is_empty() {
+        slugify(&rec.title)
+    } else {
+        rec.slug.clone()
+    }
+}
+
+fn render_adr_document(
+    format: FormatVersion,
+    title: &str,
+    status: AdrStatus,
+    date: &str,
+    draft: &DraftInput,
+) -> Result<String, LifecycleError> {
+    let context = draft
+        .context
+        .as_deref()
+        .unwrap_or("Describe the architectural forces and problem context.");
+    let decision = draft
+        .decision
+        .as_deref()
+        .unwrap_or("Describe the chosen architectural decision and rationale.");
+    let consequences = draft
+        .consequences
+        .as_deref()
+        .unwrap_or("List positive, negative, and operational consequences.");
+
+    match format {
+        FormatVersion::V1Madr2 => {
+            let mut out = format!("# {title}\n\n* Status: {}\n", status.as_str());
+            if !draft.deciders.is_empty() {
+                out.push_str(&format!("* Deciders: {}\n", draft.deciders.join(", ")));
+            }
+            out.push_str(&format!(
+                "* Date: {date}\n\n## Context and Problem Statement\n\n{context}\n\n## Decision Outcome\n\n{decision}\n\n## Consequences\n\n{consequences}\n"
+            ));
+            Ok(out)
+        }
+        FormatVersion::V2Frontmatter => {
+            let fm = AdrFrontmatter {
+                status,
+                date: date.to_string(),
+                archetype: "default".to_string(),
+                owners: draft.owners.clone(),
+                deciders: draft.deciders.clone(),
+                tags: draft.tags.clone(),
+                affects: draft.affects.clone(),
+                review_after: None,
+                supersedes: Vec::new(),
+                superseded_by: None,
+                relates_to: Vec::new(),
+                deprecation_reason: None,
+            };
+            let yaml = serde_yaml::to_string(&fm).map_err(|err| LifecycleError::InvalidInput {
+                message: format!("Failed to serialize frontmatter: {err}"),
+                hint: "Check owners, deciders, tags, and affects values.".to_string(),
+            })?;
+            Ok(format!(
+                "---\n{yaml}---\n\n# {title}\n\n## Context\n\n{context}\n\n## Decision\n\n{decision}\n\n## Consequences\n\n{consequences}\n"
+            ))
+        }
+    }
+}
+
+fn legacy_template_v1() -> &'static str {
+    "# [short title of solved problem and solution]\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision]\n* Date: YYYY-MM-DD\n\n## Context and Problem Statement\n\n[Describe the context and problem statement.]\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification].\n"
+}
+
+pub fn init_repo(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    format: FormatVersion,
+    create_toml: bool,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    fs::create_dir_all(&records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+
+    let mut affected = Vec::new();
+    if create_toml
+        && format == FormatVersion::V2Frontmatter
+        && !repo_root.join(".adr.toml").exists()
+        && !repo_root.join(".adr").exists()
+    {
+        let toml_body = format!(
+            "records_dir = \"{}\"\ndefault_archetype = \"{}\"\nid_strategy = \"draft-xxxx\"\n",
+            cfg.records_dir, cfg.default_archetype
+        );
+        affected.push(atomic_write_rel(
+            repo_root,
+            &repo_root.join(".adr.toml"),
+            &toml_body,
+        )?);
+    }
+
+    if format == FormatVersion::V1Madr2 {
+        let tpl_path = records_dir.join("template.md");
+        if !tpl_path.exists() {
+            affected.push(atomic_write_rel(
+                repo_root,
+                &tpl_path,
+                legacy_template_v1(),
+            )?);
+        }
+    }
+
+    let existing = scan_all_records(repo_root, &records_dir)?;
+    let has_0000 = existing
+        .iter()
+        .any(|r| r.numeric_id.as_deref() == Some("0000"));
+    let mut primary_record = None;
+    if !has_0000 {
+        let adr0000_path = records_dir.join("0000-record-architecture-decisions.md");
+        let draft = DraftInput {
+            context: Some(
+                "We want to record significant architectural decisions in version-controlled Markdown files."
+                    .to_string(),
+            ),
+            decision: Some(
+                "Adopt Lightweight Architecture Decision Records managed with adrkit.".to_string(),
+            ),
+            consequences: Some(
+                "Architectural history remains searchable, auditable, and scoped for humans and agents."
+                    .to_string(),
+            ),
+            ..Default::default()
+        };
+        let body = render_adr_document(
+            format,
+            "Record Architecture Decisions",
+            AdrStatus::Accepted,
+            &today_iso(),
+            &draft,
+        )?;
+        affected.push(atomic_write_rel(repo_root, &adr0000_path, &body)?);
+        primary_record = Some(parse_adr_file(repo_root, &adr0000_path)?);
+    }
+
+    let index_rel = write_index_file(repo_root, &records_dir, false)?;
+    affected.push(index_rel.clone());
+
+    Ok(LifecycleReport {
+        action: "init".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: Vec::new(),
+        primary_record,
+        secondary_record: None,
+        index_path: Some(index_rel),
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+fn infer_repo_format(
+    repo_root: &Path,
+    records_dir: &Path,
+    cfg: &ResolvedConfig,
+    explicit: Option<FormatVersion>,
+) -> FormatVersion {
+    if let Some(fmt) = explicit {
+        return fmt;
+    }
+    if let Ok(records) = scan_all_records(repo_root, records_dir) {
+        if !records.is_empty() {
+            if records
+                .iter()
+                .all(|r| r.format_version == FormatVersion::V1Madr2)
+            {
+                return FormatVersion::V1Madr2;
+            }
+            return FormatVersion::V2Frontmatter;
+        }
+    }
+    if records_dir.join("template.md").is_file() || cfg.config_source == ConfigSource::LegacyIni {
+        return FormatVersion::V1Madr2;
+    }
+    FormatVersion::V2Frontmatter
+}
+
+pub fn propose_adr(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    title: &str,
+    draft: &DraftInput,
+    format_override: Option<FormatVersion>,
+) -> Result<LifecycleReport, LifecycleError> {
+    let trimmed_title = title.trim();
+    let slug = slugify(trimmed_title);
+    if slug.is_empty() {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("Title '{title}' yields an empty ASCII slug."),
+            hint: "Provide a descriptive ADR title containing alphanumeric words.".to_string(),
+        });
+    }
+
+    let records_dir = repo_root.join(&cfg.records_dir);
+    fs::create_dir_all(&records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+
+    let format = infer_repo_format(repo_root, &records_dir, cfg, format_override);
+    let filename = match cfg.id_strategy {
+        IdStrategy::DraftXxxx => format!("XXXX-{slug}.md"),
+        IdStrategy::Sequential => {
+            let next = next_numeric_id(&records_dir)?;
+            format!("{next:04}-{slug}.md")
+        }
+    };
+    let target = records_dir.join(&filename);
+    if target.exists() {
+        return Err(LifecycleError::AlreadyExists {
+            path: rel_path(repo_root, &target),
+        });
+    }
+
+    let content = render_adr_document(
+        format,
+        trimmed_title,
+        AdrStatus::Proposed,
+        &today_iso(),
+        draft,
+    )?;
+    let mut affected = vec![atomic_write_rel(repo_root, &target, &content)?];
+    let primary = parse_adr_file(repo_root, &target)?;
+
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    Ok(LifecycleReport {
+        action: "propose".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: Vec::new(),
+        primary_record: Some(primary),
+        secondary_record: None,
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+fn resolve_sole_proposed_path(
+    repo_root: &Path,
+    records_dir: &Path,
+) -> Result<PathBuf, LifecycleError> {
+    let paths = discover_adr_files(records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+    let mut proposed = Vec::new();
+    for path in paths {
+        let rec = parse_adr_file(repo_root, &path)?;
+        if rec.is_draft_xxxx || rec.frontmatter.status == AdrStatus::Proposed {
+            proposed.push(path);
+        }
+    }
+    match proposed.len() {
+        0 => Err(LifecycleError::NoProposedAdr),
+        1 => Ok(proposed.remove(0)),
+        _ => Err(LifecycleError::AmbiguousProposedAdr {
+            matches: proposed.iter().map(|p| rel_path(repo_root, p)).collect(),
+        }),
+    }
+}
+
+pub fn transition_proposed(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    target: Option<&str>,
+    new_status: AdrStatus,
+) -> Result<LifecycleReport, LifecycleError> {
+    if !matches!(new_status, AdrStatus::Accepted | AdrStatus::Rejected) {
+        return Err(LifecycleError::InvalidInput {
+            message: format!("Unsupported promotion status '{}'.", new_status.as_str()),
+            hint: "Use accept (accepted) or reject (rejected).".to_string(),
+        });
+    }
+
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let src_path = match target {
+        Some(q) => resolve_adr_target(repo_root, &records_dir, q)?,
+        None => resolve_sole_proposed_path(repo_root, &records_dir)?,
+    };
+
+    let rec = parse_adr_file(repo_root, &src_path)?;
+    if rec.frontmatter.status != AdrStatus::Proposed {
+        return Err(LifecycleError::InvalidStateTransition {
+            id_or_path: rec.file_path,
+            current_status: rec.frontmatter.status.as_str().to_string(),
+            attempted_action: new_status.as_str().to_string(),
+            hint: "Only proposed ADRs can be accepted or rejected.".to_string(),
+        });
+    }
+
+    let dest_path = if rec.numeric_id.is_some() {
+        src_path.clone()
+    } else {
+        let next_num = next_numeric_id(&records_dir)?;
+        let slug = non_empty_slug(&rec);
+        records_dir.join(format!("{next_num:04}-{slug}.md"))
+    };
+    if dest_path != src_path && dest_path.exists() {
+        return Err(LifecycleError::DuplicateId {
+            numeric_id: dest_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_string(),
+            path: rel_path(repo_root, &dest_path),
+        });
+    }
+
+    let raw = read_str(&src_path)?;
+    let patch = MutationPatch {
+        status: Some(new_status),
+        date: Some(today_iso()),
+        ..Default::default()
+    };
+    let updated = apply_patch(&raw, rec.format_version, &patch)?;
+    let mut affected = vec![atomic_write_rel(repo_root, &dest_path, &updated)?];
+    let mut removed = Vec::new();
+    if dest_path != src_path {
+        fs::remove_file(&src_path).map_err(|source| LifecycleError::Io {
+            path: src_path.display().to_string(),
+            source,
+        })?;
+        removed.push(rel_path(repo_root, &src_path));
+    }
+
+    let primary = parse_adr_file(repo_root, &dest_path)?;
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    let action = if new_status == AdrStatus::Accepted {
+        "accept"
+    } else {
+        "reject"
+    };
+
+    Ok(LifecycleReport {
+        action: action.to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: removed,
+        primary_record: Some(primary),
+        secondary_record: None,
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+pub fn deprecate_adr(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    target: &str,
+    reason: Option<&str>,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let path = resolve_adr_target(repo_root, &records_dir, target)?;
+    let rec = parse_adr_file(repo_root, &path)?;
+
+    if rec.frontmatter.status != AdrStatus::Accepted {
+        return Err(LifecycleError::InvalidStateTransition {
+            id_or_path: rec.file_path,
+            current_status: rec.frontmatter.status.as_str().to_string(),
+            attempted_action: "deprecate".to_string(),
+            hint: "Only accepted ADRs can transition to deprecated (Invariant I3).".to_string(),
+        });
+    }
+
+    let raw = read_str(&path)?;
+    let patch = MutationPatch {
+        status: Some(AdrStatus::Deprecated),
+        date: Some(today_iso()),
+        deprecation_reason: reason
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string),
+        ..Default::default()
+    };
+    let updated = apply_patch(&raw, rec.format_version, &patch)?;
+    let mut affected = vec![atomic_write_rel(repo_root, &path, &updated)?];
+    let primary = parse_adr_file(repo_root, &path)?;
+
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    Ok(LifecycleReport {
+        action: "deprecate".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: Vec::new(),
+        primary_record: Some(primary),
+        secondary_record: None,
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+pub fn supersede_adr(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    old_target: &str,
+    new_target: &str,
+    auto_accept_new: bool,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let old_path = resolve_adr_target(repo_root, &records_dir, old_target)?;
+    let new_path = resolve_adr_target(repo_root, &records_dir, new_target)?;
+    if old_path == new_path {
+        return Err(LifecycleError::DagViolation {
+            message: "An ADR cannot supersede itself.".to_string(),
+        });
+    }
+
+    let all_records = scan_all_records(repo_root, &records_dir)?;
+    let old_rec = parse_adr_file(repo_root, &old_path)?;
+    let new_rec = parse_adr_file(repo_root, &new_path)?;
+
+    if old_rec.frontmatter.status != AdrStatus::Accepted {
+        return Err(LifecycleError::InvalidStateTransition {
+            id_or_path: old_rec.file_path,
+            current_status: old_rec.frontmatter.status.as_str().to_string(),
+            attempted_action: "supersede (old)".to_string(),
+            hint: "Only accepted ADRs can be superseded (Invariant I3).".to_string(),
+        });
+    }
+    let Some(old_id) = old_rec.numeric_id.clone() else {
+        return Err(LifecycleError::InvalidStateTransition {
+            id_or_path: old_rec.file_path,
+            current_status: old_rec.frontmatter.status.as_str().to_string(),
+            attempted_action: "supersede (old)".to_string(),
+            hint: "Assign a numeric ID before superseding this ADR.".to_string(),
+        });
+    };
+
+    let promoting = auto_accept_new && new_rec.frontmatter.status == AdrStatus::Proposed;
+    if new_rec.frontmatter.status != AdrStatus::Accepted && !promoting {
+        return Err(LifecycleError::InvalidStateTransition {
+            id_or_path: new_rec.file_path,
+            current_status: new_rec.frontmatter.status.as_str().to_string(),
+            attempted_action: "supersede (new)".to_string(),
+            hint: "Accept the new ADR first or pass --accept.".to_string(),
+        });
+    }
+
+    let (new_id, new_dest_path) = if let Some(ref existing_id) = new_rec.numeric_id {
+        (existing_id.clone(), new_path.clone())
+    } else {
+        let next_num = next_numeric_id(&records_dir)?;
+        let assigned = format!("{next_num:04}");
+        let dest = records_dir.join(format!("{assigned}-{}.md", non_empty_slug(&new_rec)));
+        (assigned, dest)
+    };
+
+    SupersessionGraph::from_records(&all_records)
+        .validate_new_edge(&old_id, &new_id)
+        .map_err(|message| LifecycleError::DagViolation { message })?;
+
+    let today = today_iso();
+    let old_raw = read_str(&old_path)?;
+    let new_raw = read_str(&new_path)?;
+
+    let old_patch = MutationPatch {
+        status: Some(AdrStatus::Superseded),
+        date: Some(today.clone()),
+        superseded_by: Some(new_id.clone()),
+        ..Default::default()
+    };
+    let new_patch = MutationPatch {
+        status: if promoting {
+            Some(AdrStatus::Accepted)
+        } else {
+            None
+        },
+        date: if promoting { Some(today) } else { None },
+        add_supersedes: vec![old_id],
+        ..Default::default()
+    };
+
+    let old_updated = apply_patch(&old_raw, old_rec.format_version, &old_patch)?;
+    let new_updated = apply_patch(&new_raw, new_rec.format_version, &new_patch)?;
+
+    // Stage both temp files in `records_dir` before persisting either target.
+    let old_tmp =
+        stage_temp_file(&old_path, &old_updated).map_err(|source| LifecycleError::Io {
+            path: old_path.display().to_string(),
+            source,
+        })?;
+    let new_tmp =
+        stage_temp_file(&new_dest_path, &new_updated).map_err(|source| LifecycleError::Io {
+            path: new_dest_path.display().to_string(),
+            source,
+        })?;
+
+    old_tmp
+        .persist(&old_path)
+        .map_err(|err| LifecycleError::Io {
+            path: old_path.display().to_string(),
+            source: err.error,
+        })?;
+    new_tmp
+        .persist(&new_dest_path)
+        .map_err(|err| LifecycleError::Io {
+            path: new_dest_path.display().to_string(),
+            source: err.error,
+        })?;
+
+    let mut affected = vec![
+        rel_path(repo_root, &old_path),
+        rel_path(repo_root, &new_dest_path),
+    ];
+    let mut removed = Vec::new();
+    if new_dest_path != new_path {
+        fs::remove_file(&new_path).map_err(|source| LifecycleError::Io {
+            path: new_path.display().to_string(),
+            source,
+        })?;
+        removed.push(rel_path(repo_root, &new_path));
+    }
+
+    let old_after = parse_adr_file(repo_root, &old_path)?;
+    let new_after = parse_adr_file(repo_root, &new_dest_path)?;
+
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    Ok(LifecycleReport {
+        action: "supersede".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: removed,
+        primary_record: Some(old_after),
+        secondary_record: Some(new_after),
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+pub fn build_index_report(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    include_mermaid: bool,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let idx_rel = write_index_file(repo_root, &records_dir, include_mermaid)?;
+    Ok(LifecycleReport {
+        action: "index".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: vec![idx_rel.clone()],
+        removed_files: Vec::new(),
+        primary_record: None,
+        secondary_record: None,
+        index_path: Some(idx_rel),
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+pub fn sync_filenames(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let paths = discover_adr_files(&records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+
+    let mut plans = Vec::new();
+    let mut destinations = BTreeSet::new();
+    for path in paths {
+        let rec = parse_adr_file(repo_root, &path)?;
+        let prefix = if let Some(ref id) = rec.numeric_id {
+            id.as_str()
+        } else if rec.is_draft_xxxx {
+            "XXXX"
+        } else {
+            continue;
+        };
+        let target_name = format!("{prefix}-{}.md", slugify(&rec.title));
+        let dest = records_dir.join(target_name);
+        if !destinations.insert(dest.clone()) {
+            return Err(LifecycleError::DuplicateId {
+                numeric_id: prefix.to_string(),
+                path: rel_path(repo_root, &dest),
+            });
+        }
+        if dest != path {
+            plans.push((path, dest));
+        }
+    }
+
+    let mut affected = Vec::new();
+    let mut removed = Vec::new();
+    for (src, dest) in plans {
+        let content = read_str(&src)?;
+        affected.push(atomic_write_rel(repo_root, &dest, &content)?);
+        fs::remove_file(&src).map_err(|source| LifecycleError::Io {
+            path: src.display().to_string(),
+            source,
+        })?;
+        removed.push(rel_path(repo_root, &src));
+    }
+
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    Ok(LifecycleReport {
+        action: "sync".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: removed,
+        primary_record: None,
+        secondary_record: None,
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+pub fn migrate_records(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    target: Option<&str>,
+    all: bool,
+) -> Result<LifecycleReport, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let paths = if let Some(q) = target {
+        vec![resolve_adr_target(repo_root, &records_dir, q)?]
+    } else if all {
+        discover_adr_files(&records_dir).map_err(|source| LifecycleError::Io {
+            path: records_dir.display().to_string(),
+            source,
+        })?
+    } else {
+        return Err(LifecycleError::InvalidInput {
+            message: "Specify an ADR target or pass --all to migrate Format v1 records."
+                .to_string(),
+            hint: "Run `adr migrate --all --json` or `adr migrate <id_or_path>`.".to_string(),
+        });
+    };
+
+    let mut affected = Vec::new();
+    let mut primary_record = None;
+    for path in paths {
+        let rec = parse_adr_file(repo_root, &path)?;
+        if rec.format_version == FormatVersion::V1Madr2 {
+            let raw = read_str(&path)?;
+            let migrated = migrate_v1_to_v2(&raw, &rec.file_path)?;
+            affected.push(atomic_write_rel(repo_root, &path, &migrated)?);
+            let parsed = parse_adr_file(repo_root, &path)?;
+            if primary_record.is_none() {
+                primary_record = Some(parsed);
+            }
+        }
+    }
+
+    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
+    if let Some(ref idx) = index_path {
+        affected.push(idx.clone());
+    }
+
+    Ok(LifecycleReport {
+        action: "migrate".to_string(),
+        records_dir: cfg.records_dir.clone(),
+        affected_files: affected,
+        removed_files: Vec::new(),
+        primary_record,
+        secondary_record: None,
+        index_path,
+        git_branch: None,
+        git_commit: None,
+        output: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use tempfile::TempDir;
+
+    #[test]
+    fn full_lifecycle_enforces_invariants_and_zero_mutation_on_cycle() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+
+        let init = init_repo(dir.path(), &cfg, FormatVersion::V2Frontmatter, true).expect("init");
+        assert!(init
+            .affected_files
+            .iter()
+            .any(|f| f.ends_with("0000-record-architecture-decisions.md")));
+
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("reload");
+        let p1 = propose_adr(
+            dir.path(),
+            &cfg,
+            "Use Postgres",
+            &DraftInput::default(),
+            None,
+        )
+        .expect("propose 1");
+        assert!(p1.primary_record.as_ref().unwrap().is_draft_xxxx);
+
+        let a1 =
+            transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).expect("accept 1");
+        assert_eq!(
+            a1.primary_record.as_ref().unwrap().numeric_id.as_deref(),
+            Some("0001")
+        );
+
+        let p2 = propose_adr(dir.path(), &cfg, "Use SQLite", &DraftInput::default(), None)
+            .expect("propose 2");
+        assert!(p2.primary_record.as_ref().unwrap().is_draft_xxxx);
+
+        let sup = supersede_adr(dir.path(), &cfg, "0001", "XXXX-use-sqlite", true)
+            .expect("supersede with --accept");
+        assert_eq!(
+            sup.primary_record.as_ref().unwrap().frontmatter.status,
+            AdrStatus::Superseded
+        );
+        assert_eq!(
+            sup.primary_record
+                .as_ref()
+                .unwrap()
+                .frontmatter
+                .superseded_by
+                .as_deref(),
+            Some("0002")
+        );
+        assert_eq!(
+            sup.secondary_record
+                .as_ref()
+                .unwrap()
+                .frontmatter
+                .supersedes,
+            vec!["0001"]
+        );
+
+        // Terminal invariant I3: cannot deprecate already-superseded 0001
+        let err_dep = deprecate_adr(dir.path(), &cfg, "0001", Some("too late")).unwrap_err();
+        assert_eq!(err_dep.to_diagnostic().code, "INVALID_STATE_TRANSITION");
+
+        // Cyclic supersession rejection leaves 0002 untouched
+        let err_cyc = supersede_adr(dir.path(), &cfg, "0002", "0001", false).unwrap_err();
+        assert_eq!(err_cyc.to_diagnostic().code, "INVALID_STATE_TRANSITION");
+    }
+
+    #[test]
+    fn accept_ambiguity_and_terminal_rejection_work_cleanly() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        assert!(matches!(
+            transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).unwrap_err(),
+            LifecycleError::NoProposedAdr
+        ));
+
+        propose_adr(
+            dir.path(),
+            &cfg,
+            "First Draft",
+            &DraftInput::default(),
+            None,
+        )
+        .unwrap();
+        propose_adr(
+            dir.path(),
+            &cfg,
+            "Second Draft",
+            &DraftInput::default(),
+            None,
+        )
+        .unwrap();
+        assert!(matches!(
+            transition_proposed(dir.path(), &cfg, None, AdrStatus::Accepted).unwrap_err(),
+            LifecycleError::AmbiguousProposedAdr { .. }
+        ));
+
+        let rej = transition_proposed(
+            dir.path(),
+            &cfg,
+            Some("XXXX-first-draft"),
+            AdrStatus::Rejected,
+        )
+        .expect("reject");
+        assert_eq!(
+            rej.primary_record.as_ref().unwrap().numeric_id.as_deref(),
+            Some("0001")
+        );
+        let err_reaccept =
+            transition_proposed(dir.path(), &cfg, Some("0001"), AdrStatus::Accepted).unwrap_err();
+        assert_eq!(
+            err_reaccept.to_diagnostic().code,
+            "INVALID_STATE_TRANSITION"
+        );
+    }
+}

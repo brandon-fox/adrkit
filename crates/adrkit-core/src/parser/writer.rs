@@ -49,9 +49,43 @@ fn format_v1_status_value(patch: &MutationPatch, existing_line: &str) -> String 
     status.as_str().to_string()
 }
 
+fn parse_v1_bullet(trimmed: &str) -> Option<(&'static str, String, &str)> {
+    let (marker, bullet) = if let Some(rest) = trimmed.strip_prefix("* ") {
+        ("* ", rest)
+    } else {
+        let rest = trimmed.strip_prefix("- ")?;
+        ("- ", rest)
+    };
+    let (k, v) = bullet.split_once(':')?;
+    let key = k.trim().trim_matches('*').trim().to_ascii_lowercase();
+    Some((marker, key, v))
+}
+
+fn format_adr_id_list(ids: &[String]) -> String {
+    ids.iter()
+        .map(|id| format!("ADR-{id}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn merge_v1_supersedes(existing_val: &str, added: &[String]) -> String {
+    let mut ids = super::madr_v1::extract_all_four_digit_ids(existing_val);
+    for id in added {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
+    format_adr_id_list(&ids)
+}
+
 fn patch_v1(raw: &str, patch: &MutationPatch) -> String {
     let eol = line_ending_of(raw);
     let had_trailing_nl = raw.ends_with('\n');
+    let has_supersedes_bullet = raw.lines().any(|line| {
+        parse_v1_bullet(line.trim_start())
+            .map(|(_, k, _)| k == "supersedes")
+            .unwrap_or(false)
+    });
     let mut updated_title = false;
     let mut out_lines = Vec::new();
 
@@ -64,28 +98,37 @@ fn patch_v1(raw: &str, patch: &MutationPatch) -> String {
                 continue;
             }
         }
-        if let Some(bullet) = trimmed
-            .strip_prefix("* ")
-            .or_else(|| trimmed.strip_prefix("- "))
-        {
-            let marker = if trimmed.starts_with("* ") {
-                "* "
-            } else {
-                "- "
-            };
-            if let Some((k, _)) = bullet.split_once(':') {
-                let key = k.trim().to_ascii_lowercase();
-                if key == "status" && (patch.status.is_some() || patch.superseded_by.is_some()) {
+        if let Some((marker, key, val_raw)) = parse_v1_bullet(trimmed) {
+            if key == "status" {
+                let bullet = trimmed.trim_start_matches(marker);
+                let out_line = if patch.status.is_some()
+                    || patch.superseded_by.is_some()
+                    || patch.deprecation_reason.is_some()
+                {
                     let val = format_v1_status_value(patch, bullet);
-                    out_lines.push(format!("{marker}Status: {val}"));
+                    format!("{marker}Status: {val}")
+                } else {
+                    line.to_string()
+                };
+                out_lines.push(out_line);
+                if !has_supersedes_bullet && !patch.add_supersedes.is_empty() {
+                    out_lines.push(format!(
+                        "{marker}Supersedes: {}",
+                        format_adr_id_list(&patch.add_supersedes)
+                    ));
+                }
+                continue;
+            }
+            if key == "date" {
+                if let Some(ref new_date) = patch.date {
+                    out_lines.push(format!("{marker}Date: {new_date}"));
                     continue;
                 }
-                if key == "date" {
-                    if let Some(ref new_date) = patch.date {
-                        out_lines.push(format!("{marker}Date: {new_date}"));
-                        continue;
-                    }
-                }
+            }
+            if key == "supersedes" && !patch.add_supersedes.is_empty() {
+                let merged = merge_v1_supersedes(val_raw, &patch.add_supersedes);
+                out_lines.push(format!("{marker}Supersedes: {merged}"));
+                continue;
             }
         }
         out_lines.push(line.to_string());
@@ -216,15 +259,9 @@ pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError
         if in_meta_header {
             if trimmed.starts_with("## ") {
                 in_meta_header = false;
-            } else if let Some(bullet) = trimmed
-                .strip_prefix("* ")
-                .or_else(|| trimmed.strip_prefix("- "))
-            {
-                if let Some((k, _)) = bullet.split_once(':') {
-                    let key = k.trim().trim_matches('*').trim().to_ascii_lowercase();
-                    if matches!(key.as_str(), "status" | "date" | "deciders") {
-                        continue;
-                    }
+            } else if let Some((_, key, _)) = parse_v1_bullet(trimmed) {
+                if matches!(key.as_str(), "status" | "date" | "deciders" | "supersedes") {
+                    continue;
                 }
             }
         }
@@ -239,11 +276,16 @@ pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError
     Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
 }
 
-pub fn atomic_write_str(target: &Path, content: &str) -> Result<(), std::io::Error> {
+pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, std::io::Error> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let mut tmp = NamedTempFile::new_in(parent)?;
     tmp.write_all(content.as_bytes())?;
     tmp.flush()?;
+    Ok(tmp)
+}
+
+pub fn atomic_write_str(target: &Path, content: &str) -> Result<(), std::io::Error> {
+    let tmp = stage_temp_file(target, content)?;
     tmp.persist(target).map_err(|err| err.error)?;
     Ok(())
 }
@@ -268,6 +310,20 @@ mod tests {
         assert!(updated.contains("* Date: 2026-12-11"));
         assert!(updated.ends_with("## Decision\n\nKeep formatting exact.\n"));
         assert!(!has_frontmatter_prefix(&updated));
+    }
+
+    #[test]
+    fn format_preserving_v1_patch_maintains_supersedes_bullet() {
+        let v1 =
+            "# New Store\n\n* Status: accepted\n* Date: 2026-12-11\n\n## Context\n\nDetails.\n";
+        let patch = MutationPatch {
+            add_supersedes: vec!["0001".to_string()],
+            ..Default::default()
+        };
+        let updated = apply_patch(v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        assert!(updated.contains("* Supersedes: ADR-0001"));
+        let reparsed = parse_adr_str(&updated, "docs/adr/0002-new-store.md").expect("reparse");
+        assert_eq!(reparsed.frontmatter.supersedes, vec!["0001"]);
     }
 
     #[test]
