@@ -64,11 +64,11 @@ class GateAndRuleset(unittest.TestCase):
         contexts = [c["context"] for c in rules["required_status_checks"]["required_status_checks"]]
         self.assertIn(load("ci.yml")["jobs"]["ci-gate"]["name"], contexts)
         self.assertFalse([c for c in contexts if "${{" in c or "(" in c and "Analyze" not in c])
-        tools = [t["tool"] for t in rules["code_scanning"]["code_scanning_tools"]]
-        self.assertEqual(sorted(tools), ["CodeQL", "zizmor"])
+        self.assertNotIn("code_scanning", rules, "the code scanning rule stalls merges after green checks")
+        self.assertTrue({"CodeQL", "zizmor"} <= set(contexts))
 
     def test_zizmor_always_runs(self):
-        # Code scanning waits for its results on every PR commit.
+        # The required zizmor check run must exist on every PR commit.
         jobs = load("supply-chain.yml")["jobs"]
         self.assertNotIn("if", jobs["zizmor"])
         self.assertNotIn("zizmor", load("ci.yml")["jobs"]["supply-chain"].get("if", ""))

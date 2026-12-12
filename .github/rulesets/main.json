@@ -57,23 +57,14 @@
           },
           {
             "context": "pre-commit.ci - pr"
-          }
-        ]
-      }
-    },
-    {
-      "type": "code_scanning",
-      "parameters": {
-        "code_scanning_tools": [
-          {
-            "tool": "CodeQL",
-            "security_alerts_threshold": "high_or_higher",
-            "alerts_threshold": "errors"
           },
           {
-            "tool": "zizmor",
-            "security_alerts_threshold": "high_or_higher",
-            "alerts_threshold": "errors"
+            "context": "CodeQL",
+            "integration_id": 57789
+          },
+          {
+            "context": "zizmor",
+            "integration_id": 57789
           }
         ]
       }
