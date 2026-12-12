@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+tone_instructions: "Be concise, direct, and actionable. Focus on bugs, security risks, edge cases, and architectural flaws. Skip stylistic nitpicks and praise."
+
+reviews:
+  profile: "chill" # Reduces nitpicks compared to "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_placeholder: "@coderabbitai summary"
+  poem: false
+  review_status: false # Hides the "Review skipped / in progress" status comment noise
+  collapse_walkthrough: true # Keeps the file-by-file walkthrough collapsed by default
+  changed_files_summary: false
+  sequence_diagrams: false # Disables auto-generated Mermaid diagrams on every PR
+  assess_linked_issues: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+
+  # Skip lockfiles, generated files, and common build/test artifacts
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/pnpm-lock.yaml"
+    - "!**/yarn.lock"
+    - "!**/uv.lock"
+    - "!**/poetry.lock"
+    - "!**/Cargo.lock"
+    - "!**/go.sum"
+    - "!**/*.min.*"
+    - "!**/dist/**"
+    - "!**/build/**"
+    - "!**/.next/**"
+    - "!**/coverage/**"
+
+  auto_review:
+    enabled: true
+    drafts: false # Don't burn reviews on draft PRs
+    auto_incremental_review: true # Only review new commits on push, not the whole PR again
+
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+
+chat:
+  auto_reply: true # Still lets you tag @coderabbitai in comments when you want deeper help
