@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
-            git diff --name-only HEAD^1 HEAD | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+            git diff --no-renames --name-only HEAD^1 HEAD | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
           else
             # main pushes and manual runs always verify everything.
             printf 'code=true\ndocs=true\nwheel=true\ndeny=true\n' | tee -a "$GITHUB_OUTPUT"

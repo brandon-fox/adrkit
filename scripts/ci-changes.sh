@@ -30,10 +30,11 @@ while IFS= read -r f; do
     crates/* | Cargo.toml | Cargo.lock | .cargo/* | rust-toolchain* | rustfmt.toml | clippy.toml)
       code=true docs=true wheel=true deny=true ;;
     deny.toml) deny=true ;;
-    schemas/* | tests/features/* | tests/bdd/* | tests/fixtures/* | tests/*.rs) code=true docs=true ;;
+    schemas/* | tests/fixtures/*) code=true docs=true wheel=true ;;
+    tests/features/* | tests/bdd/* | tests/*.rs) code=true docs=true ;;
     # Wheel inputs.
-    pyproject.toml | tests/wheel_smoke.py | .github/requirements-ci.txt | scripts/check_pypi_readme.py)
-      wheel=true ;;
+    pyproject.toml | tests/wheel_smoke.py | .github/requirements-ci.txt | LICENSE) wheel=true ;;
+    scripts/check_pypi_readme.py) wheel=true docs=true ;;
     README.md) docs=true wheel=true ;;
     # Docs, specs and agent context files (read by drift tests and the audit).
     docs/* | openspec/* | mkdocs.yml | .pre-commit-hooks.yaml | CONTRIBUTING.md | CHANGELOG.md \
@@ -41,7 +42,7 @@ while IFS= read -r f; do
       | .release-please-manifest.json)
       docs=true ;;
     # Repo metadata no job reads.
-    LICENSE | .gitignore | .gitattributes | .editorconfig | .pre-commit-config.yaml \
+    .gitignore | .gitattributes | .editorconfig | .pre-commit-config.yaml \
       | .github/CODEOWNERS | .github/SETTINGS.md | .github/SECURITY.md | .github/labels.yml \
       | .github/labeler.yml | .github/release.yml | .github/pull_request_template.md \
       | .github/copilot-instructions.md | .github/rulesets/* | .github/ISSUE_TEMPLATE/* ) ;;
