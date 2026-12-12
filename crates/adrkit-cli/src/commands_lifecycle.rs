@@ -4,7 +4,6 @@ use std::process::ExitCode;
 
 use adrkit_core::config::ResolvedConfig;
 use adrkit_core::git::GitClient;
-use adrkit_core::lifecycle::baseline_audit::run_baseline_audit;
 use adrkit_core::lifecycle::{
     build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
     sync_filenames, transition_proposed, DraftInput, LifecycleError,
@@ -295,19 +294,61 @@ fn load_draft_file(path: &Path) -> Result<DraftJsonFile, LifecycleError> {
     })
 }
 
+#[derive(Debug, Clone, Default, Args)]
+pub(crate) struct ProposeMetaArgs {
+    /// Archetype name (e.g. default, security-waiver, data-contract, vendor-eval, rfc-lite)
+    #[arg(long = "type", visible_alias = "archetype")]
+    pub(crate) archetype: Option<String>,
+    /// ISO-8601 review_after expiry date (YYYY-MM-DD)
+    #[arg(long)]
+    pub(crate) review_after: Option<String>,
+    /// Owner team/handle (repeatable)
+    #[arg(long = "owner")]
+    pub(crate) owners: Vec<String>,
+    /// Decider name/handle (repeatable)
+    #[arg(long = "decider")]
+    pub(crate) deciders: Vec<String>,
+    /// Tag label (repeatable)
+    #[arg(long = "tag")]
+    pub(crate) tags: Vec<String>,
+    /// Affected file path glob pattern (repeatable)
+    #[arg(long = "affects")]
+    pub(crate) affects: Vec<String>,
+}
+
 pub(crate) fn run_propose(
     ctx: CmdContext<'_>,
     title_parts: &[String],
     from_json: Option<&Path>,
+    meta: ProposeMetaArgs,
     opts: GitOpts,
 ) -> ExitCode {
-    let loaded = match from_json {
+    let mut loaded = match from_json {
         Some(p) => match load_draft_file(p) {
             Ok(d) => d,
             Err(err) => return emit_lifecycle_result("propose", ctx.json_mode, Err(err)),
         },
         None => DraftJsonFile::default(),
     };
+
+    if meta.archetype.is_some() {
+        loaded.draft.archetype = meta.archetype;
+    }
+    if meta.review_after.is_some() {
+        loaded.draft.review_after = meta.review_after;
+    }
+    if !meta.owners.is_empty() {
+        loaded.draft.owners.extend(meta.owners);
+    }
+    if !meta.deciders.is_empty() {
+        loaded.draft.deciders.extend(meta.deciders);
+    }
+    if !meta.tags.is_empty() {
+        loaded.draft.tags.extend(meta.tags);
+    }
+    if !meta.affects.is_empty() {
+        loaded.draft.affects.extend(meta.affects);
+    }
 
     let joined = title_parts.join(" ");
     let title = if !joined.trim().is_empty() {
@@ -448,31 +489,6 @@ pub(crate) fn run_helper(ctx: CmdContext<'_>, args: &[String]) -> ExitCode {
     } else {
         println!("{out}");
         ExitCode::SUCCESS
-    }
-}
-
-pub(crate) fn run_baseline_audit_cmd(
-    ctx: CmdContext<'_>,
-    command_name: &str,
-    pre_merge: bool,
-    json_out: bool,
-) -> ExitCode {
-    match run_baseline_audit(ctx.repo_root, ctx.cfg, pre_merge) {
-        Ok(diags) if diags.is_empty() => {
-            if json_out {
-                print_json_envelope(&CliEnvelope::success(command_name, diags));
-            } else {
-                println!("OK: baseline ADR audit passed with 0 errors.");
-            }
-            ExitCode::SUCCESS
-        }
-        Ok(diags) => emit_diagnostics(command_name, 1, json_out, diags),
-        Err(err) => emit_diagnostics(
-            command_name,
-            err.exit_code(),
-            json_out,
-            vec![err.to_diagnostic()],
-        ),
     }
 }
 

@@ -287,6 +287,51 @@ pub struct LifecycleReport {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum AuditMode {
+    Full,
+    PreMerge,
+    CompatPyadr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditFinding {
+    pub rule_id: String,
+    pub severity: AuditSeverity,
+    pub file_path: String,
+    pub adr_id: Option<String>,
+    pub line_start: usize,
+    pub line_end: usize,
+    pub is_grandfathered: bool,
+    pub message: String,
+    pub remediation_hint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditReport {
+    pub mode: AuditMode,
+    pub records_dir: String,
+    pub checked_records: usize,
+    pub scanned_source_files: usize,
+    pub error_count: usize,
+    pub warning_count: usize,
+    pub grandfathered_count: usize,
+    pub fixed_files: Vec<String>,
+    pub findings: Vec<AuditFinding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchetypeDescriptor {
+    pub name: String,
+    pub tier: String,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_ttl_days: Option<u32>,
+    pub required_frontmatter_keys: Vec<String>,
+    pub required_sections: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CommandStatus {
     Ready,
     Planned,
@@ -427,20 +472,23 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "M2",
         "Run git-adr baseline pre-merge checks including ADR006 draft gate",
     ),
-];
-
-const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[
+    (
+        "templates",
+        "M3",
+        "List and inspect 3-tier sandboxed ADR archetypes and schemas",
+    ),
     (
         "audit",
         "M3",
-        "Run full ADR001-ADR011 governance and schema audits (baseline compat ready in M2)",
-    ),
-    (
-        "context",
-        "M4",
-        "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
+        "Run parallel ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
     ),
 ];
+
+const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[(
+    "context",
+    "M4",
+    "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
+)];
 
 const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     (

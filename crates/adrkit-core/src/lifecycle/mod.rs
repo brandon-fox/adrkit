@@ -12,8 +12,8 @@ use thiserror::Error;
 use crate::config::ResolvedConfig;
 use crate::git::GitError;
 use crate::models::{
-    AdrFrontmatter, AdrRecord, AdrStatus, AuditSeverity, ConfigSource, Diagnostic, FormatVersion,
-    IdStrategy, LifecycleReport,
+    AdrRecord, AdrStatus, AuditSeverity, ConfigSource, Diagnostic, FormatVersion, IdStrategy,
+    LifecycleReport,
 };
 use crate::parser::lines::parse_filename_identity;
 use crate::parser::writer::{
@@ -21,6 +21,7 @@ use crate::parser::writer::{
 };
 use crate::parser::{discover_adr_files, parse_adr_file, resolve_adr_target, ParseError};
 use crate::slug::slugify;
+use crate::templates::{render_archetype, resolve_archetype, TemplateError, TemplateRenderContext};
 
 use dag::SupersessionGraph;
 use index::{refresh_existing_index_if_present, write_index_file};
@@ -29,6 +30,8 @@ use index::{refresh_existing_index_if_present, write_index_file};
 pub enum LifecycleError {
     #[error(transparent)]
     Parse(#[from] ParseError),
+    #[error(transparent)]
+    Template(#[from] TemplateError),
     #[error("I/O error on '{path}': {source}")]
     Io {
         path: String,
@@ -81,6 +84,7 @@ impl LifecycleError {
             | Self::DagViolation { .. }
             | Self::DuplicateId { .. } => 1,
             Self::Io { .. }
+            | Self::Template(_)
             | Self::NoProposedAdr
             | Self::AmbiguousProposedAdr { .. }
             | Self::Git(_)
@@ -91,6 +95,12 @@ impl LifecycleError {
     pub fn to_diagnostic(&self) -> Diagnostic {
         match self {
             Self::Parse(p) => p.to_diagnostic(),
+            Self::Template(_) => simple_diag(
+                "TEMPLATE_ERROR",
+                None,
+                self.to_string(),
+                "Check `adr templates list --json` and verify archetype template.md.j2 / schema.yaml.",
+            ),
             Self::Io { path, .. } => simple_diag(
                 "IO_ERROR",
                 Some(path.clone()),
@@ -146,6 +156,8 @@ impl LifecycleError {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct DraftInput {
+    pub archetype: Option<String>,
+    pub review_after: Option<String>,
     pub context: Option<String>,
     pub decision: Option<String>,
     pub consequences: Option<String>,
@@ -235,61 +247,37 @@ fn non_empty_slug(rec: &AdrRecord) -> String {
     }
 }
 
-fn render_adr_document(
-    format: FormatVersion,
+fn render_adr_via_template(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    archetype_name: &str,
     title: &str,
     status: AdrStatus,
     date: &str,
     draft: &DraftInput,
 ) -> Result<String, LifecycleError> {
-    let context = draft
-        .context
-        .as_deref()
-        .unwrap_or("Describe the architectural forces and problem context.");
-    let decision = draft
-        .decision
-        .as_deref()
-        .unwrap_or("Describe the chosen architectural decision and rationale.");
-    let consequences = draft
-        .consequences
-        .as_deref()
-        .unwrap_or("List positive, negative, and operational consequences.");
-
-    match format {
-        FormatVersion::V1Madr2 => {
-            let mut out = format!("# {title}\n\n* Status: {}\n", status.as_str());
-            if !draft.deciders.is_empty() {
-                out.push_str(&format!("* Deciders: {}\n", draft.deciders.join(", ")));
-            }
-            out.push_str(&format!(
-                "* Date: {date}\n\n## Context and Problem Statement\n\n{context}\n\n## Decision Outcome\n\n{decision}\n\n## Consequences\n\n{consequences}\n"
-            ));
-            Ok(out)
-        }
-        FormatVersion::V2Frontmatter => {
-            let fm = AdrFrontmatter {
-                status,
-                date: date.to_string(),
-                archetype: "default".to_string(),
-                owners: draft.owners.clone(),
-                deciders: draft.deciders.clone(),
-                tags: draft.tags.clone(),
-                affects: draft.affects.clone(),
-                review_after: None,
-                supersedes: Vec::new(),
-                superseded_by: None,
-                relates_to: Vec::new(),
-                deprecation_reason: None,
-            };
-            let yaml = serde_yaml::to_string(&fm).map_err(|err| LifecycleError::InvalidInput {
-                message: format!("Failed to serialize frontmatter: {err}"),
-                hint: "Check owners, deciders, tags, and affects values.".to_string(),
-            })?;
-            Ok(format!(
-                "---\n{yaml}---\n\n# {title}\n\n## Context\n\n{context}\n\n## Decision\n\n{decision}\n\n## Consequences\n\n{consequences}\n"
-            ))
-        }
-    }
+    let resolved = resolve_archetype(repo_root, cfg, archetype_name)?;
+    let ctx = TemplateRenderContext {
+        title: title.to_string(),
+        status: status.as_str().to_string(),
+        date: date.to_string(),
+        archetype: resolved.name.clone(),
+        owners: draft.owners.clone(),
+        deciders: draft.deciders.clone(),
+        tags: draft.tags.clone(),
+        affects: draft.affects.clone(),
+        review_after: draft.review_after.clone(),
+        context: draft.context.clone().unwrap_or_else(|| {
+            "Describe the architectural forces and problem context.".to_string()
+        }),
+        decision: draft.decision.clone().unwrap_or_else(|| {
+            "Describe the chosen architectural decision and rationale.".to_string()
+        }),
+        consequences: draft.consequences.clone().unwrap_or_else(|| {
+            "List positive, negative, and operational consequences.".to_string()
+        }),
+    };
+    Ok(render_archetype(&resolved, &ctx)?)
 }
 
 fn legacy_template_v1() -> &'static str {
@@ -357,8 +345,15 @@ pub fn init_repo(
             ),
             ..Default::default()
         };
-        let body = render_adr_document(
-            format,
+        let archetype_name = if format == FormatVersion::V1Madr2 {
+            "legacy-madr2"
+        } else {
+            cfg.default_archetype.as_str()
+        };
+        let body = render_adr_via_template(
+            repo_root,
+            cfg,
+            archetype_name,
             "Record Architecture Decisions",
             AdrStatus::Accepted,
             &today_iso(),
@@ -434,6 +429,17 @@ pub fn propose_adr(
     })?;
 
     let format = infer_repo_format(repo_root, &records_dir, cfg, format_override);
+    let archetype_name = match draft
+        .archetype
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(explicit) => explicit,
+        None if format == FormatVersion::V1Madr2 => "legacy-madr2",
+        None => cfg.default_archetype.as_str(),
+    };
+
     let filename = match cfg.id_strategy {
         IdStrategy::DraftXxxx => format!("XXXX-{slug}.md"),
         IdStrategy::Sequential => {
@@ -448,8 +454,10 @@ pub fn propose_adr(
         });
     }
 
-    let content = render_adr_document(
-        format,
+    let content = render_adr_via_template(
+        repo_root,
+        cfg,
+        archetype_name,
         trimmed_title,
         AdrStatus::Proposed,
         &today_iso(),
