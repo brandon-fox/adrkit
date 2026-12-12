@@ -42,7 +42,8 @@ jobs:
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
       - name: Install MkDocs Material
-        run: python3 -m pip install --only-binary :all: --require-hashes --no-deps --no-cache-dir -r docs/requirements.txt
+        run: |
+          python3 -m pip install --only-binary :all: --require-hashes --no-deps --no-cache-dir -r docs/requirements.txt
 
       - name: Build MkDocs site (strict)
         run: mkdocs build --strict

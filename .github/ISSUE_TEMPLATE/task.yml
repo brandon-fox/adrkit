@@ -1,0 +1,16 @@
+name: Task
+description: Quick Kanban card (chore, refactor, spike, docs)
+labels: ["type:chore"]
+assignees: ["brandon-fox"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      placeholder: "- [ ] ..."

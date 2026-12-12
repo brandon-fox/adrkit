@@ -1,0 +1,42 @@
+name: PR Automation
+
+# pull_request_target so Dependabot PRs get a write token for labels/assignees.
+# Safe: no checkout or execution of PR code happens in this workflow.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  triage:
+    name: Label, size, assign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          sync-labels: true
+      - uses: codelytv/pr-size-labeler@19c335e7695ba922de938806dd129f0a9b992644 # v1.12.0
+        with:
+          xs_label: "size/XS"
+          s_label: "size/S"
+          m_label: "size/M"
+          l_label: "size/L"
+          xl_label: "size/XL"
+          fail_if_xl: "false"
+          files_to_ignore: "Cargo.lock"
+      - if: github.event.action == 'opened'
+        uses: toshimaru/auto-author-assign@415448809ea5ba0e171b251632720b009df3d8d6 # v3.1.1
+
+  semantic-title:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
