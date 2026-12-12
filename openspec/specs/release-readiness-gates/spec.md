@@ -70,7 +70,7 @@ In every format both commands MUST exit `0` when every gate passes, `1` when any
 
 ### Requirement: Tag integrity gate (REL010)
 
-`REL010` MUST fail when the tag is not `vX.Y.Z`, differs from the manifest version, does not exist, does not point at HEAD, or is not reachable from `release/*` or the base branch (`origin/<base>`, else local `<base>`; neither present fails with a fetch hint). Verification under `--no-git` MUST fail. In `pre-cut`, an existing target tag MUST fail.
+In `tag` mode, or `verify-cut` with `--verify-tag`, `REL010` MUST fail when the tag is not `vX.Y.Z`, differs from the manifest version, does not exist, does not point at HEAD, or is not reachable from `release/*` or the base branch (`origin/<base>`, else local `<base>`; neither present fails with a fetch hint). Verification under `--no-git` MUST fail. In `pre-cut`, an existing target tag MUST fail.
 
 #### Scenario: Tag that does not match the manifest fails
 - **WHEN** `--mode tag --verify-tag v0.2.0` runs while manifests declare `0.1.0`
