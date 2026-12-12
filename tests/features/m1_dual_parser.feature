@@ -144,3 +144,14 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
     Then the command exits with code 2
     And JSON path "ok" equals boolean false
     And JSON path "diagnostics.0.code" equals string "PATH_TRAVERSAL"
+
+  Scenario: records_dir configured outside the repository is refused before any write
+    Given an isolated repository directory with file ".adr.toml" containing:
+      """
+      records_dir = "../victim"
+      """
+    When I invoke the "adrkeep" entrypoint with args "index --json"
+    Then the command exits with code 2
+    And JSON path "ok" equals boolean false
+    And JSON path "diagnostics.0.code" equals string "CONFIG_ERROR"
+    And file "../victim/index.md" does not exist

@@ -53,3 +53,11 @@ Lifecycle mutations MUST preserve Format v1 bullet layout or Format v2 Markdown 
 #### Scenario: Traversal outside records_dir is blocked before reading
 - **WHEN** `adrkeep inspect ../../etc/passwd --json` or `adr_get` receives a path escaping `records_dir`
 - **THEN** execution fails with `PATH_TRAVERSAL` and exit code `2` without reading external files
+
+### Requirement: records_dir stays inside the repository root
+
+`ResolvedConfig` MUST reject a `records_dir` from any tier (CLI, env, config files, `config set`) that is absolute, contains `..`, or resolves through a symlink outside the canonical repository root, failing with `CONFIG_ERROR` (exit `2`) before any read or write.
+
+#### Scenario: Config pointing records_dir outside the repository is refused
+- **WHEN** `.adr.toml` sets `records_dir = "../victim"` and `adrkeep index --json` runs
+- **THEN** execution fails with `CONFIG_ERROR` and exit code `2`, and nothing is written outside the repository

@@ -40,6 +40,57 @@ pub enum ConfigError {
     /// Valid TOML/INI/env syntax containing an unsupported setting value.
     #[error("invalid configuration value for '{key}': {value}")]
     InvalidValue { key: String, value: String },
+    /// `records_dir` is absolute, climbs with `..`, or resolves (via symlink) outside the
+    /// repository root. Every write command operates inside this directory, so it must
+    /// stay inside the repository (CWE-22).
+    #[error(
+        "records_dir '{value}' resolves outside the repository root '{repo_root}'; use a relative path inside the repository, or pass --repo-root"
+    )]
+    RecordsDirOutsideRepo { value: String, repo_root: String },
+}
+
+/// Rejects a `records_dir` that is absolute, contains `..`, or resolves outside `repo_root`.
+///
+/// A directory that does not exist yet is checked lexically only; an existing one is
+/// canonicalized so a symlink pointing outside the repository is caught too.
+pub fn validate_records_dir(repo_root: &Path, value: &str) -> Result<(), ConfigError> {
+    let outside = || ConfigError::RecordsDirOutsideRepo {
+        value: value.to_string(),
+        repo_root: repo_root.display().to_string(),
+    };
+    let rel = Path::new(value);
+    let lexically_escapes = rel.is_absolute()
+        || rel.has_root()
+        || rel.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
+        || value.split(['/', '\\']).any(|seg| seg == "..");
+    if lexically_escapes {
+        return Err(outside());
+    }
+    let canon_root = repo_root
+        .canonicalize()
+        .unwrap_or_else(|_| repo_root.to_path_buf());
+    // Walk up to the deepest existing ancestor so a symlinked parent is caught even
+    // when the leaf directory has not been created yet.
+    let mut probe = repo_root.join(rel);
+    loop {
+        if let Ok(canon) = probe.canonicalize() {
+            if !canon.starts_with(&canon_root) {
+                return Err(outside());
+            }
+            return Ok(());
+        }
+        // Stop at the repository root: what lies above it is not ours to judge.
+        if !probe.pop() || probe.as_path() == repo_root {
+            return Ok(());
+        }
+    }
 }
 
 /// Effective configuration resolved for a repository and invocation environment.
@@ -173,6 +224,7 @@ impl ResolvedConfig {
         // 1. Environment variable overrides (`ADR_*`)
         apply_env(&mut cfg, env_overrides)?;
 
+        validate_records_dir(repo_root, &cfg.records_dir)?;
         Ok(cfg)
     }
 
@@ -185,6 +237,7 @@ impl ResolvedConfig {
                     value: dir.to_string(),
                 });
             }
+            validate_records_dir(Path::new(&self.repo_root), trimmed)?;
             self.records_dir = trimmed.to_string();
             self.config_source = ConfigSource::Cli;
         }
@@ -227,6 +280,9 @@ impl ResolvedConfig {
         let trimmed_key = key.trim();
         let trimmed_val = value.trim();
         let norm = trimmed_key.to_ascii_lowercase().replace('-', "_");
+        if norm == "records_dir" && !trimmed_val.is_empty() {
+            validate_records_dir(repo_root, trimmed_val)?;
+        }
 
         if legacy_ini {
             let ini_path = repo_root.join(".adr");
@@ -752,5 +808,81 @@ mod tests {
                 .expect("set legacy .adr");
         assert_eq!(cfg_ini.records_dir, "doc/adrs");
         assert_eq!(cfg_ini.config_source, ConfigSource::LegacyIni);
+    }
+
+    #[test]
+    fn records_dir_outside_repo_root_is_rejected_from_every_source() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(
+            dir.path().join(".adr.toml"),
+            "records_dir = \"../victim\"\n",
+        )
+        .expect("write");
+        let err = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect_err("parent escape");
+        assert!(
+            matches!(err, ConfigError::RecordsDirOutsideRepo { .. }),
+            "{err}"
+        );
+
+        let abs = TempDir::new().expect("tempdir");
+        fs::write(
+            dir.path().join(".adr.toml"),
+            format!("records_dir = {:?}\n", abs.path().display().to_string()),
+        )
+        .expect("write");
+        assert!(ResolvedConfig::load(dir.path(), &BTreeMap::new()).is_err());
+
+        fs::remove_file(dir.path().join(".adr.toml")).expect("rm");
+        let mut env = BTreeMap::new();
+        env.insert("ADR_RECORDS_DIR".to_string(), "docs/../../x".to_string());
+        assert!(ResolvedConfig::load(dir.path(), &env).is_err());
+
+        let mut cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("defaults");
+        assert!(cfg.apply_cli_overrides(Some("../elsewhere")).is_err());
+        assert_eq!(cfg.records_dir, "docs/adr");
+
+        assert!(
+            ResolvedConfig::set_config_value(dir.path(), "records_dir", "../x", false).is_err()
+        );
+        assert!(
+            !dir.path().join(".adr.toml").exists(),
+            "nothing written on rejection"
+        );
+        assert!(
+            ResolvedConfig::set_config_value(dir.path(), "records-dir", "/tmp/x", true).is_err()
+        );
+        assert!(
+            !dir.path().join(".adr").exists(),
+            "nothing written on rejection"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn records_dir_symlink_escaping_repo_root_is_rejected() {
+        let dir = TempDir::new().expect("tempdir");
+        let outside = TempDir::new().expect("tempdir");
+        fs::create_dir_all(dir.path().join("docs")).expect("mkdir");
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("docs/adr")).expect("symlink");
+        let err = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect_err("symlink escape");
+        assert!(
+            matches!(err, ConfigError::RecordsDirOutsideRepo { .. }),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn records_dir_nested_inside_repo_is_allowed() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::create_dir_all(dir.path().join("arch/./decisions")).expect("mkdir");
+        fs::write(
+            dir.path().join(".adr.toml"),
+            "records_dir = \"arch/./decisions\"\n",
+        )
+        .expect("write");
+        let mut cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("nested ok");
+        assert_eq!(cfg.records_dir, "arch/./decisions");
+        cfg.apply_cli_overrides(Some("not/yet/created"))
+            .expect("missing dir ok");
     }
 }
