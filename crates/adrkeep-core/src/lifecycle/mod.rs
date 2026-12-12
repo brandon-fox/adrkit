@@ -192,10 +192,7 @@ pub struct DraftInput {
 }
 
 pub(crate) fn today_iso() -> String {
-    chrono::Local::now()
-        .date_naive()
-        .format("%Y-%m-%d")
-        .to_string()
+    crate::dates::today().to_string()
 }
 
 pub(crate) fn rel_path(repo_root: &Path, path: &Path) -> String {

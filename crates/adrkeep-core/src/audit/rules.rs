@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use chrono::NaiveDate;
+use crate::dates::{days_between, parse_ymd, Date};
 
 use crate::config::ResolvedConfig;
 use crate::lifecycle::dag::SupersessionGraph;
@@ -257,7 +257,7 @@ fn validate_frontmatter_key(
             None => {
                 Some("Archetype requires frontmatter key 'review_after' (YYYY-MM-DD).".to_string())
             }
-            Some(ref dt) if NaiveDate::parse_from_str(dt, "%Y-%m-%d").is_err() => {
+            Some(ref dt) if parse_ymd(dt).is_none() => {
                 Some(format!("Invalid date '{dt}' in 'review_after'."))
             }
             Some(_) => None,
@@ -318,11 +318,10 @@ fn validate_ttl_and_sections(
             )),
             Some(rev) => {
                 let rev_line = doc.yaml_key_line("review_after", arch_line);
-                if let (Ok(created), Ok(expiry)) = (
-                    NaiveDate::parse_from_str(&rec.frontmatter.date, "%Y-%m-%d"),
-                    NaiveDate::parse_from_str(rev, "%Y-%m-%d"),
-                ) {
-                    let ttl_days = (expiry - created).num_days();
+                if let (Some(created), Some(expiry)) =
+                    (parse_ymd(&rec.frontmatter.date), parse_ymd(rev))
+                {
+                    let ttl_days = days_between(created, expiry);
                     if ttl_days <= 0 || ttl_days > i64::from(max_ttl) {
                         out.push(finding(
                             "ADR004",
@@ -422,14 +421,14 @@ fn check_adr005(
 fn check_adr007_and_adr008(
     doc: &ParsedAuditDoc,
     cfg: &ResolvedConfig,
-    today: NaiveDate,
+    today: Date,
     has_max_ttl: bool,
     out: &mut Vec<AuditFinding>,
 ) {
     let rec = &doc.record;
     if rec.frontmatter.status == AdrStatus::Proposed {
-        if let Ok(created) = NaiveDate::parse_from_str(&rec.frontmatter.date, "%Y-%m-%d") {
-            let age = (today - created).num_days();
+        if let Some(created) = parse_ymd(&rec.frontmatter.date) {
+            let age = days_between(created, today);
             if age > i64::from(cfg.max_proposed_age_days) {
                 let date_line = doc.yaml_key_line("date", doc.title_line);
                 out.push(finding(
@@ -450,7 +449,7 @@ fn check_adr007_and_adr008(
 
     if rec.frontmatter.status == AdrStatus::Accepted {
         if let Some(ref rev) = rec.frontmatter.review_after {
-            if let Ok(expiry) = NaiveDate::parse_from_str(rev, "%Y-%m-%d") {
+            if let Some(expiry) = parse_ymd(rev) {
                 if today > expiry {
                     // Time-bounded waivers (`max_ttl_days` set) escalate expiry to Error;
                     // optional review reminders stay Warnings.
@@ -479,7 +478,7 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
     repo_root: &Path,
     cfg: &ResolvedConfig,
     doc: &ParsedAuditDoc,
-    today: NaiveDate,
+    today: Date,
     out: &mut Vec<AuditFinding>,
 ) {
     let rec = &doc.record;

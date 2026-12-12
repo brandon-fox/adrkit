@@ -58,7 +58,7 @@ mod tests {
         let dir = TempDir::new().expect("tempdir");
         let adr_dir = dir.path().join("docs/adr");
         fs::create_dir_all(&adr_dir).expect("mkdir");
-        let today = chrono::Local::now().date_naive().format("%Y-%m-%d");
+        let today = crate::dates::today();
         fs::write(
             adr_dir.join("XXXX-draft.md"),
             format!(

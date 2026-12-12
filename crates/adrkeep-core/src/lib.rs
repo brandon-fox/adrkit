@@ -52,6 +52,8 @@ pub mod bootstrap;
 pub mod config;
 /// Path/diff-scoped agent context resolver, search engine, and token-budget packer (`I6`).
 pub mod context;
+/// Calendar-date helpers (`jiff`-backed).
+pub mod dates;
 /// Hardened `std::process::Command` wrapper around the system `git` binary (`ADR-0001`).
 pub mod git;
 /// ADR lifecycle state machine, supersession DAG validator, and `index.md` renderer.

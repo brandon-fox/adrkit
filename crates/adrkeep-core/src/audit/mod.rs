@@ -17,7 +17,7 @@ pub mod rules;
 use std::fs;
 use std::path::Path;
 
-use chrono::NaiveDate;
+use crate::dates::{self, Date};
 
 use crate::config::ResolvedConfig;
 use crate::lifecycle::{rel_path, sync_filenames, LifecycleError};
@@ -38,7 +38,7 @@ pub struct AuditOptions {
     /// When `true`, repairs `ADR002` filename/title-slug drift before auditing.
     pub fix: bool,
     /// Optional clock override for deterministic `ADR007`/`ADR008` unit testing.
-    pub today: Option<NaiveDate>,
+    pub today: Option<Date>,
 }
 
 impl Default for AuditOptions {
@@ -101,9 +101,7 @@ pub fn run_audit(
         }
     }
 
-    let today = opts
-        .today
-        .unwrap_or_else(|| chrono::Local::now().date_naive());
+    let today = opts.today.unwrap_or_else(dates::today);
     let is_compat = opts.mode == AuditMode::CompatPyadr;
     let is_pre_merge = opts.mode == AuditMode::PreMerge;
 
@@ -244,7 +242,7 @@ mod tests {
             dir.path(),
             &cfg,
             &AuditOptions {
-                today: NaiveDate::from_ymd_opt(2026, 12, 11),
+                today: Some(jiff::civil::date(2026, 12, 11)),
                 ..Default::default()
             },
         )

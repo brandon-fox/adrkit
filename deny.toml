@@ -2,6 +2,10 @@
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "warn"
+ignore = [
+  # humantime: dev-only, pulled by cucumber (BDD harness); not shipped in binaries/wheels.
+  { id = "RUSTSEC-2026-0542", reason = "dev-dependency of cucumber only" },
+]
 
 [licenses]
 allow = [
