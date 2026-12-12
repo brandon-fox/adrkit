@@ -7,7 +7,7 @@ description: File a GitHub issue for adrkeep work that is deferred, paused or ou
 
 Capture deferred work as an issue instead of building it. Propose the issue first; file it only after the maintainer agrees.
 
-1. **Search first.** Look for an open or closed issue covering the same work (`gh api -X GET search/issues -f q='repo:brandon-fox/adrkeep <terms>'`). Extend or link an existing issue instead of filing a duplicate.
+1. **Search first.** Look for an open or closed issue covering the same work (`gh api -X GET search/issues -f q='repo:brandon-fox/adrkeep <terms>'`). Extend an open match instead of filing a duplicate. If the match is closed but the work is still wanted, reopen it or file a new issue that links the closed one, so the work stays visible in open-work tracking.
 2. **Verify before claiming.** Reproduce a bug or check a doc claim before writing it down. Mark anything unchecked with an inline `VERIFY:` line and say how to check it.
 3. **Write the body in this order**, short and concrete:
    - `## Goal`: the outcome in one or two sentences. State "Filing only, nothing built" when that is true, and any gate (for example "do not start before ...").
