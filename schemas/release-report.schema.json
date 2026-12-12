@@ -9,10 +9,6 @@
     "current_version",
     "target_version",
     "recommended_bump",
-    "dry_run",
-    "pending_fragments",
-    "affected_files",
-    "removed_files",
     "gates"
   ],
   "additionalProperties": false,
@@ -20,77 +16,58 @@
     "action": {
       "type": "string",
       "enum": [
-        "changelog_add",
-        "changelog_status",
-        "changelog_notes",
-        "release_gates",
-        "release_cut"
+        "release_status",
+        "release_gates"
       ]
     },
     "mode": {
-      "type": ["string", "null"],
-      "enum": ["ci", "pre_cut", "verify_cut", "tag", null]
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "ci",
+        "pre_cut",
+        "verify_cut",
+        "tag",
+        null
+      ]
     },
     "ready": {
       "type": "boolean"
     },
     "current_version": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "target_version": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "latest_tag": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "recommended_bump": {
       "type": "string",
-      "enum": ["none", "patch", "minor", "major"]
-    },
-    "dry_run": {
-      "type": "boolean"
-    },
-    "pending_fragments": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "file_path", "category", "bump", "adrs", "summary"],
-        "additionalProperties": false,
-        "properties": {
-          "id": { "type": "string" },
-          "file_path": { "type": "string" },
-          "category": {
-            "type": "string",
-            "enum": ["added", "changed", "deprecated", "removed", "fixed", "security"]
-          },
-          "bump": {
-            "type": "string",
-            "enum": ["patch", "minor", "major"]
-          },
-          "adrs": {
-            "type": "array",
-            "items": { "type": "string" }
-          },
-          "summary": { "type": "string" }
-        }
-      }
-    },
-    "unreleased_counts": {
-      "type": ["object", "null"],
-      "required": ["added", "changed", "deprecated", "removed", "fixed", "security", "total"],
-      "additionalProperties": false,
-      "properties": {
-        "added": { "type": "integer", "minimum": 0 },
-        "changed": { "type": "integer", "minimum": 0 },
-        "deprecated": { "type": "integer", "minimum": 0 },
-        "removed": { "type": "integer", "minimum": 0 },
-        "fixed": { "type": "integer", "minimum": 0 },
-        "security": { "type": "integer", "minimum": 0 },
-        "total": { "type": "integer", "minimum": 0 }
-      }
+      "enum": [
+        "none",
+        "patch",
+        "minor",
+        "major"
+      ]
     },
     "commit_summary": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "required": [
         "since_ref",
         "total_commits",
@@ -100,35 +77,36 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "since_ref": { "type": ["string", "null"] },
-        "total_commits": { "type": "integer", "minimum": 0 },
-        "releasable_commits": { "type": "integer", "minimum": 0 },
+        "since_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total_commits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "releasable_commits": {
+          "type": "integer",
+          "minimum": 0
+        },
         "recommended_bump": {
           "type": "string",
-          "enum": ["none", "patch", "minor", "major"]
+          "enum": [
+            "none",
+            "patch",
+            "minor",
+            "major"
+          ]
         },
         "subjects": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string"
+          }
         }
       }
-    },
-    "release_notes": {
-      "type": ["string", "null"]
-    },
-    "affected_files": {
-      "type": "array",
-      "items": { "type": "string" }
-    },
-    "removed_files": {
-      "type": "array",
-      "items": { "type": "string" }
-    },
-    "git_commit": {
-      "type": ["string", "null"]
-    },
-    "git_tag": {
-      "type": ["string", "null"]
     },
     "gates": {
       "type": "array",
@@ -146,17 +124,46 @@
         ],
         "additionalProperties": false,
         "properties": {
-          "gate_id": { "type": "string", "pattern": "^REL[0-9]{3}$" },
-          "name": { "type": "string" },
-          "passed": { "type": "boolean" },
+          "gate_id": {
+            "type": "string",
+            "pattern": "^REL[0-9]{3}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
           "severity": {
             "type": "string",
-            "enum": ["error", "warning", "info"]
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
           },
-          "file_path": { "type": ["string", "null"] },
-          "line_start": { "type": ["integer", "null"], "minimum": 1 },
-          "message": { "type": "string" },
-          "remediation_hint": { "type": ["string", "null"] }
+          "file_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line_start": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "remediation_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     }

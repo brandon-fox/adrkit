@@ -25,6 +25,17 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+  verify-and-attach-binaries:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+
   wheels:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'

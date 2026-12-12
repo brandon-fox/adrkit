@@ -33,7 +33,7 @@ use commands_lifecycle::{
     run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
     run_transition, CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
 };
-use commands_release::{run_changelog, run_release, ChangelogAction, ReleaseAction};
+use commands_release::{run_release, ReleaseAction};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -211,13 +211,7 @@ enum Commands {
         dry_run: bool,
     },
 
-    /// Manage changelog fragments and status
-    Changelog {
-        #[command(subcommand)]
-        action: ChangelogAction,
-    },
-
-    /// Release gates and version cuts
+    /// Read-only release readiness gates and bump recommendation (release-please owns the release)
     Release {
         #[command(subcommand)]
         action: ReleaseAction,
@@ -297,7 +291,6 @@ impl Commands {
             Self::Sync => "sync",
             Self::Migrate { .. } => "migrate",
             Self::Audit { .. } => "audit",
-            Self::Changelog { .. } => "changelog",
             Self::Release { .. } => "release",
             Self::PreMergeChecks => "pre-merge-checks",
             Self::Context { .. } => "context",
@@ -801,7 +794,6 @@ fn main() -> ExitCode {
             dry_run,
             ..
         } => run_migrate(ctx, target.as_deref(), all, dry_run),
-        Commands::Changelog { action } => run_changelog(ctx, action),
         Commands::Release { action } => run_release(ctx, action),
         Commands::Audit {
             compat_pyadr,

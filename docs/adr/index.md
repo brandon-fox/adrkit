@@ -8,7 +8,7 @@ flowchart LR
   ADR_0004["0004: Rename to adrkeep and Drop Bare adr Binary"]
   ADR_0005["0005: Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec"]
   ADR_0006["0006: MkDocs Material and Rustdoc Documentation Site"]
-  ADR_0007["0007: Changelog, Version-Cut Gates, and Multi-Channel Release Pipeline"]
+  ADR_0007["0007: Read-Only Release Readiness Gates Alongside release-please"]
 ```
 
 ## Accepted Records
@@ -19,5 +19,5 @@ flowchart LR
 - [0004 - Rename to adrkeep and Drop Bare adr Binary](0004-rename-to-adrkeep-and-drop-bare-adr-binary.md) (2026-12-11)
 - [0005 - Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec](0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md) (2026-12-11)
 - [0006 - MkDocs Material and Rustdoc Documentation Site](0006-mkdocs-material-and-rustdoc-documentation-site.md) (2026-12-11)
-- [0007 - Changelog, Version-Cut Gates, and Multi-Channel Release Pipeline](0007-changelog-version-cut-gates-and-multi-channel-release-pipeline.md) (2026-12-11)
+- [0007 - Read-Only Release Readiness Gates Alongside release-please](0007-read-only-release-readiness-gates-alongside-release-please.md) (2026-12-11)
 

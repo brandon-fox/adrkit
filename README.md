@@ -84,8 +84,6 @@ Explore [`CONTRIBUTING.md`](./CONTRIBUTING.md) and the [Codebase Walkthrough](./
 
 MIT — see [LICENSE](./LICENSE).
 
-## Changelog & Releases
+## Releases
 
-- [`CHANGELOG.md`](CHANGELOG.md) follows Keep a Changelog + SemVer; per-PR entries live in `.changes/` fragments (`adrkeep changelog add`).
-- Cut a release with `adrkeep release cut <major|minor|patch|X.Y.Z>`; readiness is enforced by gates REL001–REL010 (`adrkeep release gates`).
-- Runbook: [`docs/RELEASE.md`](docs/RELEASE.md). Spec: [`specs/005-changelog-and-release-engineering.md`](specs/005-changelog-and-release-engineering.md).
+Releases are automated by release-please (Conventional Commits → Release PR → tag → PyPI). `adrkeep release gates|status` adds read-only readiness gates `REL001`–`REL010`. See [`docs/RELEASE.md`](docs/RELEASE.md) and [`specs/005-release-readiness-gates.md`](specs/005-release-readiness-gates.md).

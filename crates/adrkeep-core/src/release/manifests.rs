@@ -276,223 +276,112 @@ impl ManifestSnapshot {
     }
 }
 
-fn replace_quoted_assignment_value(line: &str, new_val: &str) -> Option<String> {
-    let eq_idx = line.find('=')?;
-    let after_eq = &line[eq_idx + 1..];
-    let q1_rel = after_eq.find('"')?;
-    let rest = &after_eq[q1_rel + 1..];
-    let q2_rel = rest.find('"')?;
-    let mut out = String::with_capacity(line.len() + new_val.len());
-    out.push_str(&line[..eq_idx + 1]);
-    out.push_str(&after_eq[..q1_rel + 1]);
-    out.push_str(new_val);
-    out.push_str(&rest[q2_rel..]);
-    Some(out)
-}
+/// Validates the release-please configuration that owns tagging, `CHANGELOG.md`, and publishing.
+///
+/// Returns `(file, message)` pairs; an empty vector means the config is consistent with the
+/// Cargo/pyproject manifests.
+pub fn release_please_issues(
+    repo_root: &Path,
+    cargo_version: Option<&SemVer>,
+) -> Vec<(String, String)> {
+    let mut issues = Vec::new();
+    let config_path = repo_root.join("release-please-config.json");
+    let manifest_path = repo_root.join(".release-please-manifest.json");
 
-fn replace_inline_table_version(line: &str, new_val: &str) -> Option<String> {
-    let ver_pos = line.find("version")?;
-    let after_ver = &line[ver_pos + "version".len()..];
-    let eq_rel = after_ver.find('=')?;
-    let after_eq = &after_ver[eq_rel + 1..];
-    let q1_rel = after_eq.find('"')?;
-    let rest = &after_eq[q1_rel + 1..];
-    let q2_rel = rest.find('"')?;
-
-    let prefix_end = ver_pos + "version".len() + eq_rel + 1 + q1_rel + 1;
-    let suffix_start = prefix_end + q2_rel;
-    let mut out = String::with_capacity(line.len() + new_val.len());
-    out.push_str(&line[..prefix_end]);
-    out.push_str(new_val);
-    out.push_str(&line[suffix_start..]);
-    Some(out)
-}
-
-pub fn render_updated_cargo_toml(raw: &str, target: &SemVer) -> Result<String, String> {
-    let ver_str = target.to_string();
-    let trailing_nl = raw.ends_with('\n');
-    let mut section = String::new();
-    let mut lines = Vec::new();
-    let mut replaced_pkg_ver = false;
-
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') && !trimmed.starts_with("[[") && trimmed.ends_with(']') {
-            section = trimmed.to_string();
-            lines.push(line.to_string());
-            continue;
-        }
-        if (section == "[workspace.package]" || section == "[package]")
-            && trimmed.starts_with("version")
-            && trimmed.contains('=')
-        {
-            if let Some(updated) = replace_quoted_assignment_value(line, &ver_str) {
-                lines.push(updated);
-                replaced_pkg_ver = true;
-                continue;
+    let config: Option<serde_json::Value> = match fs::read_to_string(&config_path) {
+        Ok(raw) => match serde_json::from_str(&raw) {
+            Ok(v) => Some(v),
+            Err(err) => {
+                issues.push((
+                    "release-please-config.json".to_string(),
+                    format!("invalid JSON: {err}"),
+                ));
+                None
             }
-        } else if section == "[workspace.dependencies]" {
-            let is_ws_crate = WORKSPACE_CRATES.iter().any(|c| {
-                trimmed.starts_with(c) && trimmed[c.len()..].trim_start().starts_with('=')
-            });
-            if is_ws_crate && trimmed.contains("version") {
-                if let Some(updated) = replace_inline_table_version(line, &ver_str) {
-                    lines.push(updated);
-                    continue;
+        },
+        Err(_) => {
+            issues.push((
+                "release-please-config.json".to_string(),
+                "file is missing".to_string(),
+            ));
+            None
+        }
+    };
+
+    match fs::read_to_string(&manifest_path) {
+        Ok(raw) => match serde_json::from_str::<serde_json::Value>(&raw) {
+            Ok(v) => {
+                let tracked = v.get(".").and_then(|x| x.as_str());
+                match (tracked, cargo_version) {
+                    (Some(t), Some(cur)) if t != cur.to_string() => issues.push((
+                        ".release-please-manifest.json".to_string(),
+                        format!("tracks version '{t}' but Cargo.toml is '{cur}'"),
+                    )),
+                    (None, _) => issues.push((
+                        ".release-please-manifest.json".to_string(),
+                        "missing root package (\".\") version".to_string(),
+                    )),
+                    _ => {}
                 }
             }
-        }
-        lines.push(line.to_string());
+            Err(err) => issues.push((
+                ".release-please-manifest.json".to_string(),
+                format!("invalid JSON: {err}"),
+            )),
+        },
+        Err(_) => issues.push((
+            ".release-please-manifest.json".to_string(),
+            "file is missing".to_string(),
+        )),
     }
 
-    if !replaced_pkg_ver {
-        return Err(
-            "Could not locate [workspace.package].version or [package].version in Cargo.toml."
-                .to_string(),
-        );
-    }
-
-    let mut out = lines.join("\n");
-    if trailing_nl {
-        out.push('\n');
-    }
-    toml::from_str::<toml::Value>(&out)
-        .map_err(|e| format!("Updated Cargo.toml failed TOML validation: {e}"))?;
-    Ok(out)
-}
-
-pub fn render_updated_cargo_lock(raw: &str, target: &SemVer) -> Result<String, String> {
-    let ver_str = target.to_string();
-    let trailing_nl = raw.ends_with('\n');
-    let mut in_pkg = false;
-    let mut current_name = String::new();
-    let mut lines = Vec::new();
-
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if trimmed == "[[package]]" {
-            in_pkg = true;
-            current_name.clear();
-            lines.push(line.to_string());
-            continue;
-        }
-        if trimmed.starts_with('[') && trimmed != "[[package]]" {
-            in_pkg = false;
-            current_name.clear();
-            lines.push(line.to_string());
-            continue;
-        }
-        if in_pkg && trimmed.starts_with("name") && trimmed.contains('=') {
-            if let Some(val) = trimmed
-                .split_once('=')
-                .map(|(_, r)| r.trim().trim_matches('"'))
-            {
-                current_name = val.to_string();
-            }
-        } else if in_pkg
-            && WORKSPACE_CRATES.contains(&current_name.as_str())
-            && trimmed.starts_with("version")
-            && trimmed.contains('=')
-        {
-            if let Some(updated) = replace_quoted_assignment_value(line, &ver_str) {
-                lines.push(updated);
-                continue;
+    if let Some(cfg) = config {
+        let extra: Vec<String> = cfg
+            .pointer("/packages/./extra-files")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|e| e.get("path").and_then(|p| p.as_str()))
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for required in ["Cargo.toml", "pyproject.toml", "Cargo.lock"] {
+            if !extra.iter().any(|p| p == required) {
+                issues.push((
+                    "release-please-config.json".to_string(),
+                    format!("extra-files does not bump '{required}' on release"),
+                ));
             }
         }
-        lines.push(line.to_string());
     }
-
-    let mut out = lines.join("\n");
-    if trailing_nl {
-        out.push('\n');
-    }
-    toml::from_str::<toml::Value>(&out)
-        .map_err(|e| format!("Updated Cargo.lock failed TOML validation: {e}"))?;
-    Ok(out)
-}
-
-pub fn render_updated_pyproject_toml(raw: &str, target: &SemVer) -> Result<String, String> {
-    let pep_ver = target.to_pep440();
-    let trailing_nl = raw.ends_with('\n');
-    let mut section = String::new();
-    let mut lines = Vec::new();
-    let mut replaced = false;
-
-    for line in raw.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            section = trimmed.to_string();
-            lines.push(line.to_string());
-            continue;
-        }
-        if section == "[project]" && trimmed.starts_with("version") && trimmed.contains('=') {
-            if let Some(updated) = replace_quoted_assignment_value(line, &pep_ver) {
-                lines.push(updated);
-                replaced = true;
-                continue;
-            }
-        }
-        lines.push(line.to_string());
-    }
-
-    if !replaced {
-        return Err("Could not locate [project].version in pyproject.toml.".to_string());
-    }
-
-    let mut out = lines.join("\n");
-    if trailing_nl {
-        out.push('\n');
-    }
-    toml::from_str::<toml::Value>(&out)
-        .map_err(|e| format!("Updated pyproject.toml failed TOML validation: {e}"))?;
-    Ok(out)
+    issues
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
-    fn manifest_updaters_keep_toml_valid_and_sync_prerelease_pep440() {
-        let cargo = "\
-[workspace]
-members = [\"crates/adrkeep-core\"]
+    fn release_please_config_is_validated_against_manifests() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let v = SemVer::parse("0.1.0").unwrap();
+        assert!(!release_please_issues(dir.path(), Some(&v)).is_empty());
 
-[workspace.package]
-version = \"0.1.0\"
+        fs::write(
+            dir.path().join("release-please-config.json"),
+            r#"{"packages":{".":{"extra-files":[{"path":"Cargo.toml"},{"path":"pyproject.toml"},{"path":"Cargo.lock"}]}}}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join(".release-please-manifest.json"),
+            r#"{".":"0.1.0"}"#,
+        )
+        .unwrap();
+        assert!(release_please_issues(dir.path(), Some(&v)).is_empty());
 
-[workspace.dependencies]
-adrkeep-core = { path = \"crates/adrkeep-core\", version = \"0.1.0\" }
-";
-        let lock = "\
-version = 3
-
-[[package]]
-name = \"adrkeep-core\"
-version = \"0.1.0\"
-
-[[package]]
-name = \"serde\"
-version = \"1.0.200\"
-";
-        let py = "\
-[project]
-name = \"adrkeep\"
-version = \"0.1.0\"
-dependencies = []
-";
-
-        let target = SemVer::parse("0.2.0-rc.1").unwrap();
-        let next_cargo = render_updated_cargo_toml(cargo, &target).unwrap();
-        let next_lock = render_updated_cargo_lock(lock, &target).unwrap();
-        let next_py = render_updated_pyproject_toml(py, &target).unwrap();
-
-        assert!(next_cargo.contains("version = \"0.2.0-rc.1\""));
-        assert!(next_cargo.contains(
-            "adrkeep-core = { path = \"crates/adrkeep-core\", version = \"0.2.0-rc.1\" }"
-        ));
-        assert!(next_lock.contains("name = \"adrkeep-core\"\nversion = \"0.2.0-rc.1\""));
-        assert!(next_lock.contains("name = \"serde\"\nversion = \"1.0.200\""));
-        assert!(next_py.contains("version = \"0.2.0rc1\""));
+        let v2 = SemVer::parse("0.2.0").unwrap();
+        assert_eq!(release_please_issues(dir.path(), Some(&v2)).len(), 1);
     }
 }

@@ -24,7 +24,7 @@
 
 - id: adr-release-gates
   name: Release readiness gates (adrkeep)
-  description: Evaluate changelog and version-sync gates REL001-REL010
+  description: Evaluate read-only release readiness gates REL001-REL010
   entry: adrkeep release gates --mode ci
   language: python
   pass_filenames: false

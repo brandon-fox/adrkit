@@ -33,4 +33,4 @@ Issues = "https://github.com/brandon-fox/adrkeep/issues"
 bindings = "bin"
 manifest-path = "crates/adrkeep-cli/Cargo.toml"
 strip = true
-include = ["schemas/**/*", "CHANGELOG.md"]
+include = ["schemas/**/*"]

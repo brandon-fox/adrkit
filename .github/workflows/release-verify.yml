@@ -1,24 +1,34 @@
-name: Release verification (tag-gated)
+name: Release verification
 
 # release-please (release.yml) owns tagging, the GitHub Release and PyPI publishing.
-# This workflow re-verifies gates on the new tag, builds checksummed binaries, and
-# attaches them (with provenance) to the existing release.
+# Events created with GITHUB_TOKEN do not trigger other workflows, so release.yml calls this
+# workflow directly once release-please has created a release. It re-verifies gates on the
+# tag, builds checksummed binaries (< 5 MiB each), attests provenance, and attaches them to
+# the existing GitHub Release. Run it manually (workflow_dispatch) for a dry run or re-attach.
 
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag (vX.Y.Z)"
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: "Build and verify only; do not publish"
+      tag:
+        description: "Existing release tag (vX.Y.Z) to verify"
+        type: string
+        required: true
+      attach:
+        description: "Attach built binaries to the GitHub Release"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-verify-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -27,10 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -43,26 +53,16 @@ jobs:
       - name: Tests
         run: cargo test --workspace
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-      - name: Tag gates
-        if: github.ref_type == 'tag'
+      - name: Tag integrity gates
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: cargo run --bin adrkeep -- release gates --mode tag --verify-tag "$RELEASE_TAG" --format github
-      - name: Verify-cut gates (manual dispatch)
-        if: github.ref_type != 'tag'
-        run: cargo run --bin adrkeep -- release gates --mode verify-cut --allow-branch --format github
-      - name: Extract release notes and metadata
+      - name: Resolve version
         id: meta
         run: |
-          version="$(cargo run -q --bin adrkeep -- changelog notes --json | jq -r '.data.target_version // .data.current_version')"
-          cargo run -q --bin adrkeep -- changelog notes --version "$version" --json | jq -r '.data.release_notes' > RELEASE_NOTES.md
-          test -s RELEASE_NOTES.md
+          version="$(cargo run -q --bin adrkeep -- release status --no-git --json | jq -r '.data.current_version')"
+          test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          case "$version" in *-*) echo "is_prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "is_prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-notes
-          path: RELEASE_NOTES.md
 
   build-binaries:
     name: Binary ${{ matrix.target }}
@@ -80,6 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -97,10 +98,10 @@ jobs:
           size=$(wc -c < "$bin")
           echo "binary size: $size"
           test "$size" -lt 5242880
-          name="adrkit-$VERSION-$TARGET"
+          name="adrkeep-$VERSION-$TARGET"
           mkdir -p "dist/$name"
-          cp "$bin" "dist/$name/"
-          cp README.md CHANGELOG.md "dist/$name/"
+          cp "$bin" README.md "dist/$name/"
+          if [ -f CHANGELOG.md ]; then cp CHANGELOG.md "dist/$name/"; fi
           cd dist
           if [ -n "$ext" ]; then 7z a "$name.zip" "$name" >/dev/null; f="$name.zip"; else tar czf "$name.tar.gz" "$name"; f="$name.tar.gz"; fi
           if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
@@ -112,60 +113,9 @@ jobs:
             dist/*.zip
             dist/*.sha256
 
-  build-wheels-and-sdist:
-    name: Wheel ${{ matrix.target }}
-    needs: release-gate
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - { os: ubuntu-latest, target: x86_64, manylinux: auto }
-          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto }
-          - { os: macos-latest, target: aarch64, manylinux: "" }
-          - { os: windows-latest, target: x64, manylinux: "" }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          command: build
-          args: --release --out dist
-          target: ${{ matrix.target }}
-          manylinux: ${{ matrix.manylinux }}
-      - name: Smoke test wheel
-        if: matrix.os != 'ubuntu-24.04-arm' || matrix.target == 'aarch64'
-        shell: bash
-        run: python3 tests/wheel_smoke.py dist/adrkit-*.whl
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wheel-${{ matrix.os }}-${{ matrix.target }}
-          path: dist/*.whl
-
-  build-sdist:
-    name: Source distribution
-    needs: release-gate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          command: sdist
-          args: --out dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sdist
-          path: dist/*.tar.gz
-
   attach-release-assets:
     name: Attach binaries to GitHub Release
-    if: github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    if: github.event_name != 'workflow_dispatch' || inputs.attach
     needs: [release-gate, build-binaries]
     runs-on: ubuntu-latest
     permissions:
@@ -189,6 +139,6 @@ jobs:
       - name: Attach assets to release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag }}
           GH_REPO: ${{ github.repository }}
         run: gh release upload "$RELEASE_TAG" artifacts/*.tar.gz artifacts/*.zip artifacts/*.sha256 artifacts/SHA256SUMS.txt --clobber

@@ -44,13 +44,6 @@ jobs:
         run: cargo run --bin adrkeep -- audit --pre-merge --deny-warnings --format github
       - name: Release readiness gates (REL001-REL010)
         run: cargo run --bin adrkeep -- release gates --mode ci --format github
-      - name: Require changelog entry on pull requests
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags --depth=50 origin "$BASE_REF"
-          cargo run --bin adrkeep -- changelog status --require-entry --diff "origin/$BASE_REF"
 
   supply-chain-deny:
     name: cargo-deny supply chain
