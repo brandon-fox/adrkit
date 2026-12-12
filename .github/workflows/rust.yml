@@ -158,7 +158,7 @@ jobs:
         id: codacy
         env:
           TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
-        run: echo "enabled=$([ -n "$TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: echo "enabled=$([[ -n "$TOKEN" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Upload coverage to Codacy
         if: steps.codacy.outputs.enabled == 'true'
         uses: codacy/codacy-coverage-reporter-action@89d6c85cfafaec52c72b6c5e8b2878d33104c699 # v1.3.0

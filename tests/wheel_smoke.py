@@ -62,7 +62,6 @@ def main() -> int:
         venv_dir = Path(tmp) / "venv"
         venv.create(venv_dir, with_pip=True)
         bin_dir = venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
-        pip_bin = bin_dir / "pip"
 
         python_bin = bin_dir / ("python.exe" if sys.platform == "win32" else "python")
         subprocess.run(

@@ -7,6 +7,8 @@ owners:
 tags:
 - ci
 - caching
+affects:
+- tests/ci/**
 ---
 
 # Cache dependencies and build artifacts in CI, saved from main only

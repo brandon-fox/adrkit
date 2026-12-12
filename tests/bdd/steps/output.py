@@ -1,7 +1,6 @@
 """Then steps on the last command's exit code, text output and JSON envelope."""
 
 from pytest_bdd import parsers, then
-
 from support import TYPES, json_at
 
 

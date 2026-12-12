@@ -17,6 +17,8 @@ affects:
 
 Tool versions are owned in several places and none of them is a developer's shell. CI pins OpenSpec v2.4.0 (a curl and checksum in `rust.yml`), lychee 0.24.2 (`links.yml`), maturin (hashed `.github/requirements-ci.txt`), pytest-bdd (hashed `tests/bdd/requirements.txt`), cargo-llvm-cov (`taiki-e/install-action`), cargo-deny and zizmor (marketplace actions), Python 3.12 (`setup-python`) and Rust `stable` (`dtolnay/rust-toolchain`). A contributor reproducing a CI failure has to rediscover each of these by hand. Brandon also wants `mise` as a user-facing install channel (separate work); this ADR is only about the dev toolchain.
 
+Related: [ADR-0009](./0009-choose-the-feature-test-runner-for-gherkin-scenarios.md) (pytest-bdd and its hash-pinned requirements, which mise would install Python for).
+
 Constraints: pins must be checksummed (existing supply-chain posture, no unpinned downloads); Windows, macOS and Linux must all work, because CI covers all three; no new runtime dependency for the product (`pyproject.toml` dependencies stay `[]`); lightweight (YAGNI).
 
 Facts checked 2026-12-12 against the mise docs: `mise.toml` pins tools per project; `mise.lock` records exact versions, artifact checksums and provenance, and `mise lock --check` verifies it offline; mise runs natively on Windows for tools that publish Windows builds; asdf plugins are shell scripts and need a Unix environment; `jdx/mise-action` installs mise in CI and caches installed tools, and can cache the lockfile-verified download store.

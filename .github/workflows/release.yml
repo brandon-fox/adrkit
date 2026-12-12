@@ -11,6 +11,7 @@ permissions: {}
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
@@ -51,6 +52,7 @@ jobs:
           - { os: macos-latest, target: aarch64-apple-darwin, manylinux: "off" }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, manylinux: "off" }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -71,6 +73,7 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -97,6 +100,7 @@ jobs:
     # Tag integrity gates and binary builds must pass before anything reaches PyPI (#54).
     needs: [release-please, verify-and-attach-binaries, links, wheels, sdist]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment:
       name: pypi
       url: https://pypi.org/p/adrkeep

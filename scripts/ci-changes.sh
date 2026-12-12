@@ -18,7 +18,7 @@ code=false docs=false wheel=false deny=false
 all() { code=true docs=true wheel=true deny=true; }
 
 while IFS= read -r f; do
-  [ -n "$f" ] || continue
+  [[ -n "$f" ]] || continue
   case "$f" in
     # The CI definition itself: prove every job still works.
     .github/workflows/ci.yml | .github/workflows/rust.yml | .github/workflows/wheel.yml \

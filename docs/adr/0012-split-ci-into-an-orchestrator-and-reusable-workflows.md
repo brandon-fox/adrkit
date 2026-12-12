@@ -7,6 +7,9 @@ owners:
 tags:
 - ci
 - github-actions
+affects:
+- scripts/ci-changes.sh
+- tests/ci/**
 ---
 
 # Split CI into an orchestrator and reusable workflows
@@ -14,6 +17,8 @@ tags:
 ## Context
 
 `ci.yml` grew to 150 lines with eight jobs, and the rest of the checks lived in `security.yml`, `links.yml` and `docs.yml`, with the same check run twice (cargo-deny, required both times) and the SARIF job required for a deferred feature (#92). A PR ran 7 workflows. Reviewing or changing one concern meant reading the whole file, and concurrent PRs (#94, #111) collided on it.
+
+Related: [ADR-0007](./0007-read-only-release-readiness-gates-alongside-release-please.md) (the release gates step moves to main pushes only) and [ADR-0009](./0009-choose-the-feature-test-runner-for-gherkin-scenarios.md) (the pytest-bdd runner now runs inside `rust.yml`). The pipeline itself is covered by `tests/ci/`: drift from this design (gate coverage, ruleset names, caching, timeouts, path classification) fails the CI self-test, and is treated as a bug.
 
 Facts: required checks are matched by job name, not workflow name; a job in a reusable workflow appears as `caller job / called job`; the repo already calls `release-verify.yml` and `links.yml` as reusable workflows from `release.yml`, so the pattern works here.
 

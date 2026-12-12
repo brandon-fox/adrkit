@@ -9,6 +9,7 @@ tags:
 - branch-protection
 affects:
 - scripts/ci-changes.sh
+- tests/ci/**
 ---
 
 # Path-filter CI inside one workflow and require a single gate job

@@ -3,7 +3,6 @@
 from pathlib import Path
 
 from pytest_bdd import given, parsers, when
-
 from support import TYPES, World
 
 
