@@ -2,7 +2,7 @@
 """Turn a "Behavior scenario (Gherkin)" issue into a pending feature test.
 
 Usage:
-  python scripts/issue_to_scenario.py ISSUE_NUMBER [--repo OWNER/NAME]
+  python scripts/issue_to_scenario.py ISSUE_NUMBER
   python scripts/issue_to_scenario.py ISSUE_NUMBER --issue-json FILE   # offline
 
 Reads the issue (via `gh api`, or a saved JSON file), checks the scenario with
@@ -28,16 +28,16 @@ from gherkin.errors import CompositeParserException
 from gherkin.parser import Parser
 
 FEATURES = Path("tests/features")
-FILE_NAME = re.compile(r"^[a-z0-9_]+\.feature$")
+REPO = "brandon-fox/adrkeep"
 NO_RESPONSE = "_No response_"
 
 
-def fetch_issue(number: int, repo: str) -> dict:
+def fetch_issue(number: int) -> dict:
     gh = shutil.which("gh")
     if gh is None:
         raise SystemExit("gh not found; pass --issue-json instead")
     out = subprocess.run(
-        [gh, "api", f"repos/{repo}/issues/{number}"],
+        [gh, "api", f"repos/{REPO}/issues/{number}"],
         capture_output=True, text=True, check=True,
     )
     return json.loads(out.stdout)
@@ -89,7 +89,6 @@ def check(feature_text: str) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("number", type=int)
-    ap.add_argument("--repo", default="brandon-fox/adrkeep")
     ap.add_argument("--issue-json", type=Path)
     args = ap.parse_args()
 
@@ -100,16 +99,17 @@ def main() -> int:
             raise SystemExit(f"not a file inside the workspace: {args.issue_json}")
         issue = json.loads(saved.read_text(encoding="utf-8"))
     else:
-        issue = fetch_issue(args.number, args.repo)
+        issue = fetch_issue(args.number)
     sections = form_sections(issue.get("body") or "")
     block = tagged(scenario_text(sections.get("Scenario", "")), args.number)
 
     name = sections.get("Feature file", "").strip().strip("`")
     if name and name != NO_RESPONSE:
-        name = Path(name).name
-        if not FILE_NAME.match(name) or not (FEATURES / name).is_file():
+        # Pick from the files on disk so issue text never becomes a path.
+        known = {p.name: p for p in FEATURES.glob("*.feature")}
+        if name not in known:
             raise SystemExit(f"not an existing file in {FEATURES}/: {name}")
-        target = FEATURES / name
+        target = known[name]
         existing = target.read_text(encoding="utf-8")
         new_text = existing.rstrip("\n") + "\n\n" + block
     else:
