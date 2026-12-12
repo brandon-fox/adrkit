@@ -33,6 +33,15 @@ fn docs_console_examples_match_the_binary() {
     // when a sibling `<name>.out/` exists, so stage each page next to an empty one
     // instead of committing fixture directories into docs/.
     let staging = tempfile::tempdir().expect("staging dir");
+    // The binaries read ADR_* config, ADRKEEP_INVOKED_AS and CI from the environment;
+    // drop any inherited values so the examples show the documented defaults. This test
+    // binary holds this one test, so no other thread reads the environment meanwhile.
+    for (key, _) in std::env::vars_os() {
+        let key_str = key.to_string_lossy();
+        if key_str.starts_with("ADR_") || key_str.starts_with("ADRKEEP_") || key_str == "CI" {
+            std::env::remove_var(&key);
+        }
+    }
     let cases = trycmd::TestCases::new();
     cases
         .register_bin("adrkeep", trycmd::cargo::cargo_bin!("adrkeep"))
