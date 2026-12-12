@@ -14,7 +14,7 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    ```bash
    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
-2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`, with Python step definitions in `tests/bdd/steps/` (pytest-bdd, black box against the binary; ADR-0009).
+2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`, with Python step definitions in `tests/bdd/steps/` (pytest-bdd, black box against the binary; ADR-0009). A Gherkin issue (the "Behavior scenario" form) becomes an OpenSpec change plus a `@pending` scenario via `.agents/skills/scenario-from-issue/SKILL.md`.
 3. **TDD Third:** Write failing unit/property tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/adrkeep-*`, archive completed OpenSpec deltas (`/openspec-archive-change`), and verify all checks pass:
    ```bash
    cargo fmt --all -- --check
@@ -39,7 +39,7 @@ Sonar and review bots flag what hooks can catch first, so do not leave them to C
 * Fix every finding rather than suppress it, including open Sonar findings on your PR before it merges.
 * Workflow jobs are tested by `tests/ci/` (see ADR-0012/0016): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.
 
-## Commit Types and Versioning (ADR-0018)
+## Commit Types and Versioning (ADR-0019)
 
 release-please reads commit types. While on 0.x, prefer patches:
 

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-12
 archetype: default
 owners:
@@ -9,6 +9,7 @@ tags:
 - coverage
 affects:
 - sonar-project.properties
+superseded_by: '0018'
 ---
 
 # Send coverage to both Codacy and SonarCloud from one CI run

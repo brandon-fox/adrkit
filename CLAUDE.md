@@ -3,4 +3,4 @@
 
 ## Claude Code notes
 
-- Claude Code does not load anything under `.agents/`, so the skills AGENTS.md names (`adr`, `openspec-*`) are not slash commands here. Before ADR or OpenSpec work, read the matching `.agents/skills/<name>/SKILL.md` and follow it.
+- Claude Code does not load anything under `.agents/`, so the skills AGENTS.md names (`adr`, `openspec-*`, `scenario-from-issue`) are not slash commands here. Before ADR or OpenSpec work, read the matching `.agents/skills/<name>/SKILL.md` and follow it.

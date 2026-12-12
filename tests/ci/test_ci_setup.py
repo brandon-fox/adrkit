@@ -109,6 +109,22 @@ class DraftPolicy(unittest.TestCase):
         self.assertIn("inputs.ready", rust["jobs"]["test"]["strategy"]["matrix"]["os"])
         self.assertEqual(load("ci.yml")["jobs"]["rust"]["with"]["ready"], "${{ needs.changes.outputs.ready == 'true' }}")
 
+    def test_sonarcloud_analysis_is_secretless_and_gated(self):
+        # ADR-0017: coverage goes to Codacy and SonarCloud from one run; SonarCloud authenticates by OIDC.
+        call = load("ci.yml")["jobs"]["coverage"]
+        job = load("coverage.yml")["jobs"]["coverage"]
+        self.assertEqual(call["permissions"].get("id-token"), "write")
+        self.assertEqual(job["permissions"].get("id-token"), "write")
+        text = (WORKFLOWS / "coverage.yml").read_text() + (WORKFLOWS / "ci.yml").read_text()
+        self.assertNotIn("SONAR_TOKEN", text)
+        auth = next(s for s in steps(job) if s.get("id") == "sonar-auth")
+        self.assertIn("vars.SONAR_ENABLED == 'true'", auth["if"])
+        self.assertIn("head.repo.fork != true", auth["if"])
+        self.assertIn("dependabot[bot]", auth["if"])
+        scan = next(s for s in steps(job) if "sonarqube-scan-action" in s.get("uses", ""))
+        self.assertIn("steps.sonar-auth.outcome == 'success'", scan["if"])
+        self.assertTrue(any("codacy-coverage-reporter-action" in s.get("uses", "") for s in steps(job)))
+
     def test_fast_jobs_still_run_on_drafts(self):
         rust = load("rust.yml")["jobs"]
         for job in ("specs", "lint", "test"):
