@@ -1,6 +1,6 @@
 """CI is a product feature: these tests fail when the pipeline drifts from its design.
 
-Covers ADR-0010 (caching), ADR-0011 (path filter and gate) and ADR-0012 (workflow split).
+Covers ADR-0010 (caching), ADR-0011 (path filter and gate), ADR-0012 (workflow split) and ADR-0014 (drafts).
 Run: python3 -m unittest discover tests/ci   (needs PyYAML)
 """
 

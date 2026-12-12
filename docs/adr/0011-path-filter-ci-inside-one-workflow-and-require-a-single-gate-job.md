@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-12
 archetype: default
 owners:
@@ -10,6 +10,7 @@ tags:
 affects:
 - scripts/ci_changes.py
 - tests/ci/**
+superseded_by: '0014'
 ---
 
 # Path-filter CI inside one workflow and require a single gate job
@@ -30,7 +31,6 @@ Most PRs do not need every check: a docs edit does not need macOS and Windows bu
 
 * Groups: `code` (Rust suite on three OSes, coverage), `docs` (Linux tests, spec validation, governance audit, links), `wheel`, `deny`. Unknown paths run everything, so a new file can never skip a check by accident. Main pushes and manual runs always run everything. Changes to the CI definition itself run everything.
 * zizmor always runs on PRs.
-* Draft PRs run only fast feedback (specs, lint, Linux tests, cargo-deny, zizmor, links, self-test). macOS, Windows, coverage, wheels and the docs site build wait for `ready_for_review`, which starts a fresh full run; a draft cannot merge, so the gate is not needed earlier.
 * Required checks become `CI gate`, `Conventional PR title`, `pre-commit.ci - pr`, `Analyze (rust)`, `Analyze (python)`; the `adrkeep` code-scanning tool is dropped with the SARIF job (deferred, ADR-0008). Because renamed jobs would never report on the old ruleset, the new `main.json` is imported before the restructuring PR merges.
 
 ## Consequences

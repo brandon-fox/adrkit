@@ -12,6 +12,10 @@
 - [0008 - Scope v0.1 to the pyadr replacement core](0008-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
 - [0009 - Choose the feature-test runner for Gherkin scenarios](0009-choose-the-feature-test-runner-for-gherkin-scenarios.md) (2026-12-12)
 - [0010 - Cache dependencies and build artifacts in CI, saved from main only](0010-cache-dependencies-and-build-artifacts-in-ci-saved-from-main-only.md) (2026-12-12)
-- [0011 - Path-filter CI inside one workflow and require a single gate job](0011-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12)
 - [0012 - Split CI into an orchestrator and reusable workflows](0012-split-ci-into-an-orchestrator-and-reusable-workflows.md) (2026-12-12)
 - [0013 - Use mise as the pinned toolchain manager for local and CI](0013-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md) (2026-12-12)
+- [0014 - Run only fast CI checks on draft PRs and the full set on ready for review](0014-run-only-fast-ci-checks-on-draft-prs-and-the-full-set-on-ready-for-review.md) (2026-12-12)
+
+## Superseded Records
+
+- [0011 - Path-filter CI inside one workflow and require a single gate job](0011-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12, superseded by 0014)
