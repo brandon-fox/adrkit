@@ -12,7 +12,8 @@ published `adrkeep-0.1.0` wheel reproduces all 27. Nothing checked links before 
 - `scripts/check_pypi_readme.py` fails on any relative link in `README.md` or a built wheel's
   `METADATA`; `tests/wheel_smoke.py` runs it on every built wheel.
 - New `.github/workflows/links.yml` checks that every link in `README.md`, `CHANGELOG.md`
-  (the GitHub Release notes source), `CONTRIBUTING.md` and `docs/` resolves (lychee). It runs on
+  (the GitHub Release notes source), `CONTRIBUTING.md` and `docs/` resolves (lychee, hash-pinned
+  release binary). It runs on
   every PR, including the release-please Release PR, and `release.yml` requires it before
   PyPI publish.
 

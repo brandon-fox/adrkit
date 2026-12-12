@@ -26,13 +26,22 @@ jobs:
           persist-credentials: false
       - name: README links are absolute (PyPI renders README with no repo base)
         run: python3 scripts/check_pypi_readme.py README.md
+      - name: Install lychee (hash-pinned release binary; no third-party action)
+        env:
+          LYCHEE_VERSION: "0.24.2"
+          LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
+        run: |
+          asset="lychee-x86_64-unknown-linux-gnu"
+          curl -fsSL -o "$RUNNER_TEMP/lychee.tgz" \
+            "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/${asset}.tar.gz"
+          echo "${LYCHEE_SHA256}  $RUNNER_TEMP/lychee.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lychee.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${asset}" >> "$GITHUB_PATH"
       - name: All links resolve
-        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
-        with:
-          args: >-
-            --no-progress
-            --max-retries 3
-            --root-dir "${{ github.workspace }}"
-            --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://${{ github.workspace }}/$1"
-            README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
-          jobSummary: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          lychee --no-progress --max-retries 3
+          --root-dir "$GITHUB_WORKSPACE"
+          --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://$GITHUB_WORKSPACE/\$1"
+          README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
