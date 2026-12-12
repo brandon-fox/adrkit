@@ -73,7 +73,7 @@ Advisory only; none of these are required checks.
 
 - pre-commit.ci (required check `pre-commit.ci - pr`)
 - autofix.ci
-- Codacy, SonarCloud (project key still `brandon-fox_adrkit`)
+- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; automatic analysis, configured by `.sonarcloud.properties`, no coverage by design)
 - CodeRabbit, Greptile
 - Socket Security
 - Claude
