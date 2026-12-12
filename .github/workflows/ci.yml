@@ -5,6 +5,10 @@ name: CI
 # `CI gate` is the only check this workflow contributes to the branch ruleset.
 # Jobs skipped by the path filter count as passed; failed or cancelled ones do not.
 #
+# Draft PRs get fast feedback only: specs, lint, Linux tests, cargo-deny, zizmor, links and
+# the self-test. macOS, Windows, coverage and the wheel builds wait for ready_for_review,
+# which starts a fresh full run (a draft cannot merge, so the gate is not needed earlier).
+#
 #   rust.yml          specs, lint, tests (Linux/macOS/Windows), coverage
 #   wheel.yml         maturin wheel build and zero-dependency smoke test
 #   supply-chain.yml  cargo-deny, zizmor
@@ -15,6 +19,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review is not a default type: it starts the full run when a draft is promoted.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +40,7 @@ jobs:
       docs: ${{ steps.classify.outputs.docs }}
       wheel: ${{ steps.classify.outputs.wheel }}
       deny: ${{ steps.classify.outputs.deny }}
+      ready: ${{ steps.draft.outputs.ready }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,6 +58,10 @@ jobs:
             # main pushes and manual runs always verify everything.
             printf 'code=true\ndocs=true\nwheel=true\ndeny=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
+      - id: draft
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: echo "ready=$([[ "$DRAFT" == true ]] && echo false || echo true)" | tee -a "$GITHUB_OUTPUT"
 
   rust:
     name: Rust
@@ -61,13 +72,14 @@ jobs:
     uses: $/.github/workflows/rust.yml
     with:
       full: ${{ needs.changes.outputs.code == 'true' }}
+      ready: ${{ needs.changes.outputs.ready == 'true' }}
     secrets:
       CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
 
   wheel:
     name: Wheel
     needs: changes
-    if: needs.changes.outputs.wheel == 'true'
+    if: needs.changes.outputs.wheel == 'true' && needs.changes.outputs.ready == 'true'
     permissions:
       contents: read
     uses: $/.github/workflows/wheel.yml

@@ -2,12 +2,17 @@ name: Rust
 
 # Called by ci.yml. `full` is false when only docs, specs or schemas changed: then just
 # the Linux tests (which hold the docs drift checks) and the spec validation run.
+# `ready` is false on draft PRs: macOS, Windows and coverage wait until it is promoted.
 
 on:
   workflow_call:
     inputs:
       full:
         description: "Rust sources changed: also run lint, macOS and Windows tests, and coverage"
+        type: boolean
+        default: true
+      ready:
+        description: "Not a draft PR: allow the slow jobs (macOS, Windows, coverage)"
         type: boolean
         default: true
     secrets:
@@ -70,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.full && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(inputs.full && inputs.ready && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -104,7 +109,7 @@ jobs:
 
   coverage:
     name: Coverage (cargo-llvm-cov -> Codacy)
-    if: inputs.full
+    if: inputs.full && inputs.ready
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

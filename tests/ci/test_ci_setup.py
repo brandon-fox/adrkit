@@ -78,6 +78,33 @@ class GateAndRuleset(unittest.TestCase):
         self.assertIn("Conventional PR title", [j["name"] for j in jobs.values()])
 
 
+class DraftPolicy(unittest.TestCase):
+    """Drafts get fast feedback; the slow jobs start on ready_for_review."""
+
+    def test_promoting_a_draft_starts_a_fresh_run(self):
+        for name in ("ci.yml", "docs.yml"):
+            self.assertIn("ready_for_review", load(name)["on"]["pull_request"]["types"], name)
+
+    def test_slow_jobs_wait_for_ready(self):
+        wheel = load("ci.yml")["jobs"]["wheel"]
+        self.assertIn("outputs.ready == 'true'", wheel["if"])
+        rust = load("rust.yml")
+        self.assertIn("inputs.ready", rust["jobs"]["coverage"]["if"])
+        self.assertIn("inputs.ready", rust["jobs"]["test"]["strategy"]["matrix"]["os"])
+        self.assertEqual(load("ci.yml")["jobs"]["rust"]["with"]["ready"], "${{ needs.changes.outputs.ready == 'true' }}")
+
+    def test_fast_jobs_still_run_on_drafts(self):
+        rust = load("rust.yml")["jobs"]
+        for job in ("specs", "lint", "test"):
+            self.assertNotIn("inputs.ready", str(rust[job].get("if", "")), job)
+        ci = load("ci.yml")["jobs"]
+        for job in ("supply-chain", "links", "selftest"):
+            self.assertNotIn("ready", str(ci[job].get("if", "")), job)
+
+    def test_docs_build_skips_drafts(self):
+        self.assertIn("draft", load("docs.yml")["jobs"]["build"]["if"])
+
+
 class WorkflowSplit(unittest.TestCase):
     def test_reusable_workflows_are_called_and_not_self_triggered(self):
         called = [j["uses"] for j in load("ci.yml")["jobs"].values() if "uses" in j]
