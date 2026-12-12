@@ -37,7 +37,7 @@ cargo build --release
 ./target/release/adrkeep capabilities --json
 ```
 
-### Build Zero-Dependency Python Wheel Locally (`maturin` — PyPI Release Planned in M5)
+### Build Zero-Dependency Python Wheel Locally (`maturin`)
 
 ```bash
 pip install maturin
@@ -59,6 +59,34 @@ git-adr --version
 * **Antigravity Cloud Environment / Local Bootstrap:** [`.agents/environment.json`](./.agents/environment.json) invokes [`scripts/setup-env.sh`](./scripts/setup-env.sh) automatically after cloning to idempotently install `cargo-deny`, hash-verified `maturin`, `pre-commit`, and `shellcheck`, warm Cargo dependencies, and install `adr`, `pyadr`, and `git-adr` onto `~/.local/bin`.
 
 ---
+
+## Migrating from pyadr
+
+adrkeep reads an existing pyadr repository as it is: the `.adr` INI config (`[adr] records-dir`), MADR 2.1.2 records, and `XXXX-` drafts. Nothing needs converting.
+
+1. Swap the package: `pip uninstall pyadr && pip install adrkeep`. The wheel has no Python dependencies and installs a `pyadr` command, so your scripts and muscle memory keep working (`pyadr new`, `pyadr accept`, `pyadr toc`, `pyadr check-adr-repo`). It works through an internal PyPI mirror like any other wheel.
+2. Point pre-commit at the PyPI package rather than this Git repo. Installing from Git builds the Rust source, which needs a Rust toolchain:
+
+   ```yaml
+   - repo: local
+     hooks:
+       - id: pyadr-check-adr-repo
+         name: Check ADR repository
+         entry: pyadr check-adr-repo
+         language: python
+         additional_dependencies: ["adrkeep==0.1.0"]
+         pass_filenames: false
+         always_run: true
+   ```
+
+   Use `entry: adrkeep audit --pre-merge` in the same shape to block unaccepted `XXXX`/proposed drafts from merging.
+3. Run `pyadr check-adr-repo` once and commit. Your existing records are not rewritten. Status changes edit only the header bullets.
+
+Differences from pyadr worth knowing:
+
+* `pyadr new` uses adrkeep's built-in MADR template. Like pyadr, it does not read a repo `template.md`.
+* Slugs transliterate letters such as `ß`, `ø` and `æ` (`Straße` gives `strasse`), as python-slugify does.
+* `adrkeep` adds `reject`, `deprecate`, `supersede` and `--json` output. The commands listed under "Experimental" above may change between releases.
 
 ## Workspace Architecture (For Contributors)
 
