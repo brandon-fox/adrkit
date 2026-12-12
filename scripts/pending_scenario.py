@@ -63,7 +63,8 @@ def slug(heading: str) -> str:
 def known_requirements() -> set[str]:
     """CAP/SLUG for every requirement in the main specs and open changes."""
     specs = list(OPENSPEC.glob("specs/*/spec.md"))
-    specs += [p for p in OPENSPEC.glob("changes/*/specs/*/spec.md") if p.parts[2] != "archive"]
+    # One level under changes/, so archived changes (changes/archive/<name>/...) never match.
+    specs += OPENSPEC.glob("changes/*/specs/*/spec.md")
     found = set()
     for spec in specs:
         for line in spec.read_text(encoding="utf-8").splitlines():
