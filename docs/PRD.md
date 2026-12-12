@@ -97,7 +97,7 @@ Build **`adrkeep`**: a portable, zero-Python-dependency Rust CLI and embedded MC
    * Automated contract tests validate every `--json`, `--format sarif`, and `adrkeep mcp` JSON-RPC payload directly against `schemas/*.schema.json`, while `openspec validate --all --strict` gates specification integrity in CI.
    * The repository dogfoods itself: architectural decisions for `adrkeep` live in `docs/adr/` and are gated by `adrkeep`'s own CI audit.
 2. **BDD (Behavior-Driven Development) — Executable Behavior First:**
-   * All user-facing CLI workflows, `pyadr`/`git-adr` compatibility guarantees, audit rules, and agent context behaviors are specified in Gherkin `.feature` files under `tests/features/` and executed via `cucumber-rs` against hermetic temporary Git repositories.
+   * All user-facing CLI workflows, `pyadr`/`git-adr` compatibility guarantees, audit rules, and agent context behaviors are specified in Gherkin `.feature` files under `tests/features/` and executed by pytest-bdd against the `adrkeep` binary in hermetic temporary Git repositories.
 3. **TDD (Test-Driven Development) — Red / Green / Refactor:**
    * Every module in `adrkeep-core` and `adrkeep-mcp` is built via Red -> Green -> Refactor loops across fast in-memory unit tests (`< 100 ms`), `proptest` property tests (parser round-trips, slug determinism, supersession cycle rejection), `insta` snapshot tests, and `maturin` Python wheel end-to-end smoke tests.
 

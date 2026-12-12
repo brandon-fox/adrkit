@@ -65,7 +65,7 @@ adrkeep/
 │   ├── adrkeep-mcp/            # Stdio JSON-RPC 2.0 MCP server (12 tools, 3 resources, 2 prompts)
 │   └── adrkeep-cli/            # Multi-call CLI binary (`adrkeep`) + native `pyadr`/`git-adr` launchers
 └── tests/
-    ├── features/               # Executable Gherkin BDD specs (cucumber-rs)
+    ├── features/               # Executable Gherkin BDD specs (run by tests/bdd)
     └── wheel_smoke.py          # Clean-venv Python wheel + zero-dep verification
 ```
 
@@ -93,7 +93,7 @@ Detailed behavioral requirements live in OpenSpec living capability specificatio
 
 ```mermaid
 flowchart LR
-    sdd["1. SDD: OpenSpec Delta + schemas/*.schema.json"] --> bdd["2. BDD: Gherkin .feature (cucumber-rs)"]
+    sdd["1. SDD: OpenSpec Delta + schemas/*.schema.json"] --> bdd["2. BDD: Gherkin .feature (pytest-bdd)"]
     bdd --> red["3. TDD Red: Failing Unit / Proptest / Contract Test"]
     red --> green["4. TDD Green: Safe Rust Implementation (crates/adrkeep-*)"]
     green --> archive["5. Gate & Archive: fmt + clippy + test + adrkeep audit + openspec archive"]
@@ -101,7 +101,7 @@ flowchart LR
 ```
 
 1. **SDD (OpenSpec + JSON Schemas):** Behavioral deltas are proposed in `openspec/changes/`, validated via `openspec validate --all --strict`, and archived into `openspec/specs/<capability>/spec.md`. JSON outputs are verified in [`sdd_contracts.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/sdd_contracts.rs).
-2. **BDD (`cucumber-rs`):** User-visible CLI, compatibility, lifecycle, audit, context, and MCP behaviors live in `tests/features/*.feature`.
+2. **BDD (pytest-bdd, black box; ADR-0009):** User-visible CLI, compatibility, lifecycle, audit, context, and MCP behaviors live in `tests/features/*.feature`.
 3. **TDD (`cargo test --workspace`):** In-memory unit tests, `proptest` property tests, and Python wheel smoke checks (`tests/wheel_smoke.py`).
 
 ---

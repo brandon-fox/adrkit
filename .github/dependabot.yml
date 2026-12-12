@@ -36,3 +36,11 @@ updates:
     assignees: ["brandon-fox"]
     commit-message:
       prefix: "ci"
+
+  - package-ecosystem: "pip"
+    directory: "/tests/bdd"
+    schedule:
+      interval: "monthly"
+    assignees: ["brandon-fox"]
+    commit-message:
+      prefix: "test"

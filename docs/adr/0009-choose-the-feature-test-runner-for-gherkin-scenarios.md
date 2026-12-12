@@ -55,7 +55,7 @@ Facts checked on main at 568c9bd (2026-12-12):
 ## Consequences
 
 * Good: readable steps; black-box tests that can run against the released wheel on all three OSes; a clean base for turning issue Gherkin into pending tests.
-* Good: drops `cucumber` and its `humantime` advisory waiver (RUSTSEC-2026-0542) from `deny.toml`.
+* Good: drops `cucumber` and `tokio` from dev-dependencies. The `humantime` advisory waiver (RUSTSEC-2026-0542) stays, because `trycmd` also pulls it in.
 * Trade-off: Python dev dependencies (pytest, pytest-bdd and their deps) pinned with hashes in CI; contributors need Python 3.12+ to run feature tests locally (already needed for the wheel smoke test).
 * Trade-off: a one-time port of 1,245 lines of working Rust. This is a rewrite of a suite that passes today; the gain is readability and wheel testing, not new coverage.
 * Kill criteria: abandon the port and keep cucumber-rs if (1) the ported suite takes more than twice as long in CI as today, (2) Windows needs per-OS step branches in more than three steps, or (3) the port PR is not merged by 2027-01-15.

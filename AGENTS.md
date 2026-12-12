@@ -14,12 +14,13 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    ```bash
    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
-2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`.
+2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`, with Python step definitions in `tests/bdd/steps/` (pytest-bdd, black box against the binary; ADR-0009).
 3. **TDD Third:** Write failing unit/property tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/adrkeep-*`, archive completed OpenSpec deltas (`/openspec-archive-change`), and verify all checks pass:
    ```bash
    cargo fmt --all -- --check
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
+   python -m pytest tests/bdd   # after: pip install --require-hashes --no-deps -r tests/bdd/requirements.txt
    cargo run -q -p adrkeep-cli --bin adrkeep -- audit --pre-merge --deny-warnings --format json
    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
