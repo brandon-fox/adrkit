@@ -5,10 +5,13 @@ Reads changed paths on stdin (one per line) and prints `key=true|false` lines fo
 $GITHUB_OUTPUT. Safe by default: a path no rule knows runs everything, so a new
 top-level file can never silently skip a check. First matching rule wins.
 
-  code   Rust suite: lint, tests on all three OSes, coverage
-  docs   Linux tests (they hold the docs drift checks), specs, governance audit, links
-  wheel  maturin wheel build and smoke test on all three OSes
-  deny   cargo-deny
+  code      Rust suite: lint, tests on all three OSes, coverage
+  linux     Full Linux cargo test, pytest-bdd and the governance audit
+  docs      Slim docs path: links, docs build and the governance audit (an ADR-only PR stops here)
+  doctests  The tests that read docs/ (docs_examples, cli_reference, sdd_contracts)
+  specs     OpenSpec validation
+  wheel     maturin wheel build and smoke test on all three OSes
+  deny      cargo-deny
 
 Usage: git diff --no-renames --name-only HEAD^1 HEAD | python3 scripts/ci_changes.py
 """
@@ -16,7 +19,7 @@ Usage: git diff --no-renames --name-only HEAD^1 HEAD | python3 scripts/ci_change
 import sys
 from fnmatch import fnmatchcase
 
-GROUPS = ("code", "docs", "wheel", "deny")
+GROUPS = ("code", "linux", "docs", "doctests", "specs", "wheel", "deny")
 ALL = GROUPS
 NONE = ()
 
@@ -44,29 +47,29 @@ RULES = (
         ALL,
     ),
     (("deny.toml",), ("deny",)),
-    (("schemas/*", "tests/fixtures/*"), ("code", "docs", "wheel")),
+    (("schemas/*", "tests/fixtures/*"), ("code", "linux", "docs", "doctests", "specs", "wheel")),
     # Wheel inputs.
     (("pyproject.toml", "tests/wheel_smoke.py", ".github/requirements-ci.txt", "LICENSE"), ("wheel",)),
-    (("scripts/check_pypi_readme.py", "README.md"), ("docs", "wheel")),
-    (("tests/features/*", "tests/bdd/*", "tests/*.rs"), ("code", "docs")),
-    # Docs, specs and agent context files (read by drift tests and the audit).
+    (("scripts/check_pypi_readme.py", "README.md"), ("docs", "doctests", "wheel")),
+    (("tests/features/*", "tests/bdd/*", "tests/*.rs"), ("code", "linux", "docs", "doctests")),
+    # ADRs and their generated index: the audit, the docs build and links are the whole story.
+    (("docs/adr/*",), ("docs",)),
+    # Specs: validated by OpenSpec and read by the SDD contract tests.
+    (("openspec/*",), ("docs", "doctests", "specs")),
+    # Docs pages (console blocks and the CLI reference run against the binary) and agent context files.
     (
         (
             "docs/*",
-            "openspec/*",
             "mkdocs.yml",
             ".pre-commit-hooks.yaml",
             "CONTRIBUTING.md",
             "CHANGELOG.md",
-            "AGENTS.md",
-            "CLAUDE.md",
-            "GEMINI.md",
-            ".agents/*",
             "release-please-config.json",
             ".release-please-manifest.json",
         ),
-        ("docs",),
+        ("docs", "doctests"),
     ),
+    (("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".agents/*"), ("docs",)),
     # Repo metadata no job reads.
     (
         (

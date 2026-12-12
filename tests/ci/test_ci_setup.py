@@ -17,10 +17,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import ci_changes
 
 # Reusable workflows called by ci.yml; they must not trigger on their own.
-REUSABLE = ("rust.yml", "wheel.yml", "supply-chain.yml", "links.yml")
+REUSABLE = ("rust.yml", "coverage.yml", "wheel.yml", "supply-chain.yml", "links.yml")
 # Jobs known to compile Rust; each must restore the cargo cache and save it from main only.
 COMPILING = {
-    "rust.yml": ("lint", "test", "coverage"),
+    "rust.yml": ("lint", "test", "docs-checks"),
+    "coverage.yml": ("coverage",),
     "wheel.yml": ("smoke",),
     "docs.yml": ("build",),
     "autofix.yml": ("autofix",),
@@ -89,7 +90,7 @@ class DraftPolicy(unittest.TestCase):
         wheel = load("ci.yml")["jobs"]["wheel"]
         self.assertIn("outputs.ready == 'true'", wheel["if"])
         rust = load("rust.yml")
-        self.assertIn("inputs.ready", rust["jobs"]["coverage"]["if"])
+        self.assertIn("outputs.ready", load("ci.yml")["jobs"]["coverage"]["if"])
         self.assertIn("inputs.ready", rust["jobs"]["test"]["strategy"]["matrix"]["os"])
         self.assertEqual(load("ci.yml")["jobs"]["rust"]["with"]["ready"], "${{ needs.changes.outputs.ready == 'true' }}")
 
@@ -152,16 +153,30 @@ class Caching(unittest.TestCase):
 
 
 class PathFilter(unittest.TestCase):
-    def test_docs_only_skips_rust_and_wheel(self):
-        self.assertEqual(
-            classify("docs/guide.md"), {"code": "false", "docs": "true", "wheel": "false", "deny": "false"}
-        )
+    def on(self, *paths):
+        return sorted(group for group, flag in classify(*paths).items() if flag == "true")
+
+    def test_adr_only_pr_runs_the_slim_docs_path(self):
+        # Links, docs build and the audit: no cargo tests, no Rust lint, no wheels, no spec validation.
+        self.assertEqual(self.on("docs/adr/0015-x.md", "docs/adr/index.md"), ["docs"])
+
+    def test_docs_pages_also_run_the_tests_that_read_docs(self):
+        self.assertEqual(self.on("docs/guides/x.md"), ["docs", "doctests"])
+
+    def test_openspec_changes_validate_specs(self):
+        self.assertEqual(self.on("openspec/specs/adr-audit/spec.md"), ["docs", "doctests", "specs"])
+
+    def test_docs_only_never_runs_rust_lint_matrix_or_wheel(self):
+        for path in ("docs/adr/0015-x.md", "docs/guides/x.md", "openspec/specs/a/spec.md", "AGENTS.md"):
+            flags = classify(path)
+            for group in ("code", "linux", "wheel", "deny"):
+                self.assertEqual(flags[group], "false", f"{path} must not run {group}")
 
     def test_rust_sources_run_everything(self):
-        self.assertEqual(
-            classify("crates/adrkeep-core/src/lib.rs"),
-            {"code": "true", "docs": "true", "wheel": "true", "deny": "true"},
-        )
+        self.assertEqual(set(classify("crates/adrkeep-core/src/lib.rs").values()), {"true"})
+
+    def test_mixed_adr_and_code_pr_runs_the_full_suite(self):
+        self.assertEqual(set(classify("docs/adr/0015-x.md", "crates/adrkeep-core/src/lib.rs").values()), {"true"})
 
     def test_unknown_paths_run_everything(self):
         self.assertEqual(set(classify("brand-new-file.txt").values()), {"true"})
