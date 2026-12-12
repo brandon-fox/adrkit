@@ -19,7 +19,7 @@
 
 ## Proposed Records
 
-- [XXXX - Send coverage to both Codacy and SonarCloud from one CI run](XXXX-send-coverage-to-both-codacy-and-sonarcloud-from-one-ci-run.md) (2026-12-12)
+- [0017 - Send coverage to both Codacy and SonarCloud from one CI run](0017-send-coverage-to-both-codacy-and-sonarcloud-from-one-ci-run.md) (2026-12-12)
 
 ## Superseded Records
 

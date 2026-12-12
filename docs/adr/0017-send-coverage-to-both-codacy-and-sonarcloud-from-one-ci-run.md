@@ -8,8 +8,6 @@ tags:
   - "ci"
   - "coverage"
 affects:
-  - ".github/workflows/rust.yml"
-  - ".github/workflows/ci.yml"
   - "sonar-project.properties"
 ---
 
