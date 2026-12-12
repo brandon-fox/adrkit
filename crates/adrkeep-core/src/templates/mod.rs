@@ -407,4 +407,119 @@ mod tests {
         };
         assert!(render_archetype(&heavy, &sample_ctx("runaway")).is_err());
     }
+
+    fn cfg_with_pack(root: &Path, pack: &str) -> ResolvedConfig {
+        let mut env = BTreeMap::new();
+        env.insert("ADR_TEMPLATE_PACK_DIR".to_string(), pack.to_string());
+        ResolvedConfig::load(root, &env).expect("cfg")
+    }
+
+    fn write_template(dir: &Path, body: &str) {
+        fs::create_dir_all(dir).expect("mkdir");
+        fs::write(dir.join("template.md.j2"), body).expect("write template");
+    }
+
+    #[test]
+    fn org_pack_resolves_relative_to_the_repo_and_beats_builtins() {
+        let dir = TempDir::new().expect("tempdir");
+        write_template(
+            &dir.path().join("packs/default"),
+            "---\nstatus: {{ status }}\n---\n\n# {{ title }}\n",
+        );
+        let cfg = cfg_with_pack(dir.path(), "packs");
+        let arch = resolve_archetype(dir.path(), &cfg, " default ").expect("resolve");
+        assert_eq!(arch.tier, TemplateTier::OrgPack);
+        assert_eq!(arch.format, FormatVersion::V2Frontmatter);
+
+        let listed = list_archetypes(dir.path(), &cfg);
+        let default = listed
+            .iter()
+            .find(|a| a.name == "default")
+            .expect("default");
+        assert_eq!(default.tier, TemplateTier::OrgPack.as_str());
+        assert_eq!(
+            listed.len(),
+            6,
+            "an override must not add a duplicate entry"
+        );
+    }
+
+    #[test]
+    fn plain_markdown_template_is_a_v1_archetype() {
+        let dir = TempDir::new().expect("tempdir");
+        write_template(
+            &dir.path().join("docs/adr/.templates/legacy"),
+            "# {{ title }}\n\n* Status: {{ status }}\n",
+        );
+        let cfg = cfg_with_pack(dir.path(), "none");
+        let arch = resolve_archetype(dir.path(), &cfg, "legacy").expect("resolve");
+        assert_eq!(arch.format, FormatVersion::V1Madr2);
+        assert_eq!(arch.tier, TemplateTier::RepoLocal);
+        assert!(list_archetypes(dir.path(), &cfg)
+            .iter()
+            .any(|a| a.name == "legacy"));
+    }
+
+    #[test]
+    fn override_without_schema_inherits_the_builtin_schema() {
+        let dir = TempDir::new().expect("tempdir");
+        let tpl = dir.path().join("docs/adr/.templates/default");
+        write_template(&tpl, "---\nstatus: {{ status }}\n---\n\n# {{ title }}\n");
+        let cfg = cfg_with_pack(dir.path(), "none");
+        let arch = resolve_archetype(dir.path(), &cfg, "default").expect("resolve");
+        let builtin = find_builtin("default").expect("builtin").schema;
+        assert_eq!(
+            serde_json::to_value(&arch.schema).expect("json"),
+            serde_json::to_value(&builtin).expect("json")
+        );
+
+        // An unknown name with no schema falls back to the empty default schema.
+        write_template(
+            &dir.path().join("docs/adr/.templates/custom"),
+            "---\nstatus: {{ status }}\n---\n",
+        );
+        let custom = resolve_archetype(dir.path(), &cfg, "custom").expect("custom");
+        assert_eq!(
+            serde_json::to_value(&custom.schema).expect("json"),
+            serde_json::to_value(ArchetypeSchema::default()).expect("json")
+        );
+    }
+
+    #[test]
+    fn invalid_schema_and_unknown_names_fail_with_typed_errors() {
+        let dir = TempDir::new().expect("tempdir");
+        let tpl = dir.path().join("docs/adr/.templates/broken");
+        write_template(&tpl, "---\nstatus: {{ status }}\n---\n");
+        fs::write(tpl.join("schema.yaml"), "required_sections: [unclosed\n").expect("schema");
+        let cfg = cfg_with_pack(dir.path(), "none");
+
+        let err = resolve_archetype(dir.path(), &cfg, "broken").expect_err("bad schema");
+        assert!(
+            matches!(err, TemplateError::InvalidSchema { .. }),
+            "{err:?}"
+        );
+        assert!(err.to_string().contains("schema.yaml"), "{err}");
+
+        for name in ["nope", "", "a/b", "UPPER", ".."] {
+            let err = resolve_archetype(dir.path(), &cfg, name).expect_err(name);
+            assert!(
+                matches!(err, TemplateError::UnknownArchetype { .. }),
+                "{name}: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_template_that_does_not_compile_reports_a_render_error() {
+        let arch = ResolvedArchetype {
+            name: "bad".to_string(),
+            tier: TemplateTier::RepoLocal,
+            format: FormatVersion::V2Frontmatter,
+            template_j2: "{% if %}".to_string(),
+            schema: ArchetypeSchema::default(),
+        };
+        let err = render_archetype(&arch, &sample_ctx("bad")).expect_err("syntax error");
+        assert!(matches!(err, TemplateError::Render { .. }), "{err:?}");
+        assert!(err.to_string().contains("bad"), "{err}");
+    }
 }
