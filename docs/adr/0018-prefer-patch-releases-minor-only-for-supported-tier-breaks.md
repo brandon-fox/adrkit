@@ -1,16 +1,16 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "release"
-  - "versioning"
+- release
+- versioning
 affects:
-  - "release-please-config.json"
-  - "AGENTS.md"
-  - "CONTRIBUTING.md"
+- release-please-config.json
+- AGENTS.md
+- CONTRIBUTING.md
 ---
 
 # Prefer patch releases; minor only for supported-tier breaks

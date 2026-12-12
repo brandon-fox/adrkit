@@ -39,7 +39,7 @@ Sonar and review bots flag what hooks can catch first, so do not leave them to C
 * Fix every finding rather than suppress it, including open Sonar findings on your PR before it merges.
 * Workflow jobs are tested by `tests/ci/` (see ADR-0012/0016): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.
 
-## Commit Types and Versioning
+## Commit Types and Versioning (ADR-0018)
 
 release-please reads commit types. While on 0.x, prefer patches:
 
