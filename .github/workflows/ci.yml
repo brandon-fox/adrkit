@@ -45,6 +45,22 @@ jobs:
       - name: Release readiness gates (REL001-REL010)
         run: cargo run --bin adrkeep -- release gates --mode ci --format github
 
+  rust-cross-platform:
+    name: Rust tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
+        run: cargo test --workspace
+
   supply-chain-deny:
     name: cargo-deny supply chain
     runs-on: ubuntu-latest
@@ -55,8 +71,16 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   python-wheel-smoke:
-    name: Build maturin wheel & verify Python 3.12+ zero-dep wheel
-    runs-on: ubuntu-latest
+    name: Wheel smoke + pyadr workflow (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.12"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,7 +90,7 @@ jobs:
           components: rustfmt
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - name: Build maturin wheel
         run: |
           python3 -m pip install --only-binary :all: --require-hashes --no-deps -r .github/requirements-ci.txt

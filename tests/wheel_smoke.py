@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -56,8 +57,9 @@ def main() -> int:
         bin_dir = venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
         pip_bin = bin_dir / "pip"
 
+        python_bin = bin_dir / ("python.exe" if sys.platform == "win32" else "python")
         subprocess.run(
-            [str(pip_bin), "install", "--quiet", "--no-index", "--no-deps", str(wheel_path)],
+            [str(python_bin), "-m", "pip", "install", "--quiet", "--no-index", "--no-deps", str(wheel_path)],
             check=True,
         )
 
@@ -95,8 +97,41 @@ def main() -> int:
             assert payload["data"]["resolved_config"]["records_dir"] == "docs/decisions", payload
             print(f"  {persona}: ok=True, invoked_as={persona}, elapsed={elapsed_ms:.1f} ms")
 
+        pyadr_workflow(bin_dir, Path(tmp) / "pyadr-repo")
+
     print("Wheel smoke test passed with 0 Python dependencies.")
     return 0
+
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "pyadr-repo"
+
+
+def pyadr_workflow(bin_dir: Path, repo_dir: Path) -> None:
+    """Drives an existing pyadr (MADR 2.1.2, `.adr` INI) repo through the
+    commands pyadr users run: check-adr-repo, new, accept, toc."""
+    shutil.copytree(FIXTURE, repo_dir)
+    adr_dir = repo_dir / "docs" / "adr"
+    legacy = sorted(adr_dir.glob("000[01]-*.md"))
+    before = {p.name: p.read_bytes() for p in legacy}
+    exe = str(bin_dir / ("pyadr.exe" if sys.platform == "win32" else "pyadr"))
+
+    def run(*args: str) -> None:
+        subprocess.run([exe, *args], cwd=repo_dir, check=True)
+
+    run("check-adr-repo")
+    run("new", "Use Kafka for events")
+    draft = adr_dir / "XXXX-use-kafka-for-events.md"
+    assert draft.is_file(), sorted(p.name for p in adr_dir.iterdir())
+    run("accept", str(draft.relative_to(repo_dir)))
+    accepted = adr_dir / "0002-use-kafka-for-events.md"
+    assert accepted.is_file() and not draft.exists()
+    assert "* Status: accepted" in accepted.read_text(encoding="utf-8")
+    run("toc")
+    assert "0002-use-kafka-for-events.md" in (adr_dir / "index.md").read_text(encoding="utf-8")
+    run("check-adr-repo")
+    for p in legacy:
+        assert p.read_bytes() == before[p.name], f"{p.name} was modified"
+    print("  pyadr workflow (check-adr-repo, new, accept, toc) passed on MADR 2.1.2 fixture")
 
 
 if __name__ == "__main__":
