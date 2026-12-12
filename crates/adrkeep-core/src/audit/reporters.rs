@@ -1,3 +1,6 @@
+//! Output formatters for [`AuditReport`]: human text, GitHub Actions workflow
+//! annotations (`::error` / `::warning`), and SARIF v2.1.0 JSON documents.
+
 use std::fmt::Write as _;
 
 use serde_json::{json, Value};
@@ -20,12 +23,14 @@ fn level_github(sev: AuditSeverity) -> &'static str {
     }
 }
 
+// GitHub workflow commands require percent-encoding `%`, `\r`, and `\n` inside the message payload.
 fn escape_github_msg(raw: &str) -> String {
     raw.replace('%', "%25")
         .replace('\r', "%0D")
         .replace('\n', "%0A")
 }
 
+/// Formats active (non-grandfathered) findings into concise terminal-friendly lines.
 pub fn render_audit_text(report: &AuditReport) -> String {
     let active: Vec<&AuditFinding> = report
         .findings
@@ -63,6 +68,7 @@ pub fn render_audit_text(report: &AuditReport) -> String {
     out
 }
 
+/// Formats active findings as GitHub Actions workflow annotations (`::error` / `::warning`).
 pub fn render_audit_github(report: &AuditReport) -> String {
     let mut lines = Vec::new();
     for f in &report.findings {
@@ -79,6 +85,7 @@ pub fn render_audit_github(report: &AuditReport) -> String {
     lines.join("\n")
 }
 
+/// Serializes active findings into a SARIF v2.1.0 report for GitHub Code Scanning.
 pub fn render_audit_sarif(report: &AuditReport) -> Value {
     let rules: Vec<Value> = builtin_rule_catalog()
         .into_iter()

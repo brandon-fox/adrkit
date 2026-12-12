@@ -1,7 +1,17 @@
+//! Deterministic Unicode-safe ADR filename slugification.
+//!
+//! Converts free-form ADR titles into strictly lowercase ASCII kebab-case slugs
+//! (`[a-z0-9-]+`) that remain idempotent (`slugify(&slugify(x)) == slugify(x)`)
+//! and match legacy `pyadr` / MADR filename expectations.
+
 use unicode_normalization::UnicodeNormalization;
 
-/// Convert an arbitrary ADR title into a deterministic ASCII kebab-case slug
+/// Converts an arbitrary ADR title into a deterministic ASCII kebab-case slug
 /// compatible with `pyadr` / MADR filenames.
+///
+/// Applies NFKD decomposition so accented Latin letters (e.g. `Café`) fold to
+/// their ASCII base characters while stripping combining diacritic marks rather
+/// than splitting words on accents.
 pub fn slugify(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     let mut prev_hyphen = true; // suppresses leading hyphens

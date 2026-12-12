@@ -1,3 +1,9 @@
+//! Format v1 parser for legacy `pyadr` / MADR 2.1.2 bullet-metadata ADRs.
+//!
+//! Recognizes `* Status:`, `* Date:`, `* Deciders:`, and `* Supersedes:` bullets
+//! (with either `* ` or `- ` markers, in any order) between `# <Title>` and the
+//! first `##` section, assigning `"legacy-madr2"` as the inferred archetype.
+
 use std::path::Path;
 
 use crate::models::{AdrFrontmatter, AdrLink, AdrRecord, AdrStatus, FormatVersion, LinkRelation};
@@ -25,6 +31,8 @@ fn parse_bullet_kv(line: &str) -> Option<(String, String)> {
     Some((clean_key, clean_val))
 }
 
+// Scans only the header window strictly between `# <Title>` and the first `##`
+// heading so body bullets later in the ADR are never misinterpreted as metadata.
 fn collect_madr_bullets(content: &str, title_line: usize, stop_line: Option<usize>) -> MadrBullets {
     let mut bullets = MadrBullets::default();
     let end_line = stop_line.unwrap_or(usize::MAX);
@@ -62,6 +70,9 @@ fn collect_madr_bullets(content: &str, title_line: usize, stop_line: Option<usiz
     bullets
 }
 
+/// Extracts all distinct 4-digit ADR IDs (e.g. `0001` from `"ADR-0001"`) in order of appearance.
+///
+/// Requires non-digit boundaries on both sides so years or 5-digit numbers are not split.
 pub fn extract_all_four_digit_ids(text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
     let mut ids = Vec::new();
@@ -83,6 +94,7 @@ pub fn extract_all_four_digit_ids(text: &str) -> Vec<String> {
     ids
 }
 
+/// Returns the first 4-digit ADR ID embedded in `text`, if any.
 pub fn extract_four_digit_id(text: &str) -> Option<String> {
     extract_all_four_digit_ids(text).into_iter().next()
 }
@@ -120,6 +132,7 @@ fn parse_status_value(
     Ok((status, superseded_by, deprecation_reason))
 }
 
+/// Parses a legacy Format v1 (MADR 2.1.2) ADR string into a normalized [`AdrRecord`].
 pub fn parse_v1_record(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
     let md = parse_markdown_body(content, file_path, 0)?;
     let first_section_line = md.sections.first().map(|s| s.line_start);

@@ -1,0 +1,95 @@
+site_name: adrkeep
+site_description: Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI
+site_url: https://brandon-fox.github.io/adrkeep/
+repo_url: https://github.com/brandon-fox/adrkeep
+repo_name: brandon-fox/adrkeep
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: en
+  font:
+    text: Inter
+    code: JetBrains Mono
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Quickstart: getting-started/index.md
+      - Configuration: getting-started/configuration.md
+      - Migrating from pyadr: getting-started/migrating-from-pyadr.md
+  - User Guides:
+      - CLI Reference: guides/cli-reference.md
+      - Templates & Archetypes: guides/templates-and-archetypes.md
+      - Auditing & CI: guides/auditing-and-ci.md
+      - Agent-Native & MCP: guides/agent-native-and-mcp.md
+  - Contributing:
+      - Onboarding & Workflow: contributing/index.md
+      - Codebase Walkthrough: contributing/codebase-walkthrough.md
+      - How to Extend adrkeep: contributing/how-to-extend.md
+  - Specs & ADRs:
+      - Product Requirements (PRD): PRD.md
+      - Data Model & Invariants (ERD): ERD.md
+      - Technical Spec (SPEC): SPEC.md
+      - Architecture Decision Records:
+          - adr/index.md
+          - "0001: Rust Binary & Wheels": adr/0001-rust-multi-call-binary-and-zero-dependency-maturin-python-wheels.md
+          - "0002: SDD / BDD / TDD Pyramid": adr/0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md
+          - "0003: Agent-Native Envelope & MCP": adr/0003-agent-native-json-envelope-scoped-guardrails-and-built-in-stdio-mcp-server.md
+          - "0004: Rename to adrkeep": adr/0004-rename-to-adrkeep-and-drop-bare-adr-binary.md
+          - "0005: Adopt OpenSpec": adr/0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md
+          - "0006: MkDocs & Rustdoc Site": adr/0006-mkdocs-material-and-rustdoc-documentation-site.md
+  - API Reference: reference/api-docs.md

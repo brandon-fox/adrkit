@@ -1,3 +1,9 @@
+//! Deterministic `index.md` generator (`adr index` / `pyadr toc`).
+//!
+//! Groups records across all five lifecycle states (`Accepted`, `Proposed`,
+//! `Superseded`, `Deprecated`, `Rejected`)—fixing upstream `pyadr` issues with
+//! `proposed` drafts—and optionally embeds a Mermaid supersession lineage graph.
+
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -60,6 +66,7 @@ fn format_record_bullet(rec: &AdrRecord) -> String {
     format!("- [{prefix} - {}]({filename}) ({suffix})", rec.title)
 }
 
+/// Renders Markdown index content sorted deterministically by numeric ID (`XXXX` drafts last).
 pub fn render_index_markdown(records: &[AdrRecord], include_mermaid: bool) -> String {
     let mut sorted: Vec<&AdrRecord> = records.iter().collect();
     sorted.sort_by(|a, b| {
@@ -104,6 +111,7 @@ pub fn render_index_markdown(records: &[AdrRecord], include_mermaid: bool) -> St
     out
 }
 
+/// Discovers, parses, and atomically writes `<records_dir>/index.md`.
 pub fn write_index_file(
     repo_root: &Path,
     records_dir: &Path,
@@ -122,6 +130,8 @@ pub fn write_index_file(
     atomic_write_rel(repo_root, &index_path, &rendered)
 }
 
+/// Re-renders `<records_dir>/index.md` after lifecycle edits if it already exists,
+/// preserving whether the repository opted into a Mermaid lineage diagram.
 pub fn refresh_existing_index_if_present(
     repo_root: &Path,
     records_dir: &Path,

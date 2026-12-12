@@ -1,3 +1,6 @@
+//! CLI handlers for `adr templates` and `adr audit` / `pyadr check-adr-repo` /
+//! `git-adr pre-merge-checks`.
+
 use std::process::ExitCode;
 
 use adrkeep_core::audit::reporters::{render_audit_github, render_audit_sarif, render_audit_text};
@@ -141,6 +144,7 @@ pub(crate) fn run_audit_cmd(
         }
     };
 
+    // Warnings alone pass (exit 0) unless `--deny-warnings` is explicitly enabled.
     let failed = report.error_count > 0 || (flags.deny_warnings && report.warning_count > 0);
     let exit_code = if failed { 1 } else { 0 };
 
