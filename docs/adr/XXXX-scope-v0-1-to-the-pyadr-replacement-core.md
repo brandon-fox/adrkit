@@ -25,9 +25,9 @@ v0.1 is the drop-in `pyadr` replacement. Commands fall into three tiers. Nothing
 
 **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo` (text, json and github output), `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks in `.pre-commit-hooks.yaml`.
 
-**Experimental (shipped, outside semver, may change or go):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`.
+**Experimental (shipped, outside semver, may change or go):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`, and the read-only `release` gates (ADR-0007; release-please owns cutting releases).
 
-**Deferred (frozen, undocumented, no new work until a user asks):** SARIF output, `migrate`, FR-08 fleet aggregation, the `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes and org template packs, and release-readiness gates (PR #34 closed in favor of release-please).
+**Deferred (frozen, undocumented, no new work until a user asks):** SARIF output, `migrate`, FR-08 fleet aggregation, the `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes and org template packs.
 
 **Platforms:** wheels and static binaries for Linux (glibc and musl, x86_64 and aarch64), macOS (x86_64 and arm64) and Windows x86_64. Before v0.1 ships, CI must run the test suite on Linux, macOS and Windows; today it runs only on Linux.
 
