@@ -7,10 +7,11 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  models: read
+  models: read # Grants GITHUB_TOKEN access to GitHub Models free tier
 
 jobs:
   ai-review:
+    # Skip fork PRs where GITHUB_TOKEN lacks models/write permissions, and skip draft PRs
     if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
@@ -42,6 +43,7 @@ jobs:
           base_sha = os.environ["BASE_SHA"]
           head_sha = os.environ["HEAD_SHA"]
 
+          # 1. Gather PR diff (excluding lockfiles and generated artifacts)
           diff_cmd = [
               "git", "diff", f"{base_sha}...{head_sha}", "--", ".",
               ":!*.lock", ":!*package-lock.json", ":!*pnpm-lock.yaml", ":!*go.sum", ":!dist/*", ":!build/*"
@@ -55,6 +57,7 @@ jobs:
           if len(diff) > MAX_DIFF_CHARS:
               diff = diff[:MAX_DIFF_CHARS] + "\n\n... [Diff truncated for token budget] ..."
 
+          # 2. Load repository specs / ADRs / Gherkin features for ground-truth verification
           spec_snippets = []
           for root, _, files in os.walk("."):
               if any(skip in root for skip in ("/.git", "/node_modules", "/.venv", "/dist")):
@@ -87,6 +90,7 @@ jobs:
               f"## Git Diff\n```diff\n{diff}\n```"
           )
 
+          # 3. Call GitHub Models inference endpoint using GITHUB_TOKEN
           payload = json.dumps({
               "model": "openai/gpt-4.1",
               "messages": [
@@ -110,12 +114,23 @@ jobs:
 
           try:
               with urllib.request.urlopen(req, timeout=60) as resp:
-                  result = json.loads(resp.read().decode("utf-8"))
+                  raw_body = resp.read().decode("utf-8", errors="replace").strip()
+                  if not raw_body:
+                      print(f"GitHub Models returned empty response (HTTP {resp.status}); skipping review.")
+                      raise SystemExit(0)
+                  result = json.loads(raw_body)
                   review_body = result["choices"][0]["message"]["content"].strip()
+          except SystemExit:
+              raise
           except urllib.error.HTTPError as e:
-              print(f"GitHub Models API error {e.code}: {e.read().decode('utf-8', errors='replace')}")
+              err_body = e.read().decode("utf-8", errors="replace")
+              print(f"GitHub Models API error {e.code}: {err_body}")
+              raise SystemExit(0)
+          except Exception as e:
+              print(f"GitHub Models unexpected response ({type(e).__name__}): {e}")
               raise SystemExit(0)
 
+          # 4. Upsert a single PR comment (updates existing comment on new pushes instead of spamming)
           MARKER = "<!-- github-models-spec-review -->"
           full_comment = f"{MARKER}\n### AI Spec & Architecture Review\n\n{review_body}"
 
@@ -125,9 +140,14 @@ jobs:
               "Content-Type": "application/json",
           }
           comments_url = f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments"
-          existing_req = urllib.request.Request(comments_url, headers=gh_headers)
-          with urllib.request.urlopen(existing_req) as resp:
-              comments = json.loads(resp.read().decode("utf-8"))
+          try:
+              existing_req = urllib.request.Request(comments_url, headers=gh_headers)
+              with urllib.request.urlopen(existing_req, timeout=30) as resp:
+                  comments_raw = resp.read().decode("utf-8", errors="replace").strip()
+                  comments = json.loads(comments_raw) if comments_raw else []
+          except Exception as e:
+              print(f"Failed to list PR comments ({type(e).__name__}): {e}")
+              comments = []
 
           existing_id = next((c["id"] for c in comments if MARKER in c.get("body", "")), None)
 
@@ -138,12 +158,15 @@ jobs:
               target_url = comments_url
               method = "POST"
 
-          post_req = urllib.request.Request(
-              target_url,
-              data=json.dumps({"body": full_comment}).encode("utf-8"),
-              headers=gh_headers,
-              method=method,
-          )
-          urllib.request.urlopen(post_req)
-          print("Posted GitHub Models review comment.")
+          try:
+              post_req = urllib.request.Request(
+                  target_url,
+                  data=json.dumps({"body": full_comment}).encode("utf-8"),
+                  headers=gh_headers,
+                  method=method,
+              )
+              urllib.request.urlopen(post_req, timeout=30)
+              print("Posted GitHub Models review comment.")
+          except Exception as e:
+              print(f"Failed to post PR comment ({type(e).__name__}): {e}")
           EOF
