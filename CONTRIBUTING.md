@@ -66,7 +66,7 @@ Per [`AGENTS.md`](./AGENTS.md) and [ADR-0002](./docs/adr/0002-adopt-sdd-bdd-and-
 
 ## Commit Types and Versions
 
-Releases are cut by release-please from [Conventional Commits](https://www.conventionalcommits.org/). Per [ADR-0010](./docs/adr/0010-prefer-patch-releases-minor-only-for-supported-tier-breaks.md), while on 0.x almost everything is a patch: `feat:` and `fix:` both bump the patch number. Only a breaking change to the supported tier (`type!:` or a `BREAKING CHANGE:` footer) bumps the minor. Experimental and deferred tiers are never breaking.
+Releases are cut by release-please from [Conventional Commits](https://www.conventionalcommits.org/). Per the patch-first versioning ADR (`docs/adr/*prefer-patch-releases*`), while on 0.x almost everything is a patch: `feat:` and `fix:` both bump the patch number. Only a breaking change to the supported tier (`type!:` or a `BREAKING CHANGE:` footer) bumps the minor. Experimental and deferred tiers are never breaking.
 
 ---
 

@@ -27,4 +27,4 @@ flowchart LR
 
 ## Proposed Records
 
-- [0010 - Prefer patch releases; minor only for supported-tier breaks](0010-prefer-patch-releases-minor-only-for-supported-tier-breaks.md) (2026-12-12)
+- [XXXX - Prefer patch releases; minor only for supported-tier breaks](XXXX-prefer-patch-releases-minor-only-for-supported-tier-breaks.md) (2026-12-12)

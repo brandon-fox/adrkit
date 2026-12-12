@@ -29,7 +29,7 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    * Keep CLI `--json` responses strictly aligned with `schemas/cli-envelope.schema.json`.
    * Keep architectural decisions documented under `docs/adr/` and living capability specs concise (`< 300` lines each) under `openspec/specs/`.
 
-## Commit Types and Versioning (ADR-0010)
+## Commit Types and Versioning
 
 release-please reads commit types. While on 0.x, prefer patches:
 
