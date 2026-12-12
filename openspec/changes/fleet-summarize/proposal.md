@@ -1,7 +1,7 @@
 # Proposal: Fleet Aggregation (`adrkeep fleet-summarize`)
 
 ## Why
-Per [ADR-0008](../../docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), FR-08 (Fleet Scorecard Aggregation) was deferred past `v0.1.0` so the initial release could focus on the `pyadr` replacement core. For `v0.2.0`, platform governance leads and staff architects (Persona P3) need a deterministic, offline way to audit and summarize ADR compliance across multiple local repositories from a single manifest.
+Per [ADR-0008](../../../docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md), FR-08 (Fleet Scorecard Aggregation) was deferred past `v0.1.0` so the initial release could focus on the `pyadr` replacement core. For `v0.2.0`, platform governance leads and staff architects (Persona P3) need a deterministic, offline way to audit and summarize ADR compliance across multiple local repositories from a single manifest.
 
 ## What Changes
 - Add a new `adrkeep fleet-summarize` subcommand (with `--manifest <path>` defaulting to `fleet.toml` and `--format text|json|markdown`).
