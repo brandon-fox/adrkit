@@ -11,6 +11,9 @@
 > [!NOTE]
 > `adrkeep` is governed by **SDD -> BDD -> TDD**. This PRD captures the v0.1 product baseline; authoritative behavioral requirements live in [`openspec/specs/`](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/) (per [ADR-0005](./adr/0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md)), wire contracts in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas/), and architectural decisions in [`docs/adr/`](./adr/index.md).
 
+> [!IMPORTANT]
+> **v0.1 scope cut:** [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md) narrows the first release to the `pyadr` replacement core. FR-05 agent features are experimental. SARIF and fleet reporting (FR-04), FR-07 and FR-08 are deferred past v0.1.
+
 ---
 
 ## 1. Product Vision & Problem Statement

@@ -8,21 +8,23 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 
 ---
 
-## Implementation Status (Milestones M0–M5)
+## v0.1 Scope
 
-* **Shipped today (M0–M4):** Layered configuration (`.adr.toml`, `pyproject.toml`, `.adr`, `.git/config`, `ADR_*`), dual Format v1 (`MADR 2.1.2`) / Format v2 (`YAML` frontmatter) parser and format-preserving atomic writer, full lifecycle (`init --agents/--mcp`, `propose`, `accept`, `reject`, `deprecate`, atomic DAG `supersede`, `index --mermaid`, `sync`, `migrate --dry-run`), `pyadr` & `git-adr` personas, 3-tier sandboxed `minijinja` templates (6 built-in archetypes + `schema.yaml`), `ADR001`–`ADR011` audit engine (`text` / `json` / `sarif` / `github`), token-budgeted `adr context` (`Invariant I6`), and full stdio `adr mcp` (12 tools, `adr://` resources/templates, and prompts).
-* **Scheduled next (M5):** Published PyPI / GitHub release artifacts (`maturin` build and `tests/wheel_smoke.py` already run in CI).
+v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](./docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
+
+* **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, and the pre-commit hooks.
+* **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`.
+* **Deferred (present in the code, not supported):** SARIF output, `migrate`, fleet aggregation, and the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`).
 
 ---
 
 ## Current Status & Capabilities (Milestones M0–M4 Implemented; M5 Planned)
 
 * **Fast & Portable Single Static Binary (`< 5 MB`):** Multi-call dispatch (`adrkeep`, `pyadr`, `git-adr`) via one stripped Rust binary—no `GitPython`, no `cleo`, no `libgit2-sys`, and no Python version ceiling.
-* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate [--dry-run]`, `commit`, `helper`, `config [get|set|list]`, and `pyadr check-adr-repo` / `git-adr pre-merge-checks`.
-* **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** 3-tier sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), `--fix`, and `text` / `json` / `sarif` / `github` output.
-* **Agent-Native CLI, Scoped Context & Full Stdio MCP:** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, offline `adrkeep schema <name>`, token-budgeted `adrkeep context` with `do_not_follow` guardrails (`I6`), built-in 12-tool/resource/prompt stdio JSON-RPC 2.0 `adrkeep mcp` server, and idempotent `adrkeep init --agents` / `--mcp` bootstrapping.
+* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate [--dry-run]` (deferred), `commit`, `helper`, `config [get|set|list]`, and `pyadr check-adr-repo` / `git-adr pre-merge-checks`.
+* **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** 3-tier sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), `--fix`, and `text` / `json` / `github` output (`sarif` and the four extra archetypes are deferred).
+* **Agent-Native CLI, Scoped Context & Full Stdio MCP (experimental except `--json` and `--non-interactive`):** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, offline `adrkeep schema <name>`, token-budgeted `adrkeep context` with `do_not_follow` guardrails (`I6`), built-in 12-tool/resource/prompt stdio JSON-RPC 2.0 `adrkeep mcp` server, and idempotent `adrkeep init --agents` / `--mcp` bootstrapping.
 * **SDD + BDD + TDD Verified:** Living behavioral specs ([openspec/specs/](./openspec/specs/)) + Draft 2020-12 JSON Schemas ([schemas/](./schemas/)), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks (`tests/wheel_smoke.py`).
-* **Planned (Milestone M5):** Cross-platform PyPI wheel publication, Criterion SLO benchmarks, and `adrkeep fleet-summarize`.
 
 ---
 
