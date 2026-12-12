@@ -52,6 +52,7 @@ Suppose you want to introduce `ADR012`:
    * Wire the subcommand in `crates/adrkeep-cli/src/main.rs` and register its command entry in `READY_COMMANDS` inside `models.rs` (updating `capabilities` discovery).
    * Expose the matching MCP tool in `crates/adrkeep-mcp/src/tools.rs` (`tools_manifest()` + `handle_tool_call()`) — or resources/prompts in `crates/adrkeep-mcp/src/resources_prompts.rs` — and add end-to-end JSON-RPC coverage in `crates/adrkeep-mcp/src/lib.rs`.
    * Add a contract assertion in `crates/adrkeep-cli/tests/sdd_contracts.rs` validating `--json` output against `schemas/*.schema.json`.
+   * Regenerate the CLI reference: `UPDATE_DOCS=1 cargo test -p adrkeep-cli --test cli_reference`.
 
 ---
 

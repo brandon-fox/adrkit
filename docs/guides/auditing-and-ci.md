@@ -93,13 +93,15 @@ Install the hook from PyPI with a `local` hook. This avoids building the Rust so
       name: Audit ADRs (adrkeep)
       entry: adrkeep audit
       language: python
-      additional_dependencies: ["adrkeep==0.1.0"]
+      additional_dependencies: ["adrkeep==0.1.0"] # x-release-please-version
       pass_filenames: false
       always_run: true
 ```
 
-Swap `entry` for `adrkeep audit --pre-merge` or `pyadr check-adr-repo` as needed. The same hooks are defined in [`.pre-commit-hooks.yaml`](https://github.com/brandon-fox/adrkeep/blob/main/.pre-commit-hooks.yaml) for teams that do have a Rust toolchain:
+The pin is bumped by release-please on every release. Swap `entry` for `adrkeep audit --pre-merge` or `pyadr check-adr-repo` as needed.
 
-* `adrkeep-audit` (`adrkeep audit`)
-* `adrkeep-pre-merge` (`adrkeep audit --pre-merge`)
-* `pyadr-check-adr-repo` (`pyadr check-adr-repo`)
+Teams that do have a Rust toolchain can reference this repository directly. These are the hooks it publishes, included from [`.pre-commit-hooks.yaml`](https://github.com/brandon-fox/adrkeep/blob/main/.pre-commit-hooks.yaml):
+
+```yaml
+--8<-- ".pre-commit-hooks.yaml"
+```
