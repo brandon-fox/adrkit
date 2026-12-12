@@ -735,12 +735,19 @@ fn main() -> ExitCode {
     }
 
     let cmd_name = cli.command.name_for_errors();
-    let mut cfg = match ResolvedConfig::load(&repo_root, &env_map) {
+    // Validate the effective records_dir only after CLI overrides, so `--records-dir`
+    // can rescue a bad stored value; `config` skips it so `config set` can repair one.
+    let mut cfg = match ResolvedConfig::load_unchecked(&repo_root, &env_map) {
         Ok(c) => c,
         Err(err) => return emit_config_error(cmd_name, cli.json, &err),
     };
     if let Err(err) = cfg.apply_cli_overrides(cli.records_dir.as_deref()) {
         return emit_config_error(cmd_name, cli.json, &err);
+    }
+    if !matches!(cli.command, Commands::Config { .. }) {
+        if let Err(err) = cfg.validate() {
+            return emit_config_error(cmd_name, cli.json, &err);
+        }
     }
 
     let ctx = CmdContext {
