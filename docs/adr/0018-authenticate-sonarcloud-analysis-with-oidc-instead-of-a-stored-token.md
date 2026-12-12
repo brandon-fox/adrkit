@@ -1,16 +1,16 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "ci"
-  - "coverage"
+- ci
+- coverage
 affects:
-  - "tests/ci/**"
+- tests/ci/**
 supersedes:
-  - "0017"
+- '0017'
 ---
 
 # Authenticate SonarCloud analysis with OIDC instead of a stored token
