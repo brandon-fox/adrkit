@@ -3,7 +3,6 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use chrono::NaiveDate;
 use sha2::{Digest, Sha256};
 
 /// Maps 0-indexed UTF-8 byte offsets to 1-indexed line numbers in `O(log N)` time.
@@ -54,7 +53,7 @@ pub fn is_valid_iso_date(raw: &str) -> bool {
     trimmed.len() == 10
         && bytes[4] == b'-'
         && bytes[7] == b'-'
-        && NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok()
+        && crate::dates::parse_ymd(trimmed).is_some()
 }
 
 /// Extracts `(numeric_id, is_draft_xxxx, slug)` from an ADR filename stem.
