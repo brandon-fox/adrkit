@@ -93,3 +93,16 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     Then the command exits with non-zero code
     And the file "docs/adr/XXXX-b.md" contains "body-of-b"
     And the file "docs/adr/XXXX-a.md" contains "body-of-a"
+
+  Scenario: pyadr and git-adr accept cleo global options before or after the command
+    Given an initialized git repository with branch "main"
+    When I invoke the binary as "pyadr" with args "init -n"
+    Then the command exits with code 0
+    And file "docs/adr/0000-record-architecture-decisions.md" exists
+    When I invoke the binary as "pyadr" with args "-q -vvv new 'Use Postgres'"
+    Then the command exits with code 0
+    And file "docs/adr/XXXX-use-postgres.md" exists
+    When I invoke the binary as "git-adr" with args "--no-ansi --ansi -v toc"
+    Then the command exits with code 0
+    When I invoke the binary as "pyadr" with args "check-adr-repo --no-interaction --quiet --verbose"
+    Then the command exits with code 0

@@ -54,9 +54,25 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
-    /// Disable interactive prompts and $EDITOR spawning
-    #[arg(long, global = true)]
+    /// Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+    #[arg(long, global = true, short = 'n', alias = "no-interaction")]
     non_interactive: bool,
+
+    /// pyadr (cleo) compatibility: accepted, no effect
+    #[arg(long, short = 'q', global = true, hide = true)]
+    quiet: bool,
+
+    /// pyadr (cleo) compatibility: accepted, no effect (-v, -vv, -vvv)
+    #[arg(long, short = 'v', global = true, hide = true, action = clap::ArgAction::Count)]
+    verbose: u8,
+
+    /// pyadr (cleo) compatibility: accepted, no effect
+    #[arg(long, global = true, hide = true)]
+    ansi: bool,
+
+    /// pyadr (cleo) compatibility: accepted, no effect
+    #[arg(long, global = true, hide = true)]
+    no_ansi: bool,
 
     #[command(subcommand)]
     command: Commands,
