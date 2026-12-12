@@ -22,13 +22,13 @@
 
 Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkeep`), schema-backed archetypes, SARIF/JSON governance audits, and deterministic AI coding agent tooling.
 
-**[Documentation Site](https://brandon-fox.github.io/adrkeep/)** · **[Getting Started](./docs/getting-started/index.md)** · **[Codebase Walkthrough](./docs/contributing/codebase-walkthrough.md)** · **[Contributing Guide](./CONTRIBUTING.md)**
+**[Documentation Site](https://brandon-fox.github.io/adrkeep/)** · **[Getting Started](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md)** · **[Codebase Walkthrough](https://github.com/brandon-fox/adrkeep/blob/main/docs/contributing/codebase-walkthrough.md)** · **[Contributing Guide](https://github.com/brandon-fox/adrkeep/blob/main/CONTRIBUTING.md)**
 
 ---
 
 ## v0.1 Scope
 
-v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](./docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
+v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](https://github.com/brandon-fox/adrkeep/blob/main/docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
 
 * **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, and the pre-commit hooks.
 * **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`.
@@ -42,7 +42,7 @@ v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](./docs/adr/0008-scope-v0
 * **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate [--dry-run]` (deferred), `commit`, `helper`, `config [get|set|list]`, and `pyadr check-adr-repo` / `git-adr pre-merge-checks`.
 * **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** 3-tier sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), `--fix`, and `text` / `json` / `github` output (`sarif` and the four extra archetypes are deferred).
 * **Agent-Native CLI, Scoped Context & Full Stdio MCP (experimental except `--json` and `--non-interactive`):** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, offline `adrkeep schema <name>`, token-budgeted `adrkeep context` with `do_not_follow` guardrails (`I6`), built-in 12-tool/resource/prompt stdio JSON-RPC 2.0 `adrkeep mcp` server, and idempotent `adrkeep init --agents` / `--mcp` bootstrapping.
-* **SDD + BDD + TDD Verified:** Living behavioral specs ([openspec/specs/](./openspec/specs/)) + Draft 2020-12 JSON Schemas ([schemas/](./schemas/)), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks (`tests/wheel_smoke.py`).
+* **SDD + BDD + TDD Verified:** Living behavioral specs ([openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)) + Draft 2020-12 JSON Schemas ([schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks (`tests/wheel_smoke.py`).
 
 ---
 
@@ -73,8 +73,8 @@ git-adr --version
 
 ### Development Environment (Dev Container & Antigravity)
 
-* **Dev Container (VS Code / GitHub Codespaces):** Open the repository in a Dev Container using [`.devcontainer/devcontainer.json`](./.devcontainer/devcontainer.json). It provisions Ubuntu 24.04 with Rust stable (`rustfmt`, `clippy`), Python 3.12, `gh`, and runs [`scripts/setup-env.sh`](./scripts/setup-env.sh) via `postCreateCommand`.
-* **Antigravity Cloud Environment / Local Bootstrap:** [`.agents/environment.json`](./.agents/environment.json) invokes [`scripts/setup-env.sh`](./scripts/setup-env.sh) automatically after cloning to idempotently install `cargo-deny`, hash-verified `maturin`, `pre-commit`, and `shellcheck`, warm Cargo dependencies, and install `adr`, `pyadr`, and `git-adr` onto `~/.local/bin`.
+* **Dev Container (VS Code / GitHub Codespaces):** Open the repository in a Dev Container using [`.devcontainer/devcontainer.json`](https://github.com/brandon-fox/adrkeep/blob/main/.devcontainer/devcontainer.json). It provisions Ubuntu 24.04 with Rust stable (`rustfmt`, `clippy`), Python 3.12, `gh`, and runs [`scripts/setup-env.sh`](https://github.com/brandon-fox/adrkeep/blob/main/scripts/setup-env.sh) via `postCreateCommand`.
+* **Antigravity Cloud Environment / Local Bootstrap:** [`.agents/environment.json`](https://github.com/brandon-fox/adrkeep/blob/main/.agents/environment.json) invokes [`scripts/setup-env.sh`](https://github.com/brandon-fox/adrkeep/blob/main/scripts/setup-env.sh) automatically after cloning to idempotently install `cargo-deny`, hash-verified `maturin`, `pre-commit`, and `shellcheck`, warm Cargo dependencies, and install `adr`, `pyadr`, and `git-adr` onto `~/.local/bin`.
 
 ---
 
@@ -110,27 +110,27 @@ Differences from pyadr worth knowing:
 
 | Crate | Path | Responsibility |
 | :--- | :--- | :--- |
-| **`adrkeep-core`** | [`crates/adrkeep-core/`](./crates/adrkeep-core/src/lib.rs) | Pure safe Rust domain engine: config layering, Format v1/v2 parser & writer, slugifier, lifecycle state machine & DAG, 3-tier `minijinja` templates, `ADR001`–`ADR011` audit & reporters, scoped context resolver & search (`I6`), agent bootstrapper, hardened `git` CLI wrapper. |
-| **`adrkeep-mcp`** | [`crates/adrkeep-mcp/`](./crates/adrkeep-mcp/src/lib.rs) | Blocking line-delimited JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, prompts) with zero HTTP/async dependencies. |
-| **`adrkeep-cli`** | [`crates/adrkeep-cli/`](./crates/adrkeep-cli/src/main.rs) | `clap` multi-call `adrkeep` binary plus thin `pyadr` / `git-adr` sibling launchers, SDD contract tests, and Cucumber BDD harness. |
+| **`adrkeep-core`** | [`crates/adrkeep-core/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/lib.rs) | Pure safe Rust domain engine: config layering, Format v1/v2 parser & writer, slugifier, lifecycle state machine & DAG, 3-tier `minijinja` templates, `ADR001`–`ADR011` audit & reporters, scoped context resolver & search (`I6`), agent bootstrapper, hardened `git` CLI wrapper. |
+| **`adrkeep-mcp`** | [`crates/adrkeep-mcp/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-mcp/src/lib.rs) | Blocking line-delimited JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, prompts) with zero HTTP/async dependencies. |
+| **`adrkeep-cli`** | [`crates/adrkeep-cli/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/src/main.rs) | `clap` multi-call `adrkeep` binary plus thin `pyadr` / `git-adr` sibling launchers, SDD contract tests, and Cucumber BDD harness. |
 
-Explore [`CONTRIBUTING.md`](./CONTRIBUTING.md) and the [Codebase Walkthrough](./docs/contributing/codebase-walkthrough.md) for a detailed module-by-module tour.
+Explore [`CONTRIBUTING.md`](https://github.com/brandon-fox/adrkeep/blob/main/CONTRIBUTING.md) and the [Codebase Walkthrough](https://github.com/brandon-fox/adrkeep/blob/main/docs/contributing/codebase-walkthrough.md) for a detailed module-by-module tour.
 
 ---
 
 ## Documentation, Specifications & Governance
 
-* **Getting Started & User Guides:** [`docs/getting-started/index.md`](./docs/getting-started/index.md) · [`docs/guides/cli-reference.md`](./docs/guides/cli-reference.md) · [`docs/guides/auditing-and-ci.md`](./docs/guides/auditing-and-ci.md)
-* **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](./openspec/specs/)
-* **Draft 2020-12 Wire Schemas:** [schemas/](./schemas/)
-* **Architecture Overview & Milestone Status:** [docs/SPEC.md](./docs/SPEC.md)
-* **Product Requirements Baseline:** [docs/PRD.md](./docs/PRD.md)
-* **Entity-Relationship Domain Model:** [docs/ERD.md](./docs/ERD.md)
-* **Dogfood ADRs:** [docs/adr/index.md](./docs/adr/index.md)
+* **Getting Started & User Guides:** [`docs/getting-started/index.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/getting-started/index.md) · [`docs/guides/cli-reference.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/guides/cli-reference.md) · [`docs/guides/auditing-and-ci.md`](https://github.com/brandon-fox/adrkeep/blob/main/docs/guides/auditing-and-ci.md)
+* **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs)
+* **Draft 2020-12 Wire Schemas:** [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas)
+* **Architecture Overview & Milestone Status:** [docs/SPEC.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/SPEC.md)
+* **Product Requirements Baseline:** [docs/PRD.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/PRD.md)
+* **Entity-Relationship Domain Model:** [docs/ERD.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/ERD.md)
+* **Dogfood ADRs:** [docs/adr/index.md](https://github.com/brandon-fox/adrkeep/blob/main/docs/adr/index.md)
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT — see [LICENSE](https://github.com/brandon-fox/adrkeep/blob/main/LICENSE).
 
 ## Releases
 

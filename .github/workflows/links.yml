@@ -1,0 +1,47 @@
+name: Links
+
+# Every link a reader can follow must resolve: README.md (rendered on GitHub and as the PyPI
+# description), CHANGELOG.md (the GitHub Release notes source), CONTRIBUTING.md and docs/.
+# Runs on every PR (including the release-please Release PR) and is called by release.yml
+# before PyPI publish. Links to this repo's main branch are checked against the checked-out
+# files, so a PR that adds a doc and links it passes before merge.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: README, changelog and docs links resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: README links are absolute (PyPI renders README with no repo base)
+        run: python3 scripts/check_pypi_readme.py
+      - name: Install lychee (hash-pinned release binary; no third-party action)
+        env:
+          LYCHEE_VERSION: "0.24.2"
+          LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
+        run: |
+          asset="lychee-x86_64-unknown-linux-gnu"
+          curl --proto "=https" --tlsv1.2 -fsSL -o "$RUNNER_TEMP/lychee.tgz" \
+            "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/${asset}.tar.gz"
+          echo "${LYCHEE_SHA256}  $RUNNER_TEMP/lychee.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lychee.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${asset}" >> "$GITHUB_PATH"
+      - name: All links resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          lychee --no-progress --max-retries 3
+          --root-dir "$GITHUB_WORKSPACE"
+          --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://$GITHUB_WORKSPACE/\$1"
+          README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
