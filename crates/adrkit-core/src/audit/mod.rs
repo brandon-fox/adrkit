@@ -1,3 +1,15 @@
+//! Governance audit engine implementing rules `ADR001`–`ADR011`.
+//!
+//! # Execution Pipeline
+//!
+//! 1. Optional auto-fix pass (`AuditOptions::fix`): calls [`crate::lifecycle::sync_filenames`] to resolve `ADR002` slug drift.
+//! 2. Discovers and parses all ADRs under `<records_dir>` (converting any `ADR003` parse failures directly into findings).
+//! 3. Evaluates cross-record rules (`ADR001` duplicate IDs, `ADR009` supersession links/DAG cycles).
+//! 4. Evaluates per-record rules (`ADR002`, `ADR004`, `ADR005`, `ADR006`, `ADR007`, `ADR008`), applying
+//!    `strict_after_id` / `strict_after_date` grandfathering watermarks.
+//! 5. Walks non-ignored repository files via `ignore` to check `affects:` globs (`ADR010`) and
+//!    in-code `ADR-NNNN` comments (`ADR011`), skipped under `AuditMode::CompatPyadr`.
+
 pub mod repo_scan;
 pub mod reporters;
 pub mod rules;
@@ -18,10 +30,14 @@ use rules::{
     check_supersession_links, ParsedAuditDoc,
 };
 
+/// Options configuring an [`run_audit`] pass.
 #[derive(Debug, Clone, Copy)]
 pub struct AuditOptions {
+    /// Execution mode (`Full`, `PreMerge`, or `CompatPyadr`).
     pub mode: AuditMode,
+    /// When `true`, repairs `ADR002` filename/title-slug drift before auditing.
     pub fix: bool,
+    /// Optional clock override for deterministic `ADR007`/`ADR008` unit testing.
     pub today: Option<NaiveDate>,
 }
 
@@ -35,6 +51,10 @@ impl Default for AuditOptions {
     }
 }
 
+/// Audits all ADR records and (unless `CompatPyadr`) repository source files against `ADR001`–`ADR011`.
+///
+/// Grandfathered findings stay in `AuditReport::findings` with `is_grandfathered = true`
+/// for transparency while being excluded from `error_count` and `warning_count`.
 pub fn run_audit(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -121,6 +141,7 @@ pub fn run_audit(
             .then(a.rule_id.cmp(&b.rule_id))
     });
 
+    // Grandfathered findings are recorded for audit visibility but never fail CI gates.
     let error_count = findings
         .iter()
         .filter(|f| !f.is_grandfathered && f.severity == AuditSeverity::Error)

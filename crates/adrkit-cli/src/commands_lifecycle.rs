@@ -1,3 +1,10 @@
+//! CLI handlers for ADR lifecycle commands (`init`, `propose`, `accept`, `reject`,
+//! `deprecate`, `supersede`, `index`, `sync`, `migrate`, `commit`, `helper`).
+//!
+//! Coordinates `adrkit-core` mutations with `git-adr` persona automation
+//! (branch creation, staging, and standardized commits) and uniform `--json`
+//! `CliEnvelope` rendering.
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -166,6 +173,8 @@ fn finish_git_lifecycle(
     emit_lifecycle_result(command, ctx.json_mode, result)
 }
 
+// Applies optional git branch creation, staging, and commit steps after a
+// core lifecycle mutation succeeds; silently no-ops outside a git work tree.
 fn apply_git_workflow(
     ctx: CmdContext<'_>,
     opts: GitOpts,
@@ -177,6 +186,7 @@ fn apply_git_workflow(
         return Ok(());
     }
 
+    // `git-adr` creates a proposal branch and stages changes by default unless suppressed.
     let should_branch =
         is_propose && (ctx.persona == InvocationPersona::GitAdr || opts.branch) && !opts.no_branch;
     if should_branch {
@@ -215,6 +225,7 @@ fn apply_git_workflow(
     Ok(())
 }
 
+/// Initializes ADR storage (`.adr.toml` or legacy `template.md`) and optional agent/MCP files.
 pub(crate) fn run_init(
     ctx: CmdContext<'_>,
     format_flag: Option<&str>,
@@ -350,6 +361,8 @@ pub(crate) fn run_propose(
         None => DraftJsonFile::default(),
     };
 
+    // CLI scalar flags (`--type`, `--review-after`) override `--from-json`, while
+    // repeatable list flags (`--owner`, `--decider`, `--tag`, `--affects`) append to it.
     if meta.archetype.is_some() {
         loaded.draft.archetype = meta.archetype;
     }

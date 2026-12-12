@@ -1,3 +1,8 @@
+//! MCP `resources/*` and `prompts/*` handlers (`adr://index`, `adr://record/{id}`, `adr://schema/{archetype}`).
+//!
+//! Serves read-only ADR index previews, raw ADR files, resolved archetype schemas, and
+//! pre-built compliance / drafting prompts backed by `adrkit_core`.
+
 use std::fmt::Write as _;
 use std::fs;
 
@@ -10,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::{opt_str_arg, rpc_err, rpc_ok, McpServer, RpcResponse};
 
+/// Static MCP resource catalog (`adr://index`).
 pub(crate) fn resources_list_manifest() -> Value {
     json!({
         "resources": [
@@ -23,6 +29,7 @@ pub(crate) fn resources_list_manifest() -> Value {
     })
 }
 
+/// Parameterized MCP URI templates (`adr://record/{id}`, `adr://schema/{archetype}`).
 pub(crate) fn resources_templates_manifest() -> Value {
     json!({
         "resourceTemplates": [
@@ -42,6 +49,7 @@ pub(crate) fn resources_templates_manifest() -> Value {
     })
 }
 
+/// Resolves an `adr://` resource URI into Markdown or JSON text (`-32002` if missing).
 pub(crate) fn handle_resources_read(server: &McpServer, id: Value, params: &Value) -> RpcResponse {
     let Some(uri) = params.get("uri").and_then(Value::as_str) else {
         return rpc_err(id, -32602, "Missing required parameter 'uri'");
@@ -111,6 +119,7 @@ fn resource_text(id: Value, uri: &str, mime_type: &str, text: String) -> RpcResp
     )
 }
 
+/// Advertises built-in MCP prompts (`prompts/list`).
 pub(crate) fn prompts_manifest() -> Value {
     json!({
         "prompts": [
@@ -150,6 +159,7 @@ pub(crate) fn prompts_manifest() -> Value {
     })
 }
 
+/// Renders the requested MCP prompt populated with live repository ADRs and git diff state (`prompts/get`).
 pub(crate) fn handle_prompts_get(server: &McpServer, id: Value, params: &Value) -> RpcResponse {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return rpc_err(id, -32602, "Missing required parameter 'name'");
@@ -186,6 +196,7 @@ fn parse_paths_arg(arguments: &Value) -> Vec<String> {
     }
 }
 
+/// Builds a compliance review prompt embedding active ADRs and `do_not_follow` guardrails.
 fn prompt_check_compliance(
     server: &McpServer,
     cfg: &adrkit_core::config::ResolvedConfig,
@@ -247,6 +258,7 @@ fn prompt_check_compliance(
     )
 }
 
+/// Builds an ADR drafting prompt populated with changed git paths and available archetypes.
 fn prompt_draft_adr(
     server: &McpServer,
     cfg: &adrkit_core::config::ResolvedConfig,

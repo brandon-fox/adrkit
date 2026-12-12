@@ -1,8 +1,9 @@
 # Technical, Agent-Native & Verification Specification: `adrkit`
 
-**Status:** Draft v0.1 (Ready for Implementation Sign-Off)  
+**Status:** Active v0.1 (Milestones M0–M4 Implemented; M5 Planned)  
 **Target Architecture:** Rust static multi-call binary (`adr` / `pyadr` / `git-adr`) + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`)  
 **Companion Documents:**
+
 * Product Requirements Document: [PRD.md](./PRD.md)
 * Entity-Relationship Model & JSON Schemas: [ERD.md](./ERD.md)
 
@@ -270,7 +271,7 @@ flowchart LR
 
 1. Feature specifications (`specs/001-dual-parser.md`, etc.) and Draft 2020-12 JSON Schemas (`schemas/*.schema.json`) are committed *before* corresponding Rust code.
 2. `tests/contract/` runs an automated JSON Schema validator over captured outputs from `adr --json`, `adr audit --format sarif`, `adr context --json`, and `adr mcp` responses so breaking schema drift fails CI immediately.
-3. `adrkit`'s own architectural decisions are stored in `docs/adr/` and checked via `cargo run -- audit --pre-merge`.
+3. `adrkit`'s own architectural decisions are stored in `docs/adr/` and checked via `cargo run --bin adr -- audit --pre-merge`.
 
 ### 4.2 BDD (Behavior-Driven Development)
 
@@ -406,20 +407,18 @@ Feature: Agent-native discovery, scoped negative guardrails, and stdio MCP
 
 ### 5.2 Concrete v0.1 Build Order (Milestones M0–M5)
 
-| Milestone | Deliverables | Exit Gate |
-| :--- | :--- | :--- |
-| **M0: SDD Foundation & Workspace Skeleton** | `Cargo.toml`, `pyproject.toml`, `deny.toml`, `specs/001..004`, `schemas/*.json`, `tests/features/*.feature`, dogfood `docs/adr/0001-*.md`. | `cargo check`, `cargo deny`, and `cucumber` harness compile with failing BDD stubs. |
-| **M1: Config, Dual Parser & Writer** | `ResolvedConfig`, Unicode slugifier, Format v1/v2 `pulldown-cmark` parser with line spans, format-preserving atomic writer. | Unit + `proptest` round-trip tests pass; `ADR003` passes. |
-| **M2: Lifecycle Core & `pyadr`/`git-adr` Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `migrate`, hardened `git` CLI wrapper, `argv[0]` dispatch. | `pyadr_compat.feature` and `lifecycle_supersede.feature` green. |
-| **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 6 built-in archetypes + `schema.yaml` validator, `ADR001`–`ADR011` parallel engine, `text`/`json`/`sarif`/`github` reporters. | `audit_archetypes.feature`, SARIF schema validation, and Criterion `< 25 ms` benchmark green. |
-| **M4: Agent-Native CLI, MCP & Bootstrapper** | `adr capabilities --json`, `adr context` (globs + diff + budget + `do_not_follow`), `adr mcp` stdio server, `adr init --agents`. | `agent_native.feature` and all JSON Schema contract tests green. |
-| **M5: `maturin` Wheel Packaging & Dogfooding** | `python/adrkit_shims`, `maturin build` (`py3-none-<platform>.whl`), `< 5 MB` stripped static binary check, `.pre-commit-hooks.yaml`, self-audit CI. | `tests/wheel_smoke.py` passes on Python 3.12+ with zero transitive Python deps. |
+| Milestone | Status | Deliverables | Exit Gate |
+| :--- | :--- | :--- | :--- |
+| **M0: SDD Foundation & Workspace Skeleton** | **Implemented** | `Cargo.toml`, `pyproject.toml`, `deny.toml`, `specs/001..004`, `schemas/*.json`, `tests/features/*.feature`, dogfood `docs/adr/0001-*.md` (`capabilities`, `schema`, `config`, `mcp`). | `cargo fmt`, `cargo clippy`, and `sdd_contracts` green. |
+| **M1: Config, Dual Parser & Writer** | **Implemented** | `ResolvedConfig`, Unicode slugifier, Format v1/v2 `pulldown-cmark` parser with line spans, format-preserving atomic writer (`inspect`, `list`). | Unit + `proptest` round-trip tests and `m1_dual_parser.feature` green. |
+| **M2: Lifecycle Core & `pyadr`/`git-adr` Shims** | **Implemented** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `migrate`, hardened `git` CLI wrapper, `argv[0]` / launcher dispatch. | `pyadr_compat.feature`, `lifecycle_supersede.feature`, and `m2_lifecycle_workflows.feature` green. |
+| **M3: Sandboxed Templates & Audit Engine** | **Implemented** | 3-tier `minijinja` loader, 6 built-in archetypes + `schema.yaml` validator, `ADR001`–`ADR011` engine, `text`/`json`/`sarif`/`github` reporters. | `audit_archetypes.feature`, `m3_templates_and_reporters.feature`, and SARIF contract validation green. |
+| **M4: Agent-Native CLI, MCP & Bootstrapper** | **Implemented** | `adr context` (globs + diff + budget + `do_not_follow` + search), 12 MCP tools + `adr://` resources/templates + prompts, `adr init --agents`/`--mcp`, `migrate --dry-run`. | `m4_mcp_and_bootstrap.feature` and all JSON Schema contract tests green. |
+| **M5: `maturin` Wheel Packaging & Dogfooding** | **Partial** | `crates/adrkit-cli/src/bin/{pyadr,git_adr}.rs` native launchers + `maturin build` (`py3-none-<platform>.whl`), `< 5 MB` stripped static binary check, `.pre-commit-hooks.yaml`, self-audit CI (PyPI/release publishing pending). | `tests/wheel_smoke.py` passes on Python 3.12+ with zero transitive Python deps. |
 
 ---
 
-## 6. Sign-Off Decisions Before Milestone M0 Code Scaffolding
+## 6. Resolved Initial Decisions
 
-Please confirm the two remaining choices so Milestone M0 scaffolding can begin immediately:
-
-1. **Naming:** Keep **`adrkit`** (Cargo crate / Python package / PyPI distribution) and **`adr`** (primary CLI alongside `pyadr` and `git-adr` shims), or customize to an internal company name?
-2. **Target Build Location:** Scaffold the v0.1 codebase locally under `/home/antigravity/adrkit` first, or create a new GitHub repository right away via `create_github_repository`?
+* **Repository & Package Naming:** Hosted at `https://github.com/brandon-fox/adrkeep` (crate/package `adrkit` on `main`, with primary `adr` binary and `pyadr` / `git-adr` compatibility launchers).
+* **Architectural & Verification Decisions:** Documented in the dogfood ADR index under [`docs/adr/index.md`](./adr/index.md) (`0001` through `0004`).

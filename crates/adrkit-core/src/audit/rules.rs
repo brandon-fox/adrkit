@@ -1,3 +1,8 @@
+//! Individual governance rule evaluators (`ADR001`–`ADR009`).
+//!
+//! Each check maps findings back to exact 1-indexed YAML frontmatter or Markdown
+//! line numbers via `ParsedAuditDoc`. `ADR010` and `ADR011` live in `repo_scan.rs`.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -98,6 +103,8 @@ pub(crate) fn finding(
     }
 }
 
+// Legacy grandfathering applies to `ADR002` (slug drift only), `ADR004`, `ADR005`,
+// and `ADR010` so older ADRs never block adoption while structural/expiry rules remain strict.
 pub(crate) fn is_record_grandfathered(rec: &AdrRecord, cfg: &ResolvedConfig) -> bool {
     if let Some(limit_id) = cfg.strict_after_id {
         if let Some(num) = rec
@@ -284,6 +291,8 @@ fn validate_frontmatter_key(
     }
 }
 
+// Enforces Invariant I5 (`created < review_after <= created + max_ttl_days`) and
+// ensures required `##` sections (or configured aliases) exist in Markdown.
 fn validate_ttl_and_sections(
     doc: &ParsedAuditDoc,
     arch: &ResolvedArchetype,
@@ -377,6 +386,8 @@ fn check_adr005(
     grandfathered: bool,
     out: &mut Vec<AuditFinding>,
 ) {
+    // Skip frontmatter YAML lines and fenced code blocks (` ``` ` / ` ~~~ `) so code
+    // snippets or config examples mentioning `TODO`/`YYYY-MM-DD` are not flagged.
     let mut in_fence = false;
     for (idx, line) in doc.raw.lines().enumerate() {
         let line_num = idx + 1;
@@ -441,6 +452,8 @@ fn check_adr007_and_adr008(
         if let Some(ref rev) = rec.frontmatter.review_after {
             if let Ok(expiry) = NaiveDate::parse_from_str(rev, "%Y-%m-%d") {
                 if today > expiry {
+                    // Time-bounded waivers (`max_ttl_days` set) escalate expiry to Error;
+                    // optional review reminders stay Warnings.
                     let sev = if has_max_ttl {
                         AuditSeverity::Error
                     } else {
@@ -505,6 +518,8 @@ pub(crate) fn check_record_archetype_placeholders_and_dates(
     }
 }
 
+// Verifies Invariant I2 across all parsed records: missing targets, asymmetric
+// backlinks, invalid successor states, and cycles in the supersession graph.
 pub(crate) fn check_supersession_links(docs: &[ParsedAuditDoc], out: &mut Vec<AuditFinding>) {
     let records: Vec<AdrRecord> = docs.iter().map(|d| d.record.clone()).collect();
     let by_id: BTreeMap<&str, &ParsedAuditDoc> = docs

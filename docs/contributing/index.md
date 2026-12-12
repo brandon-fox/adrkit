@@ -1,0 +1,77 @@
+# Contributing to `adrkit`
+
+Welcome! Whether you are fixing a parser edge case, extending audit rules, improving documentation, or adding a new MCP tool, this page explains how to set up your environment and follow `adrkit`'s engineering workflow.
+
+## Prerequisites
+
+* **Rust `1.88+`** with `rustfmt` and `clippy` components
+* **`git`** available on `PATH`
+* **Python `3.10+`** (only needed for building/testing local `maturin` wheels or previewing the MkDocs site)
+
+## Quick Local Verification Commands
+
+Run the exact workspace checks enforced in CI before opening a pull request:
+
+```bash
+# 1. Check formatting
+cargo fmt --all -- --check
+
+# 2. Enforce zero clippy warnings across all targets
+cargo clippy --workspace --all-targets -- -D warnings
+
+# 3. Verify Rustdoc builds cleanly without broken links or warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+
+# 4. Run unit tests, proptest properties, SDD schema contracts, and Cucumber BDD scenarios
+cargo test --workspace
+
+# 5. Dogfood self-audit against docs/adr/ and repository sources
+cargo run --bin adr -- audit --pre-merge
+```
+
+### Optional Checks (Wheels & Docs Site)
+
+```bash
+# Preview the MkDocs Material site locally (installs into a separate venv, never pyproject.toml)
+python3 -m venv /tmp/adrkit-docs-venv
+/tmp/adrkit-docs-venv/bin/pip install --only-binary :all: --require-hashes --no-deps -r docs/requirements.txt
+/tmp/adrkit-docs-venv/bin/mkdocs serve
+
+# Build and smoke-test the zero-dependency Python wheel
+maturin build --release --out dist
+python3 tests/wheel_smoke.py ./dist/adrkit-*.whl
+```
+
+---
+
+## Mandatory SDD -> BDD -> TDD Workflow
+
+As required by [`AGENTS.md`](https://github.com/brandon-fox/adrkeep/blob/main/AGENTS.md) and [`ADR-0002`](../adr/0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md), every feature moves through three layers in order:
+
+```mermaid
+flowchart LR
+    SDD["1. SDD: Specs & Schemas<br/>specs/*.md + schemas/*.json"] --> BDD["2. BDD: Gherkin Scenarios<br/>tests/features/*.feature + bdd.rs"]
+    BDD --> TDD["3. TDD: Safe Rust & Unit/Proptests<br/>crates/*/src/*.rs"]
+    TDD --> Gate["4. CI Gate<br/>fmt + clippy + doc + test + audit"]
+```
+
+1. **SDD First:** Update or add the relevant specification in [`specs/`](https://github.com/brandon-fox/adrkeep/tree/main/specs) and Draft 2020-12 JSON Schema in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) before writing Rust implementation code.
+2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkit-cli/tests/bdd.rs).
+3. **TDD Third:** Write failing unit/property tests (`proptest`), implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
+
+---
+
+## Non-Negotiable Security & Portability Invariants
+
+* **Zero `unsafe` Rust:** `[workspace.lints.rust] unsafe_code = "forbid"` is set at the workspace root and `#![forbid(unsafe_code)]` appears at every crate root.
+* **Zero C `-sys` Bindings:** Never introduce `libgit2-sys`, `openssl-sys`, or native C libraries (enforced via [`deny.toml`](https://github.com/brandon-fox/adrkeep/blob/main/deny.toml)).
+* **Zero Python Runtime Dependencies:** `dependencies = []` in [`pyproject.toml`](https://github.com/brandon-fox/adrkeep/blob/main/pyproject.toml) must remain empty.
+* **Strict CLI JSON Contracts:** Keep `--json` outputs aligned with [`cli-envelope.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/cli-envelope.schema.json).
+* **Documented Architecture:** Significant architectural changes require an accepted ADR in [`docs/adr/`](../adr/index.md).
+
+---
+
+## Next Reading for Contributors
+
+* [Codebase Walkthrough](codebase-walkthrough.md) — Understand all three crates, module boundaries, invariants `I1`–`I6`, and end-to-end execution flow.
+* [How to Extend `adrkit`](how-to-extend.md) — Step-by-step recipes for adding audit rules, archetypes, CLI subcommands, and MCP tools.

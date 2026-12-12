@@ -1,5 +1,12 @@
 #![forbid(unsafe_code)]
 
+//! Multi-call CLI entrypoint (`adr`, `pyadr`, `git-adr`).
+//!
+//! `adr` parses global flags (`--repo-root`, `--json`, `--non-interactive`),
+//! detects the invoked persona (`ADRKIT_INVOKED_AS` or `argv[0]`), resolves
+//! repository config via [`ResolvedConfig::load`], and dispatches to lifecycle,
+//! template, audit, context, or stdio MCP handlers.
+
 mod commands_audit;
 mod commands_context;
 mod commands_lifecycle;
@@ -277,6 +284,8 @@ impl Commands {
     }
 }
 
+// `ADRKIT_INVOKED_AS` takes precedence over `argv[0]` so sibling launchers (`pyadr`,
+// `git-adr`) preserve persona identity cleanly across Unix `exec` and Windows `Command`.
 fn detect_persona() -> InvocationPersona {
     if let Ok(env_persona) = std::env::var("ADRKIT_INVOKED_AS") {
         if !env_persona.trim().is_empty() {
@@ -297,6 +306,7 @@ fn is_truthy_env(key: &str) -> bool {
         .unwrap_or(false)
 }
 
+// Never hang headless agents or CI runners on interactive prompts or `$EDITOR` (`ADR-0003`).
 fn detect_non_interactive(flag: bool) -> bool {
     flag || !std::io::stdin().is_terminal() || is_truthy_env("CI") || is_truthy_env("ADR_AGENT")
 }
@@ -530,6 +540,8 @@ fn main() -> ExitCode {
     let non_interactive = detect_non_interactive(cli.non_interactive);
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
 
+    // `schema` and `mcp` bypass initial repo config loading so offline schema queries work
+    // anywhere and `adr mcp` reloads `.adr.toml` dynamically per JSON-RPC request.
     if let Commands::Schema { ref name } = cli.command {
         return run_schema(name, cli.json);
     }

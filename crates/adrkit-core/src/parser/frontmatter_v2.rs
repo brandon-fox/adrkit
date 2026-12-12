@@ -1,3 +1,5 @@
+//! Format v2 parser for YAML frontmatter (`--- ... ---`) ADR documents.
+
 use std::path::Path;
 
 use crate::models::{AdrFrontmatter, AdrLink, AdrRecord, FormatVersion, LinkRelation};
@@ -6,18 +8,28 @@ use super::lines::{is_valid_iso_date, parse_filename_identity, sha256_hex};
 use super::markdown::parse_markdown_body;
 use super::ParseError;
 
+/// Zero-copy slices separating a Format v2 document's YAML header and Markdown body.
 #[derive(Debug)]
 pub struct SplitFrontmatter<'a> {
+    /// Raw YAML slice between the opening and closing `---` fences.
     pub yaml_slice: &'a str,
+    /// 1-indexed line number where YAML content starts (line 2).
     pub yaml_start_line: usize,
+    /// Markdown content immediately following the closing `---` line.
     pub body: &'a str,
+    /// Number of lines occupied by frontmatter so Markdown lines stay file-relative.
     pub body_line_offset: usize,
 }
 
+/// Returns `true` when `content` starts with an opening YAML frontmatter fence (`---\n` or `---\r\n`).
 pub fn has_frontmatter_prefix(content: &str) -> bool {
     content.starts_with("---\n") || content.starts_with("---\r\n")
 }
 
+/// Splits a Format v2 document into YAML frontmatter and Markdown body slices.
+///
+/// Supports both LF and CRLF line endings and reports `ADR003` at line 1 if the
+/// opening or closing `---` fence is missing.
 pub fn split_frontmatter<'a>(
     content: &'a str,
     file_path: &str,
@@ -60,6 +72,7 @@ pub fn split_frontmatter<'a>(
     ))
 }
 
+/// Finds the 1-indexed line number of top-level YAML `key:` inside `yaml_slice`.
 pub fn find_yaml_key_line(yaml_slice: &str, key: &str, yaml_start_line: usize) -> usize {
     let prefix = format!("{key}:");
     for (idx, line) in yaml_slice.lines().enumerate() {
@@ -102,6 +115,10 @@ fn build_links(fm: &AdrFrontmatter, yaml_slice: &str, yaml_start_line: usize) ->
     links
 }
 
+/// Parses a Format v2 (YAML frontmatter + Markdown) ADR string into an [`AdrRecord`].
+///
+/// Validates YAML syntax, strict `YYYY-MM-DD` calendar dates (`date` and optional
+/// `review_after`), and the presence of an H1 `# <Title>` heading.
 pub fn parse_v2_record(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
     let split = split_frontmatter(content, file_path)?;
     let fm: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(|err| {

@@ -1,3 +1,8 @@
+//! MCP `tools/list` schema manifest and `tools/call` handlers for all 12 `adrkit` tools.
+//!
+//! Missing required tool arguments return JSON-RPC `-32602`, whereas domain or I/O errors
+//! (invalid transitions, DAG cycles, parse failures) return recoverable `isError: true` text.
+
 use adrkit_core::audit::{run_audit, AuditOptions};
 use adrkit_core::context::{resolve_context, search_adrs, ContextQuery, DEFAULT_TOKEN_BUDGET};
 use adrkit_core::lifecycle::{
@@ -13,6 +18,7 @@ use serde_json::{json, Value};
 
 use crate::{opt_str_arg, rpc_err, string_list_arg, tool_json, tool_text, McpServer, RpcResponse};
 
+/// Routes an MCP `tools/call` invocation to its `adrkit-core` handler.
 pub(crate) fn handle_tool_call(server: &McpServer, id: Value, params: &Value) -> RpcResponse {
     let Some(tool_name) = params.get("name").and_then(Value::as_str) else {
         return rpc_err(id, -32602, "Missing required parameter 'name'");
@@ -36,6 +42,7 @@ pub(crate) fn handle_tool_call(server: &McpServer, id: Value, params: &Value) ->
     }
 }
 
+/// Returns `CapabilitiesReport` describing live commands, `ADR001`–`ADR011`, and resolved config.
 fn call_capabilities(server: &McpServer, id: Value) -> RpcResponse {
     let cfg = match server.load_config() {
         Ok(c) => c,
@@ -225,6 +232,7 @@ fn call_adr_audit(server: &McpServer, id: Value, arguments: &Value) -> RpcRespon
     }
 }
 
+/// Resolves token-budgeted active ADRs and `do_not_follow` guardrails (`adr context`).
 fn call_adr_context_for_paths(server: &McpServer, id: Value, arguments: &Value) -> RpcResponse {
     let cfg = match server.load_config() {
         Ok(c) => c,
@@ -254,6 +262,7 @@ fn call_adr_context_for_paths(server: &McpServer, id: Value, arguments: &Value) 
     }
 }
 
+/// Searches ADR records offline across IDs, titles, tags, `affects:` globs, and prose.
 fn call_adr_search(server: &McpServer, id: Value, arguments: &Value) -> RpcResponse {
     let Some(query) = opt_str_arg(arguments, "query") else {
         return rpc_err(id, -32602, "Missing required argument 'query'");
@@ -294,6 +303,7 @@ fn tool_entry(name: &str, description: &str, required: &[&str], properties: Valu
     })
 }
 
+/// Returns the JSON Schema manifest for all 12 built-in MCP tools (`tools/list`).
 pub(crate) fn tools_manifest() -> Value {
     let string_arr = json!({ "type": "array", "items": { "type": "string" } });
     let status_enum = json!({

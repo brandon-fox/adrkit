@@ -1,13 +1,16 @@
 # Product Requirements Document (PRD): `adrkit`
 
-**Status:** Draft v0.1 (Pre-Implementation Sign-Off)  
+**Status:** Active v0.1 (Milestones M0–M4 Implemented; M5 Planned)  
 **Target Stack:** Rust static multi-call binary + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`, Python 3.10–3.15+ & polyglot)  
 **Companion Documents:**
+
 * Entity-Relationship Model & JSON Schemas: [ERD.md](./ERD.md)
 * Technical, Agent-Native & SDD/BDD/TDD Specification: [SPEC.md](./SPEC.md)
 
 > [!NOTE]
-> `adrkit` is designed from commit 0 as an **agent-native, ultra-fast, single-binary ADR engine** governed strictly by Spec-Driven Development (SDD), Behavior-Driven Development (BDD), and Test-Driven Development (TDD).
+> `adrkit` is governed from commit 0 by Spec-Driven Development (SDD), Behavior-Driven Development (BDD), and Test-Driven Development (TDD).
+>
+> **Current Implementation Status:** Milestones **M0–M4** (config precedence, dual Format v1/v2 parser & format-preserving writer, full lifecycle state machine & supersession DAG, `pyadr`/`git-adr` shims, 3-tier sandboxed `minijinja` templates, `ADR001`–`ADR011` audit engine with `text`/`json`/`sarif`/`github` reporters, token-budgeted `adr context` with Invariant `I6`, `adr init --agents`/`--mcp` bootstrapper, `adr migrate --dry-run`, and full stdio `adr mcp` with 12 tools, resources, and prompts) are **implemented and tested**. **M5** (published PyPI / GitHub release artifacts; `tests/wheel_smoke.py` and `.pre-commit-hooks.yaml` already exist) remains **planned**.
 
 ---
 
@@ -20,7 +23,7 @@ Engineering organizations running `opinionated-digital-center/pyadr` across many
 1. **Python 3.12+ Upgrade Blocker:** `pyadr` (`0.19.0` / `0.20.0`, stalled since 2022) caps dependencies at `python = "^3.8.1, <3.12"`, blocking service upgrades to Python 3.12, 3.13, and 3.14+.
 2. **Vulnerability & Dependency Lockfile Churn:** `pyadr` drags `GitPython` (historically impacted by RCE and path-traversal CVEs), `cleo ^0.8.1` (a pre-1.0 CLI library that causes resolver collisions in Poetry/`uv`), `loguru`, and `python-slugify` into every consuming repository's lockfile—multiplying Dependabot/Snyk alerts across dozens of repos.
 3. **Unfinished Lifecycle & Fragile Parsing:** `deprecate`, `supersede`, and `git adr commit` were never implemented. Its line-stream parser requires rigid MADR 2.1.2 header ordering (`# Title`, `* Status:`, `* Date:`), fails on YAML frontmatter, and contains unresolved bugs around `proposed` records in `toc` and `check-adr-repo`.
-4. **Zero Governance Extensibility & Agent Hazard:** `pyadr` supports only one static `template.md`, provides no schema/staleness/code-drift auditing, and exposes no structured context query layer. When AI coding agents inspect `docs/adr/` directly, they routinely waste context tokens and **mistakenly follow `rejected` or `superseded` decisions**.
+4. **Zero Governance Extensibility & Agent Hazard:** `pyadr` supports only one static `template.md`, provides no schema/staleness/code-drift auditing, and exposes no structured context query layer. When AI coding agents inspect `docs/adr/` directly, they routinely waste context tokens and **mistake `rejected` or `superseded` decisions for active standards**.
 
 ### Product Vision
 
@@ -64,7 +67,7 @@ Build **`adrkit`**: a portable, zero-Python-dependency Rust CLI and embedded MCP
 | **FR-04** | **P0** | **Repo & Fleet Audit Engine** | Static rule engine (`ADR001`–`ADR011`) checking duplicate IDs, slug drift, metadata, schema conformance, placeholders, unmerged `proposed` drafts, stale drafts, expired `review_after` waivers, broken/cyclic links, dead `affects` globs, and stale `ADR-NNNN` code citations. | Emits `text`, `json`, `sarif` (v2.1.0), and `github` workflow annotations with exact `file`, `line_start`, `line_end`, and remediation hints; honors `enforce_strict_after_id` and `enforce_strict_after_date`. |
 | **FR-05** | **P0** | **Agent-Native Interface** | Universal `--json` envelope (`schema_version`, `ok`, `command`, `data`, `diagnostics`), TTY-aware `--non-interactive` auto-detection, `adr capabilities --json`, token-budgeted `adr context`, built-in stdio `adr mcp`, and `adr init --agents`. | `adr context --diff` excludes `rejected`/`deprecated`/`superseded` from `active_decisions` while emitting explicit `do_not_follow` entries. `adr mcp` serves JSON-RPC 2.0 Tools, Resources, and Prompts over stdio with zero network I/O. |
 | **FR-06** | **P1** | **Portable Multi-Channel Packaging** | Distribute standalone static binaries (Linux musl, macOS, Windows) and `maturin` Python wheels (`py3-none-<platform>.whl` with `dependencies = []`). | Clean `pip install` inside Python 3.12+ installs zero third-party Python packages; `adr`, `pyadr`, and `git-adr` execute in `< 5 ms`. Repo includes `.pre-commit-hooks.yaml` and reusable CI definitions. |
-| **FR-07** | **P1** | **Safe Legacy Migration** | `adr migrate --to-v2 [--dry-run]` converts Format v1 MADR 2.1.2 files into Format v2 YAML frontmatter records cleanly. | Preserves title, status, date, deciders, and full Markdown body; `--dry-run` reports exact unified diffs without touching disk. |
+| **FR-07** | **P1** | **Safe Legacy Migration** | `adr migrate --to-v2 [--dry-run]` converts Format v1 MADR 2.1.2 files into Format v2 YAML frontmatter records cleanly. | Preserves title, status, date, deciders, and full Markdown body; `--dry-run` previews planned migration targets and size changes without touching disk. |
 | **FR-08** | **P2** | **Fleet Scorecard Aggregation** | `adr fleet-summarize <reports...>` aggregates JSON audit payloads across multiple repositories into org-wide compliance metrics. | Outputs summary counts of active vs. expired waivers, stale drafts, and adoption rates per repo in JSON or Markdown. |
 
 ---

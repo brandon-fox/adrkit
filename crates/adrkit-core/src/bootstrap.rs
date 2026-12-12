@@ -1,3 +1,9 @@
+//! Agent and MCP workspace bootstrapper (`adr init --agents`, `adr init --mcp`).
+//!
+//! Creates and updates `.agents/skills/adr/SKILL.md`, a bounded `AGENTS.md`
+//! governance block, and `.mcp.json` safely and idempotently without clobbering
+//! user-authored instructions or unrelated MCP server entries.
+
 use crate::lifecycle::LifecycleError;
 use crate::parser::writer::atomic_write_str;
 use serde_json::{json, Map, Value};
@@ -31,11 +37,17 @@ const MANAGED_AGENTS_BLOCK: &str = r#"<!-- adrkit:agents:start -->
 - Headless MCP integration is available offline over stdio via `adr mcp` (configured in `.mcp.json`).
 <!-- adrkit:agents:end -->"#;
 
+/// Summary of repository-relative files created or updated by [`bootstrap_agent_files`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BootstrapReport {
+    /// Repository-relative paths written during bootstrapping (omits unchanged files).
     pub affected_files: Vec<String>,
 }
 
+/// Idempotently creates or updates AI agent skill instructions, `AGENTS.md`, and `.mcp.json`.
+///
+/// Passing `agents = true` implies `mcp = true`. Unchanged files are skipped so
+/// repeated runs report empty `affected_files`.
 pub fn bootstrap_agent_files(
     repo_root: &Path,
     agents: bool,
@@ -61,6 +73,7 @@ fn write_if_changed(
     affected: &mut Vec<String>,
 ) -> Result<(), LifecycleError> {
     let target = repo_root.join(rel);
+    // Avoid rewriting identical content so repeated `adr init --agents` stays a no-op.
     if let Ok(existing) = fs::read_to_string(&target) {
         if existing == desired {
             return Ok(());
@@ -72,6 +85,7 @@ fn write_if_changed(
             source,
         })?;
     }
+    // Persist via atomic same-directory temp rename (temp + persist).
     atomic_write_str(&target, desired).map_err(|source| LifecycleError::Io {
         path: rel.to_string(),
         source,
@@ -96,6 +110,7 @@ fn upsert_agents_md(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), 
 }
 
 fn replace_or_append_agents_block(existing: &str) -> String {
+    // Replace only the HTML-comment-delimited span so custom team instructions stay intact.
     if let Some(start) = existing.find(AGENTS_START_MARKER) {
         if let Some(rel_end) = existing[start..].find(AGENTS_END_MARKER) {
             let end = start + rel_end + AGENTS_END_MARKER.len();
@@ -147,6 +162,7 @@ fn upsert_mcp_json(repo_root: &Path, affected: &mut Vec<String>) -> Result<(), L
             hint: "Replace .mcp.json root with `{}` or `{\"mcpServers\": {}}`.".to_string(),
         })?;
 
+    // Merge under `mcpServers.adrkit` while preserving unrelated top-level keys and servers.
     if !root_obj.contains_key("mcpServers") {
         root_obj.insert("mcpServers".to_string(), Value::Object(Map::new()));
     }

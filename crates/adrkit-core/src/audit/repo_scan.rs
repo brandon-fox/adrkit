@@ -1,3 +1,10 @@
+//! Repository-wide `.gitignore`-aware file walker for `ADR010` and `ADR011`.
+//!
+//! Uses `ignore::WalkBuilder` and `globset` in a single filesystem pass to verify
+//! that frontmatter `affects:` globs match at least one active file (`ADR010`) and
+//! that source comments referencing `ADR-NNNN` do not point to rejected,
+//! deprecated, superseded, or nonexistent records (`ADR011`).
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -11,6 +18,8 @@ use crate::models::{AdrRecord, AdrStatus, AuditFinding, AuditSeverity};
 
 use super::rules::{finding, is_record_grandfathered, ParsedAuditDoc};
 
+// Cap per-file reads for citation scanning so large generated/vendored assets do
+// not slow down audits or inflate memory usage.
 const MAX_CITATION_SCAN_BYTES: u64 = 512 * 1024;
 
 pub(crate) struct RepoScanResult {
@@ -25,6 +34,8 @@ struct CompiledScope<'a> {
     matched: bool,
 }
 
+// Exclude ADR records themselves, BDD/SDD spec fixtures, tests, and top-level
+// README/CHANGELOG prose so example IDs in test fixtures do not trigger ADR011.
 fn is_source_file_for_citations(rel: &str, records_dir: &str) -> bool {
     let norm_records = records_dir.trim_matches('/');
     if !norm_records.is_empty()
@@ -84,6 +95,8 @@ fn scan_file_citations(
     let is_rust = rel.ends_with(".rs");
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
+        // Stop scanning Rust files once inline `#[cfg(test)]` modules start so
+        // synthetic unit-test fixtures are not flagged as production ADR citations.
         if is_rust && trimmed == "#[cfg(test)]" {
             break;
         }
@@ -164,6 +177,7 @@ pub(crate) fn scan_repo_globs_and_citations(
     let mut scanned_source_files = 0usize;
     let mut findings = Vec::new();
 
+    // Respect `.gitignore` / `.ignore` rules via `WalkBuilder` and skip `.git/`.
     let walker = WalkBuilder::new(repo_root)
         .filter_entry(|entry| entry.file_name() != ".git")
         .build();

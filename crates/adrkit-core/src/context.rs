@@ -1,3 +1,9 @@
+//! Scoped ADR context resolver, offline full-text search, and token-budget packer.
+//!
+//! Enforces **Invariant I6 (Negative-Constraint Completeness)** by separating
+//! active `accepted` decisions from `rejected`, `deprecated`, and `superseded`
+//! tombstones (`do_not_follow`) across `affects:` globs and `ADR-NNNN` source citations.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -11,15 +17,21 @@ use crate::lifecycle::LifecycleError;
 use crate::models::{ActiveDecision, AdrRecord, AdrStatus, ContextBundle, DoNotFollowNotice};
 use crate::parser::{discover_adr_files, parse_adr_file};
 
+/// Default maximum token budget used by `adr context` and `adr_context_for_paths`.
 pub const DEFAULT_TOKEN_BUDGET: usize = 2000;
+/// Minimum allowed `--token-budget` accepted by [`resolve_context`].
 pub const MIN_TOKEN_BUDGET: usize = 100;
 const MAX_SOURCE_CITATION_BYTES: u64 = 512 * 1024;
 const TOKEN_PLACEHOLDER: usize = 9999;
 
+/// Input parameters for a scoped ADR context query (`adr context`).
 #[derive(Debug, Clone)]
 pub struct ContextQuery {
+    /// Repository-relative file paths or prefixes to match against `affects:` globs and citations.
     pub paths: Vec<String>,
+    /// Optional git base ref to gather changed branch + working-tree paths via `--diff`.
     pub diff_base: Option<String>,
+    /// Maximum output token budget (must be at least [`MIN_TOKEN_BUDGET`]).
     pub token_budget: usize,
 }
 
@@ -33,14 +45,22 @@ impl Default for ContextQuery {
     }
 }
 
+/// Ranked offline search match returned by [`search_adrs`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SearchHit {
+    /// Four-digit numeric ID (or draft slug if unpromoted).
     pub id: String,
+    /// ADR H1 document title.
     pub title: String,
+    /// Lifecycle status of the matched ADR.
     pub status: AdrStatus,
+    /// Archetype name declared by the record.
     pub archetype: String,
+    /// Repository-relative path to the ADR Markdown file.
     pub path: String,
+    /// Path globs listed in `affects:`.
     pub affects: Vec<String>,
+    /// Short summary excerpt extracted from the decision section or title.
     pub excerpt: String,
 }
 
@@ -51,6 +71,11 @@ struct ScopedMatch {
     score: usize,
 }
 
+/// Resolves token-budgeted active ADRs and `do_not_follow` guardrails for target paths or a git diff.
+///
+/// Enforces **Invariant I6**: only `accepted` records enter `active_decisions`, while
+/// matched `rejected`, `deprecated`, and `superseded` records are routed to `do_not_follow`
+/// (with `superseded_by` chains followed toward active replacements).
 pub fn resolve_context(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -90,6 +115,7 @@ pub fn resolve_context(
     ))
 }
 
+/// Performs deterministic offline keyword search across ADR IDs, titles, metadata, and bodies.
 pub fn search_adrs(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -251,6 +277,7 @@ fn collect_queried_paths(
     Ok(paths.into_iter().collect())
 }
 
+/// Reads queried files up to `MAX_SOURCE_CITATION_BYTES` and indexes explicit `ADR-NNNN` references.
 fn collect_source_citations(
     repo_root: &Path,
     queried_paths: &[String],
@@ -277,6 +304,7 @@ fn collect_source_citations(
         .collect()
 }
 
+/// Extracts unique 4-digit `ADR-NNNN` IDs without matching longer tokens like `ADR-NNNNX` or 5-digit runs.
 fn scan_adr_ids_in_text(text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
     let mut ids = Vec::new();
@@ -329,6 +357,7 @@ fn pattern_matches_path(pattern: &str, matcher: Option<&GlobMatcher>, path: &str
         && (path == trimmed || path.starts_with(&format!("{trimmed}/")))
 }
 
+/// Scores how strongly an ADR governs `queried_paths` via `affects:` globs (+4) and direct citations (+6).
 fn match_record_reasons(
     rec: &AdrRecord,
     queried_paths: &[String],
@@ -360,6 +389,11 @@ fn match_record_reasons(
     (reasons, score)
 }
 
+/// Routes matched ADRs into `active_decisions` vs. `do_not_follow` per Invariant I6.
+///
+/// When neither paths nor `--diff` were requested, falls back to listing all `accepted`
+/// ADRs repository-wide. Matching `superseded` records stay in `do_not_follow` while their
+/// supersession chain is walked to surface active replacements.
 fn collect_scoped_candidates(
     records: &[AdrRecord],
     by_id: &BTreeMap<String, AdrRecord>,
@@ -498,6 +532,7 @@ fn insert_do_not_follow(
     );
 }
 
+/// Walks `superseded_by` links to surface an active successor while guarding against malformed cycles.
 fn follow_superseded_chain(
     start: &AdrRecord,
     by_id: &BTreeMap<String, AdrRecord>,
@@ -691,6 +726,10 @@ fn compact_notice(item: &DoNotFollowNotice) -> DoNotFollowNotice {
     }
 }
 
+/// Packs `do_not_follow` guardrails first, then ranked `active_decisions`, within `token_budget`.
+///
+/// Tries full payloads first, falls back to compacted summaries before stopping, and
+/// sets `truncated = true` whenever any field or item is trimmed to respect the budget.
 fn pack_bundle(
     queried_paths: Vec<String>,
     diff_base: Option<String>,
@@ -708,11 +747,13 @@ fn pack_bundle(
         do_not_follow: Vec::new(),
     };
 
+    // Trim long path echoes before dropping decision records or guardrails.
     while !bundle.queried_paths.is_empty() && estimate_tokens(&bundle) > token_budget {
         bundle.queried_paths.pop();
         bundle.truncated = true;
     }
 
+    // Prioritize negative guardrails (Invariant I6) ahead of positive decisions under tight budgets.
     for notice in do_not_follow_candidates {
         bundle.do_not_follow.push(notice.clone());
         if estimate_tokens(&bundle) <= token_budget {

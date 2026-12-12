@@ -1,5 +1,12 @@
 #![forbid(unsafe_code)]
 
+//! Multi-call persona launcher helpers for `adrkit-cli` (`ADR-0001`).
+//!
+//! `maturin` `bindings = "bin"` installs all Cargo `[[bin]]` targets directly
+//! into `.data/scripts/`. To avoid shipping three full copies of `clap`,
+//! `adrkit-core`, and `adrkit-mcp`, `pyadr` and `git-adr` are tiny stdlib-only
+//! launchers that invoke [`dispatch_persona`] to forward directly to the sibling `adr` binary.
+
 use std::env;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -17,13 +24,18 @@ fn locate_adr_sibling() -> PathBuf {
     PathBuf::from(bin_name)
 }
 
-/// Dispatch a companion CLI persona (`pyadr`, `git-adr`) to the sibling `adr` binary.
+/// Dispatches a companion CLI persona (`pyadr`, `git-adr`) to the sibling `adr` binary.
+///
+/// Sets `ADRKIT_INVOKED_AS` rather than overriding `argv[0]` directly because Unix
+/// `exec()` replacement preserves `ADRKIT_INVOKED_AS` cleanly across launchers,
+/// symlinks, and `cargo run --bin`.
 pub fn dispatch_persona(persona: &str) -> ExitCode {
     let target = locate_adr_sibling();
     let mut cmd = Command::new(&target);
     cmd.env("ADRKIT_INVOKED_AS", persona);
     cmd.args(env::args_os().skip(1));
 
+    // On Unix, replace the launcher process image in-place (`exec`) for zero extra PID/wait overhead.
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -36,6 +48,7 @@ pub fn dispatch_persona(persona: &str) -> ExitCode {
         ExitCode::from(127)
     }
 
+    // Windows lacks POSIX `exec`, so spawn the sibling binary and propagate its exit code.
     #[cfg(not(unix))]
     {
         match cmd.status() {

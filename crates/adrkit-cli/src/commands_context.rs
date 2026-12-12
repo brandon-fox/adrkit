@@ -1,3 +1,5 @@
+//! Handler for the `adr context` scoped ADR and guardrail query subcommand.
+
 use std::process::ExitCode;
 
 use adrkit_core::context::{resolve_context, ContextQuery};
@@ -5,6 +7,7 @@ use adrkit_core::models::{CliEnvelope, ContextBundle};
 
 use crate::commands_lifecycle::{emit_diagnostics, print_json_envelope, CmdContext};
 
+/// Executes `adr context`, rendering either a schema-validated JSON envelope or concise Markdown.
 pub(crate) fn run_context(
     ctx: CmdContext<'_>,
     paths: Vec<String>,
@@ -34,6 +37,7 @@ pub(crate) fn run_context(
     }
 }
 
+/// Prints active decisions and `do_not_follow` guardrails in human- and agent-readable Markdown.
 fn print_context_markdown(bundle: &ContextBundle) {
     let trunc_label = if bundle.truncated { " [truncated]" } else { "" };
     println!(

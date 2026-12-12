@@ -1,0 +1,89 @@
+# Auditing & CI Governance
+
+`adr audit` runs eleven static checks (`ADR001`–`ADR011`) across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
+
+## Rule Catalog (`ADR001`–`ADR011`)
+
+| Rule ID | Name | Default Severity | Grandfatherable? | What It Checks |
+| :--- | :--- | :--- | :--- | :--- |
+| `ADR001` | Duplicate ID | `error` | No | Two or more ADRs share the same 4-digit prefix (`0001`, etc.). |
+| `ADR002` | Filename / Slug Drift | `error` | Slug drift only (`--fix`) | Prefix disagrees with status (`XXXX-` vs `NNNN-`) or filename slug mismatches `# <Title>`. |
+| `ADR003` | Missing Core Metadata | `error` | No | Unclosed YAML fence, missing H1 title, unrecognized status, or invalid ISO-8601 `YYYY-MM-DD` date. |
+| `ADR004` | Archetype Schema Violation | `error` | Yes | Unknown archetype, missing/empty required frontmatter key, `max_ttl_days` breach (`Invariant I5`), invalid glob, or missing required `##` heading. |
+| `ADR005` | Unfilled Boilerplate | `error` | Yes | Template placeholders (`TBD`, `TODO`, `YYYY-MM-DD`, `[short title`, `[Describe`, `[option 1]`) outside fenced code blocks. |
+| `ADR006` | Proposed ADR on Protected Branch | `error` (`--pre-merge`) | No | Blocks merging `proposed` or `XXXX-` drafts under `--pre-merge` (`git adr pre-merge-checks`). |
+| `ADR007` | Stale Proposal | `warning` | No | `proposed` ADR older than `max_proposed_age_days` (default `30`). |
+| `ADR008` | Expired Decision or Waiver | `error` / `warning` | No | `accepted` record where `review_after < today` (`error` if archetype sets `max_ttl_days`, else `warning`). |
+| `ADR009` | Broken or Cyclic Supersession Link | `error` | No | Missing target ID, asymmetric `superseded_by` / `supersedes` link, non-accepted successor, or cycle (`Invariant I2`). |
+| `ADR010` | Dead `affects` Path Glob | `warning` | Yes | Frontmatter `affects:` glob pattern matches zero non-ignored repository files. |
+| `ADR011` | Stale In-Code Reference | `warning` | No | Source comment matching `ADR-NNNN` cites a `rejected`, `deprecated`, `superseded`, or nonexistent ADR. |
+
+---
+
+## Execution Modes & Auto-Fix
+
+```bash
+# Full governance check (ADR001-ADR011, excluding ADR006 draft blocker)
+adr audit
+
+# Pre-merge branch gate (enables ADR006; fails on proposed / XXXX- drafts)
+adr audit --pre-merge
+
+# Legacy pyadr structural check (permits XXXX- drafts; checks ADR001/ADR002 prefix/ADR003/ADR009)
+adr audit --compat-pyadr
+
+# Auto-fix ADR002 filename-slug drift before auditing
+adr audit --fix
+
+# Fail CI (exit code 1) on non-grandfathered warnings too
+adr audit --pre-merge --deny-warnings
+```
+
+---
+
+## Progressive Rollout with Grandfathering
+
+Historical ADRs do not need to be rewritten to adopt `adrkit`. Configure watermarks in `.adr.toml` or `pyproject.toml`:
+
+```toml
+[audit]
+enforce_strict_after_id = 45
+# Optional date cutoff (YYYY-MM-DD):
+enforce_strict_after_date = "2026-01-01"
+```
+
+When either threshold applies (`numeric_id <= enforce_strict_after_id` or `date <= enforce_strict_after_date`):
+
+* `ADR002` (title-slug drift), `ADR004`, `ADR005`, and `ADR010` emit findings with `is_grandfathered: true`.
+* Grandfathered findings remain visible in JSON output (`grandfathered_count`) without incrementing `error_count` or `warning_count` or failing CI.
+* Structural integrity rules (`ADR001`, `ADR003`, `ADR008`, `ADR009`, `ADR011`) always stay enforced.
+
+---
+
+## Reporters & CI Integration
+
+### Output Formats (`--format`)
+
+| Format | Flag | Purpose |
+| :--- | :--- | :--- |
+| Human terminal | `--format text` | Concise `severity [RULE] file:line: message` lines (default) |
+| Structured JSON | `--format json` | `CliEnvelope<AuditReport>` matching [`audit-report.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/audit-report.schema.json) |
+| SARIF v2.1.0 | `--format sarif` | Standard Static Analysis Results Interchange Format for GitHub Code Scanning |
+| GitHub Annotations | `--format github` | Emits `::error` / `::warning` workflow annotations inline on pull requests |
+
+### GitHub Actions Example
+
+```yaml
+- name: Audit ADRs (Pre-Merge + SARIF)
+  run: |
+    adr audit --pre-merge --format github
+    adr audit --pre-merge --format sarif > adr-audit.sarif
+```
+
+### `pre-commit` Hooks
+
+The repository ships ready-made hook definitions in [`.pre-commit-hooks.yaml`](https://github.com/brandon-fox/adrkeep/blob/main/.pre-commit-hooks.yaml):
+
+* `adr-audit` (`adr audit`)
+* `adr-pre-merge` (`adr audit --pre-merge`)
+* `pyadr-check-adr-repo` (`pyadr check-adr-repo`)

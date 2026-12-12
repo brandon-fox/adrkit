@@ -1,3 +1,16 @@
+//! Layered repository configuration resolution (`ResolvedConfig`).
+//!
+//! Settings merge from lowest to highest precedence so modern projects can adopt
+//! `.adr.toml` or `pyproject.toml` while legacy `pyadr` / `git-adr` repositories
+//! keep working with zero file changes:
+//!
+//! 1. Built-in defaults (`records_dir = "docs/adr"`, `id_strategy = "draft-xxxx"`, etc.)
+//! 2. `.git/config` INI `[adr]` / `[git-adr]` sections (read directly without spawning `git`)
+//! 3. `.adr` legacy INI file (`pyadr` convention)
+//! 4. `pyproject.toml` under `[tool.adr]`
+//! 5. `.adr.toml` (`[tool.adr]`, `[adr]`, or top-level keys)
+//! 6. `ADR_*` environment variables (`ADR_RECORDS_DIR`, `ADR_TEMPLATE_PACK_DIR`, etc.)
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -7,40 +20,57 @@ use thiserror::Error;
 
 use crate::models::{ConfigSource, IdStrategy, ResolvedConfigSummary};
 
+/// Errors produced while loading or validating repository configuration files.
 #[derive(Debug, Error)]
 pub enum ConfigError {
+    /// Failed to read an existing config file from disk.
     #[error("failed to read configuration file '{path}': {source}")]
     Io {
         path: String,
         #[source]
         source: std::io::Error,
     },
+    /// Invalid TOML syntax in `.adr.toml` or `pyproject.toml`.
     #[error("failed to parse TOML configuration '{path}': {source}")]
     Toml {
         path: String,
         #[source]
         source: toml::de::Error,
     },
+    /// Valid TOML/INI/env syntax containing an unsupported setting value.
     #[error("invalid configuration value for '{key}': {value}")]
     InvalidValue { key: String, value: String },
 }
 
+/// Effective configuration resolved for a repository and invocation environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedConfig {
+    /// Canonicalized (or fallback) path to the repository root.
     pub repo_root: String,
+    /// Repository-relative directory holding ADR Markdown files (default `"docs/adr"`).
     pub records_dir: String,
+    /// Highest-precedence source that contributed to this configuration.
     pub config_source: ConfigSource,
+    /// Naming strategy for new `propose` drafts (`draft-xxxx` or `sequential`).
     pub id_strategy: IdStrategy,
+    /// Fallback archetype used when `propose` omits `--type`.
     pub default_archetype: String,
+    /// Optional Tier-2 organization template pack directory override.
     pub template_pack_dir: Option<String>,
+    /// Grandfathering watermark: records with `numeric_id <= strict_after_id` suppress `ADR002`/`ADR004`/`ADR005`/`ADR010`.
     pub strict_after_id: Option<u32>,
+    /// Grandfathering watermark: records with `date <= strict_after_date` suppress strict checks.
     pub strict_after_date: Option<String>,
+    /// Maximum age in days before a `proposed` ADR emits `ADR007` (clamped to >= 1).
     pub max_proposed_age_days: u32,
+    /// Whether `adr audit` scans source files for `ADR-NNNN` comments (`ADR011`).
     pub scan_code_refs: bool,
+    /// Default base branch used by `git-adr` branch workflows (default `"main"`).
     pub base_branch: String,
 }
 
 impl ResolvedConfig {
+    /// Converts into the serializable summary exposed by `adr capabilities` and `adr config`.
     pub fn to_summary(&self) -> ResolvedConfigSummary {
         ResolvedConfigSummary {
             repo_root: self.repo_root.clone(),
@@ -57,6 +87,10 @@ impl ResolvedConfig {
         }
     }
 
+    /// Loads and merges configuration for `repo_root` with explicit `env_overrides`.
+    ///
+    /// Taking `env_overrides` as a parameter keeps unit tests deterministic and
+    /// avoids mutating process-global environment variables across parallel tests.
     pub fn load(
         repo_root: &Path,
         env_overrides: &BTreeMap<String, String>,
@@ -79,7 +113,8 @@ impl ResolvedConfig {
             base_branch: "main".to_string(),
         };
 
-        // 5. Lowest-tier `.git/config` INI used by `git-adr`
+        // 5. Lowest-tier `.git/config` INI used by `git-adr` (parsed directly so config
+        // loading works even without spawning a `git` subprocess).
         let git_config_path = repo_root.join(".git/config");
         if git_config_path.is_file() {
             if let Ok(raw) = fs::read_to_string(&git_config_path) {
@@ -152,6 +187,8 @@ struct PyprojectTool {
     adr: Option<TomlAdrSection>,
 }
 
+// `.adr.toml` accepts `[tool.adr]`, `[adr]`, or flat top-level keys (`#[serde(flatten)]`)
+// so users can copy snippets from `pyproject.toml` or write standalone `.adr.toml` files.
 #[derive(Debug, Deserialize, Default)]
 struct AdrTomlFile {
     tool: Option<PyprojectTool>,

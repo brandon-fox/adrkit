@@ -1,3 +1,9 @@
+//! Dual Format v1 (`MADR 2.1.2`) and Format v2 (`YAML` frontmatter) ADR parser and writer.
+//!
+//! Format detection is automatic per file: documents beginning with `---\n` or `---\r\n`
+//! route to [`crate::parser::frontmatter_v2::parse_v2_record`], while all others route to
+//! [`crate::parser::madr_v1::parse_v1_record`].
+
 pub mod frontmatter_v2;
 pub mod lines;
 pub mod madr_v1;
@@ -15,18 +21,23 @@ use frontmatter_v2::{has_frontmatter_prefix, parse_v2_record};
 use lines::parse_filename_identity;
 use madr_v1::parse_v1_record;
 
+/// Errors raised while discovering, reading, resolving, or parsing ADR files.
 #[derive(Debug, Error)]
 pub enum ParseError {
+    /// Filesystem read failure when opening an ADR file or scanning `records_dir`.
     #[error("failed to read ADR file '{path}': {source}")]
     Io {
         path: String,
         #[source]
         source: std::io::Error,
     },
+    /// No ADR file matched the caller's numeric ID, stem, slug, or path query.
     #[error("could not find ADR matching '{query}' in '{records_dir}'")]
     NotFound { query: String, records_dir: String },
+    /// Multiple ADR files matched the caller's query (e.g. duplicate stems/IDs).
     #[error("query '{query}' matched multiple ADRs: {}", matches.join(", "))]
     AmbiguousTarget { query: String, matches: Vec<String> },
+    /// Structural or core metadata defect (`ADR003`) with exact 1-indexed line bounds.
     #[error("ADR003 in '{file_path}' at line {line_start}: {message}")]
     Adr003 {
         file_path: String,
@@ -38,6 +49,7 @@ pub enum ParseError {
 }
 
 impl ParseError {
+    /// Constructs a single-line `ADR003` parse error clamped to line >= 1.
     pub fn adr003(
         file_path: impl Into<String>,
         line: usize,
@@ -54,6 +66,7 @@ impl ParseError {
         }
     }
 
+    /// Maps parse errors to CLI exit codes (`1` for `ADR003` data errors, `2` for usage/I/O errors).
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Adr003 { .. } => 1,
@@ -61,6 +74,7 @@ impl ParseError {
         }
     }
 
+    /// Converts this error into a structured [`Diagnostic`] for `--json` envelopes.
     pub fn to_diagnostic(&self) -> Diagnostic {
         match self {
             Self::Adr003 {
@@ -113,6 +127,7 @@ impl ParseError {
     }
 }
 
+/// Parses an in-memory ADR Markdown document, auto-detecting Format v2 vs Format v1.
 pub fn parse_adr_str(content: &str, file_path: &str) -> Result<AdrRecord, ParseError> {
     if has_frontmatter_prefix(content) {
         parse_v2_record(content, file_path)
@@ -121,6 +136,7 @@ pub fn parse_adr_str(content: &str, file_path: &str) -> Result<AdrRecord, ParseE
     }
 }
 
+/// Reads and parses an ADR file on disk, normalizing `file_path` relative to `repo_root`.
 pub fn parse_adr_file(repo_root: &Path, path: &Path) -> Result<AdrRecord, ParseError> {
     let raw = fs::read_to_string(path).map_err(|source| ParseError::Io {
         path: path.display().to_string(),
@@ -134,6 +150,10 @@ pub fn parse_adr_file(repo_root: &Path, path: &Path) -> Result<AdrRecord, ParseE
     parse_adr_str(&raw, &rel)
 }
 
+/// Lists sorted ADR `*.md` paths inside `records_dir`, skipping non-ADR helper files
+/// (`index.md`, `README.md`, and `template.md`).
+///
+/// Returns an empty `Vec` when `records_dir` does not exist yet.
 pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
     if !records_dir.exists() {
         return Ok(Vec::new());
@@ -177,6 +197,12 @@ fn normalize_numeric_query(query: &str) -> Option<String> {
     Some(format!("{num:04}"))
 }
 
+/// Resolves a user/agent ADR query to a concrete file inside `repo_root` / `records_dir`.
+///
+/// Resolution order:
+/// 1. Direct file path relative to `repo_root` or `records_dir`.
+/// 2. 4-digit numeric ID match (supporting shorthand integers like `"42"` -> `"0042"`).
+/// 3. Case-insensitive filename stem or slug match.
 pub fn resolve_adr_target(
     repo_root: &Path,
     records_dir: &Path,

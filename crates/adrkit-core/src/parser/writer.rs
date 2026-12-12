@@ -1,3 +1,11 @@
+//! Format-preserving ADR mutation writer and Format v1 -> v2 migrator.
+//!
+//! Enforces **Invariant I4**: mutating a Format v1 (`MADR 2.1.2`) record updates
+//! only the relevant header bullets (`* Status:`, `* Date:`, `* Supersedes:`)
+//! and `# <Title>` line in-place while leaving untouched sections and line endings
+//! verbatim. All disk writes go through same-directory temp files (`NamedTempFile`)
+//! so `persist()` performs an atomic same-filesystem rename.
+
 use std::io::Write as _;
 use std::path::Path;
 
@@ -9,6 +17,8 @@ use super::frontmatter_v2::{has_frontmatter_prefix, split_frontmatter};
 use super::lines::is_valid_iso_date;
 use super::{parse_adr_str, ParseError};
 
+/// Declarative metadata/title patch applied by lifecycle transitions (`accept`,
+/// `reject`, `deprecate`, `supersede`).
 #[derive(Debug, Clone, Default)]
 pub struct MutationPatch {
     pub title: Option<String>,
@@ -111,6 +121,8 @@ fn patch_v1(raw: &str, patch: &MutationPatch) -> String {
                     line.to_string()
                 };
                 out_lines.push(out_line);
+                // If the Format v1 file had no `* Supersedes:` bullet yet, insert one
+                // directly below `* Status:` using the same bullet marker style (`* ` or `- `).
                 if !has_supersedes_bullet && !patch.add_supersedes.is_empty() {
                     out_lines.push(format!(
                         "{marker}Supersedes: {}",
@@ -214,6 +226,7 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     Ok(format!("---{eol}{yaml}---{eol}{body}"))
 }
 
+/// Applies `patch` to `raw` in memory while preserving its original [`FormatVersion`].
 pub fn apply_patch(
     raw: &str,
     format: FormatVersion,
@@ -225,6 +238,11 @@ pub fn apply_patch(
     }
 }
 
+/// Converts a legacy Format v1 (`MADR 2.1.2`) ADR into Format v2 YAML frontmatter.
+///
+/// Extracts status, date, deciders, and supersession metadata into YAML frontmatter,
+/// strips those header bullets below `# <Title>`, and preserves the prose body verbatim.
+/// Already-v2 documents are returned unchanged.
 pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError> {
     if has_frontmatter_prefix(raw) {
         return Ok(raw.to_string());
@@ -276,6 +294,10 @@ pub fn migrate_v1_to_v2(raw: &str, file_path: &str) -> Result<String, ParseError
     Ok(format!("---{eol}{yaml}---{eol}{eol}{body}"))
 }
 
+/// Stages `content` into a flushed [`NamedTempFile`] inside `target`'s parent directory.
+///
+/// Creating the temp file in the same directory guarantees `persist()` executes
+/// an atomic same-filesystem `rename` without `EXDEV` cross-device errors.
 pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, std::io::Error> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let mut tmp = NamedTempFile::new_in(parent)?;
@@ -284,6 +306,7 @@ pub fn stage_temp_file(target: &Path, content: &str) -> Result<NamedTempFile, st
     Ok(tmp)
 }
 
+/// Atomically writes `content` to `target` via [`stage_temp_file`] + `persist`.
 pub fn atomic_write_str(target: &Path, content: &str) -> Result<(), std::io::Error> {
     let tmp = stage_temp_file(target, content)?;
     tmp.persist(target).map_err(|err| err.error)?;

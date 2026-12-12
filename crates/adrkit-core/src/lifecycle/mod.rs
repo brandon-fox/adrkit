@@ -1,3 +1,12 @@
+//! ADR lifecycle state machine (`init`, `propose`, `accept`, `reject`,
+//! `deprecate`, `supersede`, `index`, `sync`, `migrate`).
+//!
+//! Enforces **Invariants I1–I4**:
+//! - `I1`: `XXXX-<slug>.md` drafts hold `numeric_id = None` and promote atomically to unique 4-digit IDs.
+//! - `I2`: `supersede` validates DAG acyclicity and reciprocity before touching disk.
+//! - `I3`: `rejected`, `deprecated`, and `superseded` are terminal sink states.
+//! - `I4`: Format v1 (`MADR 2.1.2`) updates patch bullet metadata in-place without reformatting.
+
 pub mod baseline_audit;
 pub mod dag;
 pub mod index;
@@ -26,22 +35,29 @@ use crate::templates::{render_archetype, resolve_archetype, TemplateError, Templ
 use dag::SupersessionGraph;
 use index::{refresh_existing_index_if_present, write_index_file};
 
+/// Errors produced by ADR lifecycle transitions and repository mutations.
 #[derive(Debug, Error)]
 pub enum LifecycleError {
+    /// Underlying discovery, lookup, or ADR003 parse error.
     #[error(transparent)]
     Parse(#[from] ParseError),
+    /// Archetype lookup, schema parsing, or `minijinja` rendering failure.
     #[error(transparent)]
     Template(#[from] TemplateError),
+    /// Filesystem I/O failure during read, temp staging, persist, or unlink.
     #[error("I/O error on '{path}': {source}")]
     Io {
         path: String,
         #[source]
         source: std::io::Error,
     },
+    /// `accept`/`reject` called without a target when zero proposed drafts exist.
     #[error("no proposed ADR draft found in records directory")]
     NoProposedAdr,
+    /// `accept`/`reject` called without a target when multiple proposed drafts exist.
     #[error("multiple proposed ADRs found ({}); specify target explicitly", matches.join(", "))]
     AmbiguousProposedAdr { matches: Vec<String> },
+    /// Disallowed lifecycle state transition (e.g. mutating a terminal ADR under Invariant I3).
     #[error(
         "cannot {attempted_action} ADR '{id_or_path}' because its status is '{current_status}'"
     )]
@@ -51,14 +67,19 @@ pub enum LifecycleError {
         attempted_action: String,
         hint: String,
     },
+    /// Target proposal filename already exists on disk.
     #[error("ADR file already exists at '{path}'")]
     AlreadyExists { path: String },
+    /// Supersession operation would create a self-loop or cycle (`ADR009` / Invariant I2).
     #[error("supersession DAG error: {message}")]
     DagViolation { message: String },
+    /// Computed numeric ID collides with an existing file (`ADR001` / Invariant I1).
     #[error("duplicate ADR ID collision '{numeric_id}' at '{path}'")]
     DuplicateId { numeric_id: String, path: String },
+    /// Underlying `git` CLI error during branch/stage/commit automation.
     #[error(transparent)]
     Git(#[from] GitError),
+    /// Caller supplied invalid or incomplete arguments (exit code `2`).
     #[error("{message}")]
     InvalidInput { message: String, hint: String },
 }
@@ -76,6 +97,7 @@ fn simple_diag(code: &str, file_path: Option<String>, message: String, hint: &st
 }
 
 impl LifecycleError {
+    /// Maps lifecycle errors to CLI exit codes (`1` for rule/state violations, `2` for usage/I/O).
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Parse(p) => p.exit_code(),
@@ -92,6 +114,7 @@ impl LifecycleError {
         }
     }
 
+    /// Converts this error into an actionable [`Diagnostic`] for `--json` envelopes.
     pub fn to_diagnostic(&self) -> Diagnostic {
         match self {
             Self::Parse(p) => p.to_diagnostic(),
@@ -153,6 +176,7 @@ impl LifecycleError {
     }
 }
 
+/// Optional structured draft payload accepted by [`propose_adr`] (`--from-json` / MCP).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct DraftInput {
@@ -284,6 +308,8 @@ fn legacy_template_v1() -> &'static str {
     "# [short title of solved problem and solution]\n\n* Status: proposed\n* Deciders: [list everyone involved in the decision]\n* Date: YYYY-MM-DD\n\n## Context and Problem Statement\n\n[Describe the context and problem statement.]\n\n## Decision Outcome\n\nChosen option: \"[option 1]\", because [justification].\n"
 }
 
+/// Initializes `<records_dir>`, `0000-record-architecture-decisions.md` (if absent),
+/// `index.md`, and either `.adr.toml` (Format v2) or `template.md` (Format v1).
 pub fn init_repo(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -380,6 +406,8 @@ pub fn init_repo(
     })
 }
 
+// Infers Format v1 when existing records are all MADR 2.1.2, `template.md` exists,
+// or config originated from a legacy `.adr` / `.git/config` INI file.
 fn infer_repo_format(
     repo_root: &Path,
     records_dir: &Path,
@@ -406,6 +434,9 @@ fn infer_repo_format(
     FormatVersion::V2Frontmatter
 }
 
+/// Renders and creates a new `proposed` ADR (`XXXX-<slug>.md` or sequential `NNNN-<slug>.md`).
+///
+/// Refreshes `index.md` automatically if one already exists in `<records_dir>`.
 pub fn propose_adr(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -509,6 +540,10 @@ fn resolve_sole_proposed_path(
     }
 }
 
+/// Promotes a `proposed` ADR to `accepted` or `rejected` and assigns a 4-digit numeric ID.
+///
+/// If `target` is `None`, automatically selects the sole `proposed` / `XXXX-` record
+/// (`pyadr` parity) or returns [`LifecycleError::NoProposedAdr`] / [`LifecycleError::AmbiguousProposedAdr`].
 pub fn transition_proposed(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -563,6 +598,8 @@ pub fn transition_proposed(
         ..Default::default()
     };
     let updated = apply_patch(&raw, rec.format_version, &patch)?;
+    // Write the numbered destination first, then unlink `XXXX-<slug>.md` so a crash
+    // or disk error never leaves both files missing.
     let mut affected = vec![atomic_write_rel(repo_root, &dest_path, &updated)?];
     let mut removed = Vec::new();
     if dest_path != src_path {
@@ -599,6 +636,7 @@ pub fn transition_proposed(
     })
 }
 
+/// Transitions an `accepted` ADR to terminal `deprecated` status (`Invariant I3`).
 pub fn deprecate_adr(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -651,6 +689,11 @@ pub fn deprecate_adr(
     })
 }
 
+/// Atomically marks `old_target` as `superseded` by `new_target` with reciprocal
+/// `superseded_by` / `supersedes` links (`Invariant I2`).
+///
+/// Validates both states and checks [`SupersessionGraph::validate_new_edge`] before
+/// staging temp files for both records, ensuring cycle or I/O failures leave disk untouched.
 pub fn supersede_adr(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -707,6 +750,7 @@ pub fn supersede_adr(
         (assigned, dest)
     };
 
+    // Reject self-loops, existing graph cycles, and reverse edges before any disk writes.
     SupersessionGraph::from_records(&all_records)
         .validate_new_edge(&old_id, &new_id)
         .map_err(|message| LifecycleError::DagViolation { message })?;
@@ -795,6 +839,7 @@ pub fn supersede_adr(
     })
 }
 
+/// Renders `<records_dir>/index.md` in memory without writing to disk.
 pub fn render_index_preview(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -812,6 +857,7 @@ pub fn render_index_preview(
     Ok(index::render_index_markdown(&records, include_mermaid))
 }
 
+/// Regenerates `<records_dir>/index.md` and wraps the result in a [`LifecycleReport`].
 pub fn build_index_report(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -833,6 +879,10 @@ pub fn build_index_report(
     })
 }
 
+/// Renames ADR files whose filename slugs drifted from `# <Title>` (`ADR002` auto-fix).
+///
+/// Pre-computes all target paths first so duplicate numeric IDs fail cleanly before
+/// any file on disk is moved.
 pub fn sync_filenames(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -898,6 +948,10 @@ pub fn sync_filenames(
     })
 }
 
+/// Converts Format v1 (`MADR 2.1.2`) ADR files into Format v2 YAML frontmatter in-place.
+///
+/// When `dry_run` is `true`, planned file migrations are reported in `output` without
+/// mutating ADR files or refreshing `index.md`.
 pub fn migrate_records(
     repo_root: &Path,
     cfg: &ResolvedConfig,

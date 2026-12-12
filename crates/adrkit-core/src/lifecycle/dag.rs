@@ -1,15 +1,23 @@
+//! Supersession Directed Acyclic Graph (DAG) builder and cycle detector (`Invariant I2`).
+//!
+//! Edges point from successor to predecessor (`new_id -> old_id`, meaning
+//! "`new_id` supersedes `old_id`"). Merging both `supersedes` and `superseded_by`
+//! fields catches asymmetric or partially edited links during cycle checks.
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::models::AdrRecord;
 
+/// Directed graph of ADR supersession relationships.
 #[derive(Debug, Default)]
 pub struct SupersessionGraph {
     nodes: BTreeSet<String>,
-    /// Directed edge `successor_id -> predecessor_id`
+    /// Directed edge `successor_id -> predecessor_id`.
     edges: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl SupersessionGraph {
+    /// Projects all numbered ADRs and their `supersedes` / `superseded_by` links into a graph.
     pub fn from_records(records: &[AdrRecord]) -> Self {
         let mut graph = Self::default();
         for rec in records {
@@ -37,6 +45,7 @@ impl SupersessionGraph {
         graph
     }
 
+    /// Returns `true` if `target` is reachable from `start` via breadth-first search.
     pub fn is_reachable(&self, start: &str, target: &str) -> bool {
         if start == target {
             return true;
@@ -61,6 +70,8 @@ impl SupersessionGraph {
         false
     }
 
+    /// Detects any existing cycles in the graph via 3-color DFS (`0` = unvisited,
+    /// `1` = on active recursion stack, `2` = fully explored).
     pub fn find_cycles(&self) -> Vec<String> {
         let mut state: BTreeMap<String, u8> = BTreeMap::new();
         let mut stack = Vec::new();
@@ -102,7 +113,10 @@ impl SupersessionGraph {
         state.insert(node.to_string(), 2);
     }
 
-    /// Validates adding directed edge `new_id -> old_id` (new supersedes old).
+    /// Validates adding directed edge `new_id -> old_id` (`new_id` supersedes `old_id`).
+    ///
+    /// Rejects self-loops, pre-existing repository cycles, and any edge where `new_id`
+    /// is already reachable from `old_id` (which would close a cycle).
     pub fn validate_new_edge(&self, old_id: &str, new_id: &str) -> Result<(), String> {
         if old_id == new_id {
             return Err(format!("ADR '{old_id}' cannot supersede itself."));

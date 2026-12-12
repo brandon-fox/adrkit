@@ -1,16 +1,31 @@
+//! Canonical domain types, CLI JSON envelopes, and built-in catalogs.
+//!
+//! All types in this module serialize directly to the Draft 2020-12 JSON Schemas
+//! stored under `schemas/` and validated by `crates/adrkit-cli/tests/sdd_contracts.rs`.
+
 use serde::{Deserialize, Serialize};
 
+/// Lifecycle state of an Architecture Decision Record (`ADR`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AdrStatus {
+    /// Draft decision open for review (`XXXX-<slug>.md` under `draft-xxxx`).
     Proposed,
+    /// Active governing decision (`NNNN-<slug>.md`).
     Accepted,
+    /// Terminal declined proposal (`NNNN-<slug>.md`).
     Rejected,
+    /// Terminal retired decision no longer recommended for new code.
     Deprecated,
+    /// Terminal replaced decision pointing to its successor via `superseded_by`.
     Superseded,
 }
 
 impl AdrStatus {
+    /// Parses a case-insensitive status token from Markdown, CLI flags, or MCP params.
+    ///
+    /// Accepts `"approved"` as an alias for `Accepted` and tolerates the common
+    /// historical misspelling `"superceded"` found in legacy ADR corpora.
     pub fn parse_token(raw: &str) -> Option<Self> {
         let token = raw
             .trim()
@@ -26,6 +41,7 @@ impl AdrStatus {
         }
     }
 
+    /// Returns the canonical lowercase status label used in YAML and MADR bullets.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Proposed => "proposed",
@@ -37,22 +53,29 @@ impl AdrStatus {
     }
 }
 
+/// On-disk Markdown metadata format detected for an ADR file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FormatVersion {
+    /// Legacy `pyadr` / MADR 2.1.2 `* Status:` / `* Date:` bullet metadata.
     V1Madr2,
+    /// Modern YAML frontmatter (`--- ... ---`) followed by Markdown headings.
     V2Frontmatter,
 }
 
+/// Filename numbering scheme applied when creating new proposals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum IdStrategy {
+    /// Create drafts as `XXXX-<slug>.md` until promoted (prevents parallel PR collisions).
     #[default]
     DraftXxxx,
+    /// Immediately assign the next sequential 4-digit ID (`NNNN-<slug>.md`).
     Sequential,
 }
 
 impl IdStrategy {
+    /// Parses `"draft-xxxx"`, `"draft_xxxx"`, or `"sequential"` (case-insensitive).
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "draft-xxxx" | "draft_xxxx" => Some(Self::DraftXxxx),
@@ -62,27 +85,38 @@ impl IdStrategy {
     }
 }
 
+/// Highest-precedence source that configured `ResolvedConfig`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigSource {
+    /// `ADR_*` environment variables.
     Env,
+    /// Repository `.adr.toml`.
     Toml,
+    /// Repository `pyproject.toml` `[tool.adr]`.
     Pyproject,
+    /// Legacy `.adr` or `.git/config` INI section.
     LegacyIni,
+    /// Built-in fallback defaults.
     Default,
 }
 
+/// Active CLI entrypoint persona detected from `ADRKIT_INVOKED_AS` or `argv[0]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InvocationPersona {
+    /// Primary `adr` CLI surface.
     #[serde(rename = "adr")]
     Adr,
+    /// Drop-in `pyadr` compatibility persona.
     #[serde(rename = "pyadr")]
     Pyadr,
+    /// Drop-in `git-adr` workflow persona.
     #[serde(rename = "git-adr")]
     GitAdr,
 }
 
 impl InvocationPersona {
+    /// Returns the canonical persona binary name (`"adr"`, `"pyadr"`, or `"git-adr"`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Adr => "adr",
@@ -91,6 +125,7 @@ impl InvocationPersona {
         }
     }
 
+    /// Maps an executable stem or `ADRKIT_INVOKED_AS` value (stripping `.exe`) to a persona.
     pub fn from_name(name: &str) -> Self {
         let lower = name.trim().to_ascii_lowercase();
         let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
@@ -102,6 +137,9 @@ impl InvocationPersona {
     }
 }
 
+/// Normalized ADR metadata shared across Format v1 and Format v2 records.
+///
+/// Matches `schemas/adr-frontmatter.schema.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdrFrontmatter {
     pub status: AdrStatus,
@@ -132,6 +170,7 @@ fn default_archetype_name() -> String {
     "default".to_string()
 }
 
+/// Markdown heading section (`##`–`######`) extracted with 1-indexed line spans.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdrSection {
     pub heading_level: u8,
@@ -141,6 +180,7 @@ pub struct AdrSection {
     pub body_markdown: String,
 }
 
+/// Directed relationship edge declared by an ADR record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LinkRelation {
@@ -150,6 +190,7 @@ pub enum LinkRelation {
     Amends,
 }
 
+/// Individual cross-ADR relationship entry with its source line number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdrLink {
     pub target_numeric_id: String,
@@ -158,6 +199,7 @@ pub struct AdrLink {
     pub line_number: usize,
 }
 
+/// Full parsed representation of an ADR file (`schemas/adr-record.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdrRecord {
     pub adr_uid: String,
@@ -173,6 +215,7 @@ pub struct AdrRecord {
     pub content_sha256: String,
 }
 
+/// Diagnostic and audit severity levels mapped to SARIF and GitHub annotations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditSeverity {
@@ -181,6 +224,7 @@ pub enum AuditSeverity {
     Info,
 }
 
+/// Actionable structured error/warning entry embedded in [`CliEnvelope`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
     pub code: String,
@@ -192,6 +236,7 @@ pub struct Diagnostic {
     pub remediation_hint: Option<String>,
 }
 
+/// Universal `--json` output envelope (`schemas/cli-envelope.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CliEnvelope<T> {
     pub schema_version: String,
@@ -203,6 +248,7 @@ pub struct CliEnvelope<T> {
 }
 
 impl<T> CliEnvelope<T> {
+    /// Builds a successful `schema_version = "1.0"` envelope with `exit_code = 0`.
     pub fn success(command: impl Into<String>, data: T) -> Self {
         Self {
             schema_version: "1.0".to_string(),
@@ -214,6 +260,7 @@ impl<T> CliEnvelope<T> {
         }
     }
 
+    /// Builds a failed `schema_version = "1.0"` envelope carrying actionable diagnostics.
     pub fn failure(
         command: impl Into<String>,
         exit_code: i32,
@@ -230,6 +277,7 @@ impl<T> CliEnvelope<T> {
     }
 }
 
+/// Summary of an active `accepted` ADR returned by M4 `adr context` (`schemas/context-bundle.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActiveDecision {
     pub id: String,
@@ -244,6 +292,7 @@ pub struct ActiveDecision {
     pub key_consequences: Vec<String>,
 }
 
+/// Negative guardrail warning against following a `rejected`, `deprecated`, or `superseded` ADR (`Invariant I6`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DoNotFollowNotice {
     pub id: String,
@@ -254,6 +303,7 @@ pub struct DoNotFollowNotice {
     pub notice: String,
 }
 
+/// Token-budgeted context bundle returned by `adr context` (`schemas/context-bundle.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContextBundle {
     pub queried_paths: Vec<String>,
@@ -265,6 +315,7 @@ pub struct ContextBundle {
     pub do_not_follow: Vec<DoNotFollowNotice>,
 }
 
+/// Outcome report emitted by mutating lifecycle commands (`schemas/lifecycle-result.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LifecycleReport {
     pub action: String,
@@ -285,14 +336,19 @@ pub struct LifecycleReport {
     pub output: Option<String>,
 }
 
+/// Execution mode controlling which audit rules and draft gates apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditMode {
+    /// Standard full check (`ADR001`–`ADR011`, excluding `ADR006` draft blocker).
     Full,
+    /// Pre-merge CI gate (`ADR001`–`ADR011` including `ADR006` draft blocker).
     PreMerge,
+    /// Legacy `pyadr check-adr-repo` structural parity mode (permits `XXXX-` drafts).
     CompatPyadr,
 }
 
+/// Individual governance finding with exact 1-indexed source/ADR line locations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditFinding {
     pub rule_id: String,
@@ -306,6 +362,7 @@ pub struct AuditFinding {
     pub remediation_hint: String,
 }
 
+/// Aggregated repository audit payload (`schemas/audit-report.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditReport {
     pub mode: AuditMode,
@@ -319,6 +376,7 @@ pub struct AuditReport {
     pub findings: Vec<AuditFinding>,
 }
 
+/// Summary metadata for a resolved template archetype (`adr templates list|show`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchetypeDescriptor {
     pub name: String,
@@ -330,6 +388,7 @@ pub struct ArchetypeDescriptor {
     pub required_sections: Vec<String>,
 }
 
+/// Milestone implementation status advertised by `adr capabilities --json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommandStatus {
@@ -337,6 +396,7 @@ pub enum CommandStatus {
     Planned,
 }
 
+/// Single subcommand descriptor in [`CapabilitiesReport`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandDescriptor {
     pub name: String,
@@ -345,6 +405,7 @@ pub struct CommandDescriptor {
     pub summary: String,
 }
 
+/// Audit rule metadata exposed in `adr capabilities` and SARIF `driver.rules`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuleCatalogEntry {
     pub rule_id: String,
@@ -353,6 +414,7 @@ pub struct RuleCatalogEntry {
     pub description: String,
 }
 
+/// Serializable snapshot of `ResolvedConfig` included in `capabilities` and `config` output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedConfigSummary {
     pub repo_root: String,
@@ -368,6 +430,7 @@ pub struct ResolvedConfigSummary {
     pub base_branch: String,
 }
 
+/// Self-describing CLI discovery payload (`schemas/capabilities.schema.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapabilitiesReport {
     pub binary_name: String,
@@ -571,12 +634,14 @@ fn map_commands(rows: &[(&str, &str, &str)], status: CommandStatus) -> Vec<Comma
         .collect()
 }
 
+/// Returns the catalog of all implemented (`Ready`) and upcoming (`Planned`) CLI subcommands.
 pub fn builtin_command_catalog() -> Vec<CommandDescriptor> {
     let mut all = map_commands(READY_COMMANDS, CommandStatus::Ready);
     all.extend(map_commands(PLANNED_COMMANDS, CommandStatus::Planned));
     all
 }
 
+/// Returns metadata for all eleven built-in governance rules (`ADR001`–`ADR011`).
 pub fn builtin_rule_catalog() -> Vec<RuleCatalogEntry> {
     AUDIT_RULES
         .iter()
