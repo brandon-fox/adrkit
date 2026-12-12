@@ -192,7 +192,16 @@ fn inspect_and_list_conform_to_envelope_and_adr_record_schemas() {
     assert!(ok_list);
     validate_against_schema(&list_env, &envelope_schema, "$");
     let records = list_env["data"].as_array().expect("records array");
-    assert_eq!(records.len(), 6);
+    // Count ADR files on disk rather than hardcoding, so new dogfood ADRs don't break this test.
+    let expected = std::fs::read_dir(workspace_root().join("docs/adr"))
+        .expect("docs/adr")
+        .filter_map(Result::ok)
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.ends_with(".md") && name != "index.md"
+        })
+        .count();
+    assert_eq!(records.len(), expected);
     for (idx, rec) in records.iter().enumerate() {
         validate_against_schema(rec, &record_schema, &format!("$.data[{idx}]"));
     }

@@ -10,6 +10,7 @@
 mod commands_audit;
 mod commands_context;
 mod commands_lifecycle;
+mod commands_release;
 
 use std::collections::BTreeMap;
 use std::io::IsTerminal;
@@ -32,6 +33,7 @@ use commands_lifecycle::{
     run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
     run_transition, CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
 };
+use commands_release::{run_release, ReleaseAction};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -209,6 +211,12 @@ enum Commands {
         dry_run: bool,
     },
 
+    /// Read-only release readiness gates and bump recommendation (release-please owns the release)
+    Release {
+        #[command(subcommand)]
+        action: ReleaseAction,
+    },
+
     /// Audit repository ADRs against ADR001-ADR011 (alias: check-adr-repo)
     #[command(visible_alias = "check-adr-repo")]
     Audit {
@@ -283,6 +291,7 @@ impl Commands {
             Self::Sync => "sync",
             Self::Migrate { .. } => "migrate",
             Self::Audit { .. } => "audit",
+            Self::Release { .. } => "release",
             Self::PreMergeChecks => "pre-merge-checks",
             Self::Context { .. } => "context",
             Self::Commit { .. } => "commit",
@@ -378,7 +387,7 @@ fn run_schema(name: &str, json_mode: bool) -> ExitCode {
                 line_end: None,
                 message: format!("Unknown schema '{name}'."),
                 remediation_hint: Some(
-                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle, audit."
+                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle, audit, release."
                         .to_string(),
                 ),
             }],
@@ -785,6 +794,7 @@ fn main() -> ExitCode {
             dry_run,
             ..
         } => run_migrate(ctx, target.as_deref(), all, dry_run),
+        Commands::Release { action } => run_release(ctx, action),
         Commands::Audit {
             compat_pyadr,
             pre_merge,
