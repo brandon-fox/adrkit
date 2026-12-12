@@ -106,3 +106,12 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     Then the command exits with code 0
     When I invoke the binary as "pyadr" with args "check-adr-repo --no-interaction --quiet --verbose"
     Then the command exits with code 0
+
+  Scenario: Global options after helper title text are not treated as title words
+    Given an initialized git repository with branch "main"
+    When I invoke the binary as "pyadr" with args "helper title-lowercase 'Use Postgres' --quiet -v"
+    Then the command exits with code 0
+    And stdout equals line "use postgres"
+    When I invoke the binary as "pyadr" with args "helper title-slug Use Postgres -n --no-ansi"
+    Then the command exits with code 0
+    And stdout equals line "use-postgres"

@@ -282,7 +282,8 @@ enum Commands {
 
     /// Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filename)
     Helper {
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        /// Helper name and its words; global options anywhere are parsed as options
+        /// (put a leading-hyphen word after `--`)
         args: Vec<String>,
     },
 }
