@@ -40,8 +40,6 @@ pub enum McpError {
 
 #[derive(Debug, Deserialize)]
 struct RpcRequest {
-    #[allow(dead_code)]
-    jsonrpc: Option<String>,
     id: Option<Value>,
     method: String,
     #[serde(default)]

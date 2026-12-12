@@ -1,17 +1,5 @@
 # Architecture Decision Records
 
-```mermaid
-flowchart LR
-  ADR_0001["0001: Rust Multi-Call Binary and Zero-Dependency maturin Python Wheels"]
-  ADR_0002["0002: Adopt SDD, BDD, and TDD Verification Pyramid From Commit Zero"]
-  ADR_0003["0003: Agent-Native JSON Envelope, Scoped Guardrails, and Built-In Stdio MCP Server"]
-  ADR_0004["0004: Rename to adrkeep and Drop Bare adr Binary"]
-  ADR_0005["0005: Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec"]
-  ADR_0006["0006: MkDocs Material and Rustdoc Documentation Site"]
-  ADR_0007["0007: Read-Only Release Readiness Gates Alongside release-please"]
-  ADR_0008["0008: Scope v0.1 to the pyadr replacement core"]
-```
-
 ## Accepted Records
 
 - [0001 - Rust Multi-Call Binary and Zero-Dependency maturin Python Wheels](0001-rust-multi-call-binary-and-zero-dependency-maturin-python-wheels.md) (2026-12-11)
@@ -22,4 +10,3 @@ flowchart LR
 - [0006 - MkDocs Material and Rustdoc Documentation Site](0006-mkdocs-material-and-rustdoc-documentation-site.md) (2026-12-11)
 - [0007 - Read-Only Release Readiness Gates Alongside release-please](0007-read-only-release-readiness-gates-alongside-release-please.md) (2026-12-11)
 - [0008 - Scope v0.1 to the pyadr replacement core](0008-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
-
