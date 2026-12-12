@@ -285,3 +285,162 @@ mod tests {
         assert_eq!(report.error_count, 0);
     }
 }
+
+#[cfg(test)]
+mod rule_scenarios {
+    use super::*;
+    use crate::models::AuditSeverity;
+    use std::collections::BTreeMap;
+    use tempfile::TempDir;
+
+    fn adr(status: &str, extra: &str, title: &str) -> String {
+        format!(
+            "---\nstatus: {status}\ndate: 2026-01-01\n{extra}---\n\n# {title}\n\n## Context\n\nC.\n\n## Decision\n\nD.\n\n## Consequences\n\nQ.\n"
+        )
+    }
+
+    fn audit(files: &[(&str, String)], cfg_toml: &str) -> AuditReport {
+        let dir = TempDir::new().expect("tempdir");
+        let adr_dir = dir.path().join("docs/adr");
+        fs::create_dir_all(&adr_dir).expect("mkdir");
+        for (name, body) in files {
+            fs::write(adr_dir.join(name), body).expect("write");
+        }
+        fs::write(dir.path().join(".adr.toml"), cfg_toml).expect("cfg");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        run_audit(
+            dir.path(),
+            &cfg,
+            &AuditOptions {
+                today: Some(jiff::civil::date(2026, 12, 11)),
+                mode: AuditMode::PreMerge,
+                ..Default::default()
+            },
+        )
+        .expect("audit")
+    }
+
+    fn has(report: &AuditReport, rule: &str, needle: &str) -> bool {
+        report
+            .findings
+            .iter()
+            .any(|f| f.rule_id == rule && f.message.contains(needle))
+    }
+
+    #[test]
+    fn duplicate_ids_and_status_filename_mismatches() {
+        let r = audit(
+            &[
+                ("0001-alpha.md", adr("accepted", "", "Alpha")),
+                ("0001-beta.md", adr("accepted", "", "Beta")),
+                ("0002-gamma.md", adr("proposed", "", "Gamma")),
+                ("XXXX-delta.md", adr("accepted", "", "Delta")),
+            ],
+            "",
+        );
+        assert!(
+            has(&r, "ADR001", "Duplicate numeric ADR ID '0001'"),
+            "{r:#?}"
+        );
+        assert!(has(&r, "ADR002", "still has 'proposed' status"));
+        assert!(has(&r, "ADR002", "non-proposed status 'accepted'"));
+    }
+
+    #[test]
+    fn broken_asymmetric_and_invalid_supersession_links() {
+        let r = audit(
+            &[
+                (
+                    "0001-old.md",
+                    adr("superseded", "superseded_by: \"0002\"\n", "Old"),
+                ),
+                ("0002-new.md", adr("rejected", "", "New")),
+                (
+                    "0003-dangling.md",
+                    adr(
+                        "superseded",
+                        "superseded_by: \"0099\"\nsupersedes:\n  - \"0098\"\n",
+                        "Dangling",
+                    ),
+                ),
+            ],
+            "",
+        );
+        assert!(has(&r, "ADR009", "Asymmetric supersession"), "{r:#?}");
+        assert!(has(&r, "ADR009", "invalid status 'rejected'"));
+        assert!(has(&r, "ADR009", "unknown ADR '0099'"));
+        assert!(has(&r, "ADR009", "unknown ADR '0098'"));
+    }
+
+    #[test]
+    fn supersession_cycles_are_reported() {
+        let r = audit(
+            &[
+                (
+                    "0001-a.md",
+                    adr(
+                        "superseded",
+                        "superseded_by: \"0002\"\nsupersedes:\n  - \"0002\"\n",
+                        "A",
+                    ),
+                ),
+                (
+                    "0002-b.md",
+                    adr(
+                        "superseded",
+                        "superseded_by: \"0001\"\nsupersedes:\n  - \"0001\"\n",
+                        "B",
+                    ),
+                ),
+            ],
+            "",
+        );
+        assert!(has(&r, "ADR009", "Cyclic supersession"), "{r:#?}");
+    }
+
+    #[test]
+    fn unknown_archetype_and_strict_after_grandfathering() {
+        let r = audit(
+            &[
+                ("0001-old.md", adr("accepted", "archetype: nope\n", "Old")),
+                ("0002-new.md", adr("accepted", "archetype: nope\n", "New")),
+            ],
+            "[audit]\nenforce_strict_after_id = 1\n",
+        );
+        let unknown: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule_id == "ADR004" && f.message.contains("Unknown archetype"))
+            .collect();
+        assert_eq!(unknown.len(), 2, "{r:#?}");
+        assert!(unknown.iter().any(|f| f.is_grandfathered));
+        assert!(unknown.iter().any(|f| !f.is_grandfathered));
+
+        let r = audit(
+            &[("0001-old.md", adr("accepted", "archetype: nope\n", "Old"))],
+            "[audit]\nenforce_strict_after_date = \"2026-06-01\"\n",
+        );
+        assert!(r.findings.iter().all(|f| f.is_grandfathered), "{r:#?}");
+        assert_eq!(r.error_count, 0);
+    }
+
+    #[test]
+    fn stale_drafts_and_expired_review_dates() {
+        let r = audit(
+            &[
+                ("XXXX-stale.md", adr("proposed", "", "Stale")),
+                (
+                    "0001-review.md",
+                    adr("accepted", "review_after: 2026-06-01\n", "Review"),
+                ),
+            ],
+            "[audit]\nmax_proposed_age_days = 30\n",
+        );
+        assert!(has(&r, "ADR007", "open"), "{r:#?}");
+        assert!(r
+            .findings
+            .iter()
+            .any(|f| f.rule_id == "ADR008" && f.severity == AuditSeverity::Warning));
+        assert!(has(&r, "ADR006", ""));
+    }
+}

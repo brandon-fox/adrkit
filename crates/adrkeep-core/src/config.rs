@@ -945,3 +945,284 @@ mod tests {
         assert_eq!(repaired.records_dir, "docs/adr");
     }
 }
+
+#[cfg(test)]
+mod value_tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn load(dir: &Path) -> Result<ResolvedConfig, ConfigError> {
+        ResolvedConfig::load(dir, &BTreeMap::new())
+    }
+
+    #[test]
+    fn get_value_reports_every_known_key_and_rejects_unknown() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = load(dir.path()).expect("defaults");
+        for (key, want) in [
+            ("records_dir", Some("docs/adr")),
+            ("id-strategy", Some("draft-xxxx")),
+            ("default_archetype", Some("default")),
+            ("template_pack_dir", None),
+            ("base_branch", Some("main")),
+            ("target_branch", Some("main")),
+            ("enforce_strict_after_id", None),
+            ("strict_after_id", None),
+            ("enforce_strict_after_date", None),
+            ("strict_after_date", None),
+            ("max_proposed_age_days", Some("30")),
+            ("scan_code_refs", Some("true")),
+        ] {
+            assert_eq!(cfg.get_value(key).expect(key).as_deref(), want, "key {key}");
+        }
+        assert!(matches!(
+            cfg.get_value("nope"),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn set_toml_values_round_trip_through_load() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        for (key, val) in [
+            ("records_dir", "decisions"),
+            ("default_archetype", "legacy-madr2"),
+            ("template_pack_dir", "packs"),
+            ("target_branch", "trunk"),
+            ("id_strategy", "sequential"),
+            ("strict_after_id", "7"),
+            ("max_proposed_age_days", "45"),
+            ("scan_code_refs", "false"),
+            ("strict_after_date", "2026-01-01"),
+        ] {
+            ResolvedConfig::set_config_value(root, key, val, false).expect(key);
+        }
+        let cfg = load(root).expect("load");
+        assert_eq!(cfg.records_dir, "decisions");
+        assert_eq!(cfg.default_archetype, "legacy-madr2");
+        assert_eq!(cfg.template_pack_dir.as_deref(), Some("packs"));
+        assert_eq!(cfg.base_branch, "trunk");
+        assert_eq!(cfg.id_strategy, IdStrategy::Sequential);
+        assert_eq!(cfg.strict_after_id, Some(7));
+        assert_eq!(cfg.max_proposed_age_days, 45);
+        assert!(!cfg.scan_code_refs);
+        assert_eq!(cfg.strict_after_date.as_deref(), Some("2026-01-01"));
+        assert_eq!(cfg.config_source, ConfigSource::Toml);
+    }
+
+    #[test]
+    fn set_toml_writes_into_existing_adr_table() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join(".adr.toml"), "[adr]\nrecords_dir = \"a\"\n").expect("w");
+        ResolvedConfig::set_config_value(dir.path(), "base_branch", "dev", false).expect("set");
+        let raw = fs::read_to_string(dir.path().join(".adr.toml")).expect("r");
+        assert!(
+            raw.contains("[adr]") && raw.contains("base_branch = \"dev\""),
+            "{raw}"
+        );
+        assert_eq!(load(dir.path()).expect("load").base_branch, "dev");
+    }
+
+    #[test]
+    fn set_toml_rejects_invalid_values() {
+        let dir = TempDir::new().expect("tempdir");
+        for (key, val) in [
+            ("records_dir", " "),
+            ("default_archetype", ""),
+            ("target_branch", ""),
+            ("id_strategy", "random"),
+            ("strict_after_id", "x"),
+            ("strict_after_id", "-1"),
+            ("max_proposed_age_days", "y"),
+            ("max_proposed_age_days", "0"),
+            ("scan_code_refs", "maybe"),
+            ("strict_after_date", ""),
+            ("unknown_key", "v"),
+        ] {
+            assert!(
+                matches!(
+                    ResolvedConfig::set_config_value(dir.path(), key, val, false),
+                    Err(ConfigError::InvalidValue { .. })
+                ),
+                "{key}={val:?} should be rejected"
+            );
+        }
+        assert!(!dir.path().join(".adr.toml").exists());
+    }
+
+    #[test]
+    fn set_toml_rejects_unparseable_existing_file() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(dir.path().join(".adr.toml"), "not = [valid").expect("w");
+        assert!(matches!(
+            ResolvedConfig::set_config_value(dir.path(), "base_branch", "x", false),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn set_legacy_ini_values_and_rejections() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        fs::write(
+            root.join(".adr"),
+            "[other]\nk = v\n[adr]\nrecords-dir = old\n[tail]\n",
+        )
+        .expect("w");
+        ResolvedConfig::set_config_value(root, "records_dir", "new", true).expect("records");
+        ResolvedConfig::set_config_value(root, "target_branch", "trunk", true).expect("branch");
+        ResolvedConfig::set_config_value(root, "id_strategy", "sequential", true).expect("id");
+        let raw = fs::read_to_string(root.join(".adr")).expect("r");
+        assert!(raw.contains("records-dir = new"), "{raw}");
+        assert!(raw.contains("base-branch = trunk"), "{raw}");
+        let cfg = load(root).expect("load");
+        assert_eq!(cfg.records_dir, "new");
+        assert_eq!(cfg.base_branch, "trunk");
+        assert_eq!(cfg.id_strategy, IdStrategy::Sequential);
+        assert_eq!(cfg.config_source, ConfigSource::LegacyIni);
+
+        for (key, val) in [
+            ("records_dir", ""),
+            ("base_branch", ""),
+            ("id_strategy", "nope"),
+            ("default_archetype", "x"),
+        ] {
+            assert!(
+                matches!(
+                    ResolvedConfig::set_config_value(root, key, val, true),
+                    Err(ConfigError::InvalidValue { .. })
+                ),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn update_legacy_ini_text_appends_section_or_entry() {
+        assert_eq!(
+            update_legacy_ini_text("[x]\na = 1", "records-dir", "d"),
+            "[x]\na = 1\n\n[adr]\nrecords-dir = d\n"
+        );
+        assert_eq!(
+            update_legacy_ini_text("", "records-dir", "d"),
+            "[adr]\nrecords-dir = d\n"
+        );
+        assert_eq!(
+            update_legacy_ini_text("[adr]\n", "base-branch", "b"),
+            "[adr]\nbase-branch = b\n"
+        );
+    }
+
+    #[test]
+    fn pyproject_and_adr_toml_layouts_are_read() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        fs::write(
+            root.join("pyproject.toml"),
+            "[tool.adr]\nrecords-dir = \"py\"\nid_strategy = \"sequential\"\ndefault_archetype = \"legacy-madr2\"\ntemplate_pack_dir = \"tp\"\nbase_branch = \"b\"\n[tool.adr.audit]\nenforce_strict_after_id = 3\nenforce_strict_after_date = \"2025-01-01\"\nmax_proposed_age_days = 0\nscan_code_refs = false\n",
+        )
+        .expect("w");
+        let cfg = load(root).expect("load");
+        assert_eq!(cfg.config_source, ConfigSource::Pyproject);
+        assert_eq!(cfg.records_dir, "py");
+        assert_eq!(cfg.template_pack_dir.as_deref(), Some("tp"));
+        assert_eq!(cfg.strict_after_id, Some(3));
+        assert_eq!(cfg.max_proposed_age_days, 1, "clamped to at least one day");
+        assert!(!cfg.scan_code_refs);
+
+        for body in [
+            "[tool.adr]\nrecords_dir = \"t1\"\n",
+            "[adr]\nrecords_dir = \"t1\"\n",
+            "records_dir = \"t1\"\n",
+        ] {
+            fs::write(root.join(".adr.toml"), body).expect("w");
+            let cfg = load(root).expect(body);
+            assert_eq!(cfg.records_dir, "t1", "{body}");
+            assert_eq!(cfg.config_source, ConfigSource::Toml);
+        }
+        fs::write(root.join(".adr.toml"), "unrelated = 1\n").expect("w");
+        assert_eq!(
+            load(root).expect("load").config_source,
+            ConfigSource::Pyproject
+        );
+    }
+
+    #[test]
+    fn invalid_config_files_are_reported() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        fs::write(root.join("pyproject.toml"), "[tool.adr\n").expect("w");
+        assert!(matches!(load(root), Err(ConfigError::Toml { .. })));
+        fs::remove_file(root.join("pyproject.toml")).expect("rm");
+
+        fs::write(root.join(".adr.toml"), "id_strategy = \"bogus\"\n").expect("w");
+        assert!(matches!(load(root), Err(ConfigError::InvalidValue { .. })));
+        fs::write(root.join(".adr.toml"), "= broken").expect("w");
+        assert!(matches!(load(root), Err(ConfigError::Toml { .. })));
+        fs::remove_file(root.join(".adr.toml")).expect("rm");
+
+        fs::write(root.join(".adr"), "[adr]\nid-strategy = bogus\n").expect("w");
+        assert!(matches!(load(root), Err(ConfigError::InvalidValue { .. })));
+    }
+
+    #[test]
+    fn git_config_and_env_layers_apply() {
+        let dir = TempDir::new().expect("tempdir");
+        let root = dir.path();
+        fs::create_dir_all(root.join(".git")).expect("mkdir");
+        fs::write(
+            root.join(".git/config"),
+            "# comment\n; other\n[git-adr]\ntarget-branch = \"develop\"\nrecords_dir = 'gdocs'\n",
+        )
+        .expect("w");
+        let cfg = load(root).expect("load");
+        assert_eq!(cfg.base_branch, "develop");
+        assert_eq!(cfg.records_dir, "gdocs");
+        assert_eq!(cfg.config_source, ConfigSource::LegacyIni);
+
+        let env: BTreeMap<String, String> = [
+            ("ADR_RECORDS_DIR", "envdir"),
+            ("ADR_TEMPLATE_PACK_DIR", "envpack"),
+            ("ADR_DEFAULT_ARCHETYPE", "legacy-madr2"),
+            ("ADR_BASE_BRANCH", "envbranch"),
+            ("ADR_ID_STRATEGY", "sequential"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let cfg = ResolvedConfig::load(root, &env).expect("env");
+        assert_eq!(cfg.records_dir, "envdir");
+        assert_eq!(cfg.template_pack_dir.as_deref(), Some("envpack"));
+        assert_eq!(cfg.default_archetype, "legacy-madr2");
+        assert_eq!(cfg.base_branch, "envbranch");
+        assert_eq!(cfg.id_strategy, IdStrategy::Sequential);
+        assert_eq!(cfg.config_source, ConfigSource::Env);
+
+        let bad: BTreeMap<String, String> =
+            [("ADR_ID_STRATEGY".to_string(), "zzz".to_string())].into();
+        assert!(matches!(
+            ResolvedConfig::load(root, &bad),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+    }
+
+    #[test]
+    fn cli_override_validates_records_dir() {
+        let dir = TempDir::new().expect("tempdir");
+        let mut cfg = load(dir.path()).expect("load");
+        assert!(matches!(
+            cfg.apply_cli_overrides(Some("  ")),
+            Err(ConfigError::InvalidValue { .. })
+        ));
+        assert!(matches!(
+            cfg.apply_cli_overrides(Some("../escape")),
+            Err(ConfigError::RecordsDirOutsideRepo { .. })
+        ));
+        cfg.apply_cli_overrides(Some(" adrs ")).expect("ok");
+        assert_eq!(cfg.records_dir, "adrs");
+        assert_eq!(cfg.config_source, ConfigSource::Cli);
+        cfg.apply_cli_overrides(None).expect("none");
+        cfg.validate().expect("valid");
+    }
+}
