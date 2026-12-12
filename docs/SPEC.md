@@ -118,7 +118,7 @@ To avoid bundling three full copies of the CLI inside a wheel, `adrkeep` houses 
 | **Serialization** | `serde`, `serde_json`, `serde_yaml`, `toml` | Typed parsing for `.adr.toml`, `pyproject.toml`, YAML frontmatter, `schema.yaml`, JSON envelopes, and SARIF. |
 | **Templating** | `minijinja` | Exact Jinja2 template syntax in pure Rust with safe default sandboxing (no arbitrary code execution). |
 | **Markdown AST + Offsets** | `pulldown-cmark` | Streaming CommonMark parser with exact byte offsets mapped to 1-indexed `line_start`/`line_end` for diagnostics. |
-| **Fast Repo Walking** | `ignore`, `globset` | `ripgrep`'s `.gitignore`-aware parallel walker + compiled DFA glob matcher for `ADR010`/`ADR011` and `adr context`. |
+| **Fast Repo Walking** | `ignore`, `globset` | `ripgrep`'s `.gitignore`-aware parallel walker + compiled DFA glob matcher for `ADR010`/`ADR011` and `adrkeep context`. |
 | **Dates & Hashing** | `chrono` (`serde`), `sha2` | ISO-8601 date validation, `review_after` arithmetic, and deterministic SHA-256 content digests. |
 | **Git Operations** | `std::process::Command` | Hardened `git` CLI invocation with explicit `--` separators before user paths/refs (replaces `GitPython`/`libgit2`). |
 | **Error Typing** | `thiserror` | Strongly typed domain errors mapped cleanly to CLI exit codes and JSON diagnostics. |
@@ -270,7 +270,7 @@ flowchart LR
 
 1. Feature specifications (`specs/001-dual-parser.md`, etc.) and Draft 2020-12 JSON Schemas (`schemas/*.schema.json`) are committed *before* corresponding Rust code.
 2. `tests/contract/` runs an automated JSON Schema validator over captured outputs from `adrkeep --json`, `adrkeep audit --format sarif`, `adrkeep context --json`, and `adrkeep mcp` responses so breaking schema drift fails CI immediately.
-3. `adrkeep`'s own architectural decisions are stored in `docs/adr/` and checked via `cargo run -- audit --pre-merge`.
+3. `adrkeep`'s own architectural decisions are stored in `docs/adr/` and checked via `cargo run --bin adrkeep -- audit --pre-merge`.
 
 ### 4.2 BDD (Behavior-Driven Development)
 

@@ -8,17 +8,17 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 
 ## Current Status & Capabilities
 
-### Available Today (Milestones M0–M2)
+### Available Today (Milestones M0–M4)
 
 * **Fast & Portable Single Static Binary (`< 5 MB`):** Multi-call dispatch (`adrkeep`, `pyadr`, `git-adr`) via one stripped Rust binary—no `GitPython`, no `cleo`, no `libgit2-sys`, and no Python version ceiling.
-* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate`, `commit`, `helper`, `config [get|set|list]`, and baseline audits (`ADR001`, `ADR002`, `ADR003`, `ADR006`, `ADR009`) including `pyadr check-adr-repo` and `git-adr pre-merge-checks`.
-* **Agent-Native Foundation:** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, `adrkeep schema <name>`, and built-in stdio JSON-RPC 2.0 `adrkeep mcp` server.
+* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate` (including `--dry-run`), `commit`, `helper`, `config [get|set|list]`, `pyadr check-adr-repo`, and `git-adr pre-merge-checks`.
+* **Sandboxed Templates & Full Audit Engine (M3):** 3-tier `minijinja` archetypes + `schema.yaml` contracts (`templates list`/`show`, `propose --type`), grandfathering watermarks, `ADR001`–`ADR011` parallel audits (`--fix`, `--pre-merge`, `--deny-warnings`), and `text`, `json`, `sarif` (v2.1.0), and `github` annotation reporters.
+* **Agent-Native Surface & Stdio MCP (M4):** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, `adrkeep schema <name>`, token-budgeted `adrkeep context` with `do_not_follow` guardrails, built-in 12-tool/resource/prompt stdio `adrkeep mcp` server, and idempotent `adrkeep init --agents` / `adrkeep init --mcp`.
 * **SDD + BDD + TDD Verified:** Contracts (`schemas/*.schema.json` + `specs/*.md`), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks.
 
-### Planned (Milestones M3–M4)
+### Next (Milestone M5)
 
-* **M3 — Sandboxed Templates & Full Audit Engine:** 3-tier `minijinja` archetypes + `schema.yaml` contracts, grandfathering watermarks, `ADR004`–`ADR011` (`--format sarif` and `--format github`).
-* **M4 — Scoped Agent Context & Repo Bootstrapper:** Token-budgeted `adrkeep context` / `adr_context_for_paths` with `do_not_follow` negative guardrails and `adrkeep init --agents`.
+* **M5 — Release Distribution & Fleet Tooling:** Automated cross-platform `maturin` wheel release matrix (`manylinux`, macOS, Windows), stripped `< 5 MB` artifact publishing, and `adrkeep fleet-summarize` aggregation.
 
 ---
 
