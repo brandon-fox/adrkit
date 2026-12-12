@@ -58,7 +58,7 @@ For a complete end-to-end command trace, module breakdown, and step-by-step exte
 
 Per [`AGENTS.md`](./AGENTS.md) and [ADR-0002](./docs/adr/0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md):
 
-1. **SDD First:** Author or update the specification in [`specs/`](./specs) and Draft 2020-12 JSON Schema in [`schemas/`](./schemas) before writing Rust code.
+1. **SDD First:** Propose a behavioral delta in [`openspec/changes/`](./openspec/changes) against the living capability spec in [`openspec/specs/<capability>/spec.md`](./openspec/specs), and update the Draft 2020-12 JSON Schema in [`schemas/`](./schemas) before writing Rust code.
 2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and step handlers in [`bdd.rs`](./crates/adrkeep-cli/tests/bdd.rs).
 3. **TDD Third:** Write failing unit/`proptest` tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 

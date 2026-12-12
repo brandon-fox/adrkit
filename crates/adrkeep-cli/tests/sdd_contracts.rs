@@ -507,6 +507,7 @@ fn openspec_living_specs_conform_to_structure_and_context_budget() {
         "templates-and-audit",
         "agent-context-mcp",
         "packaging-and-compat",
+        "release-readiness-gates",
     ] {
         let path = root.join("openspec/specs").join(cap).join("spec.md");
         let raw = std::fs::read_to_string(&path)

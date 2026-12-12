@@ -22,6 +22,6 @@ body:
     attributes:
       label: Likely impact
       options:
-        - label: Needs a spec delta (openspec/ or specs/)
+        - label: Needs a spec delta (openspec/)
         - label: Changes a JSON Schema contract (schemas/)
         - label: Needs an architectural decision (docs/adr/)

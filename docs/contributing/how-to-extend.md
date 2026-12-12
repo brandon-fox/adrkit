@@ -9,7 +9,7 @@ This guide shows how to add common capabilities while honoring `adrkeep`'s **SDD
 Suppose you want to introduce `ADR012`:
 
 1. **SDD First:**
-   * Document `ADR012`, its default severity, grandfathering behavior, and remediation hint in [`specs/003-audit-engine.md`](https://github.com/brandon-fox/adrkeep/blob/main/specs/003-audit-engine.md).
+   * Document `ADR012`, its default severity, grandfathering behavior, and remediation hint in [`openspec/specs/templates-and-audit/spec.md`](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/templates-and-audit/spec.md) (via an `openspec/changes/` delta).
 2. **BDD Second:**
    * Add a scenario in [`tests/features/m3_templates_and_reporters.feature`](https://github.com/brandon-fox/adrkeep/blob/main/tests/features/m3_templates_and_reporters.feature) (or a dedicated `.feature` file) exercising `--format json` and `--format sarif`.
    * Re-use or extend step definitions in [`tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
@@ -30,7 +30,7 @@ Suppose you want to introduce `ADR012`:
 ## Recipe 2: Add a Built-In Archetype (Tier 3)
 
 1. **SDD + BDD:**
-   * Document the archetype in [`specs/003-audit-engine.md`](https://github.com/brandon-fox/adrkeep/blob/main/specs/003-audit-engine.md) and add a BDD scenario testing `adrkeep templates show <name>`, `adrkeep propose --type <name>`, and `ADR004` enforcement.
+   * Document the archetype in [`openspec/specs/templates-and-audit/spec.md`](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/templates-and-audit/spec.md) (via an `openspec/changes/` delta) and add a BDD scenario testing `adrkeep templates show <name>`, `adrkeep propose --type <name>`, and `ADR004` enforcement.
 2. **TDD:**
    * Add a `TPL_<NAME>` template constant and `BuiltinArchetype` entry in `crates/adrkeep-core/src/templates/builtins.rs` (specify `required_frontmatter`, `max_ttl_days`, and `required_sections`).
    * Update the built-in count assertions in `templates/mod.rs` and `adrkeep-mcp/src/lib.rs` unit tests so every built-in renders and reparses cleanly.
