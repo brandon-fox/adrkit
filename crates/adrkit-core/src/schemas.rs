@@ -7,6 +7,7 @@ pub enum SchemaKind {
     Context,
     Capabilities,
     Record,
+    Lifecycle,
 }
 
 impl SchemaKind {
@@ -17,6 +18,7 @@ impl SchemaKind {
             "context" | "context-bundle" => Some(Self::Context),
             "capabilities" => Some(Self::Capabilities),
             "record" | "adr-record" => Some(Self::Record),
+            "lifecycle" | "lifecycle-result" => Some(Self::Lifecycle),
             _ => None,
         }
     }
@@ -28,6 +30,7 @@ impl SchemaKind {
             Self::Context => include_str!("../../../schemas/context-bundle.schema.json"),
             Self::Capabilities => include_str!("../../../schemas/capabilities.schema.json"),
             Self::Record => include_str!("../../../schemas/adr-record.schema.json"),
+            Self::Lifecycle => include_str!("../../../schemas/lifecycle-result.schema.json"),
         }
     }
 
@@ -48,6 +51,7 @@ mod tests {
             SchemaKind::Context,
             SchemaKind::Capabilities,
             SchemaKind::Record,
+            SchemaKind::Lifecycle,
         ] {
             let parsed = kind.to_value().expect("schema JSON parses cleanly");
             assert_eq!(

@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod commands_lifecycle;
+
 use std::collections::BTreeMap;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -13,6 +15,12 @@ use adrkit_core::models::{
 use adrkit_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use adrkit_core::schemas::SchemaKind;
 use clap::{Parser, Subcommand};
+
+use commands_lifecycle::{
+    emit_config_error, emit_diagnostics, print_json_envelope, run_baseline_audit_cmd, run_commit,
+    run_deprecate, run_helper, run_index, run_init, run_migrate, run_propose, run_supersede,
+    run_sync, run_transition, CmdContext, GitOpts, GitStageCommitArgs,
+};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -42,7 +50,7 @@ enum Commands {
     /// Discover CLI commands, audit rules, and resolved configuration
     Capabilities,
 
-    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record)
+    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle)
     Schema {
         /// Schema target name
         name: String,
@@ -67,61 +75,109 @@ enum Commands {
     /// Run built-in JSON-RPC 2.0 MCP server over stdio
     Mcp,
 
-    /// Initialize an ADR repository directory (Milestone M2)
-    Init,
+    /// Initialize an ADR repository directory (Format v2 by default; v1 for pyadr/git-adr unless .adr.toml exists)
+    Init {
+        /// Initial ADR format (v2 or v1)
+        #[arg(long)]
+        format: Option<String>,
+    },
 
-    /// Propose a new ADR draft (Milestone M2)
+    /// Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)
     #[command(visible_alias = "new")]
     Propose {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// ADR title words (or supply `title` via --from-json)
+        title: Vec<String>,
+        /// Optional JSON draft payload containing title/context/decision/owners/affects
+        #[arg(long)]
+        from_json: Option<PathBuf>,
+        /// Create a new git branch `adr/propose-<slug>`
+        #[arg(long)]
+        branch: bool,
+        /// Skip automatic branch creation (for git-adr persona)
+        #[arg(long)]
+        no_branch: bool,
+        #[command(flatten)]
+        git: GitStageCommitArgs,
     },
 
-    /// Accept a proposed ADR (Milestone M2)
+    /// Accept a proposed ADR and assign its sequential numeric ID
     Accept {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
+        target: Option<String>,
+        #[command(flatten)]
+        git: GitStageCommitArgs,
     },
 
-    /// Reject a proposed ADR (Milestone M2)
+    /// Reject a proposed ADR and assign its sequential numeric ID
     Reject {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
+        target: Option<String>,
+        #[command(flatten)]
+        git: GitStageCommitArgs,
     },
 
-    /// Deprecate an accepted ADR (Milestone M2)
+    /// Deprecate an accepted ADR with date and optional reason
     Deprecate {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Target ADR ID, stem, or path
+        target: String,
+        /// Deprecation reason recorded in metadata
+        #[arg(long)]
+        reason: Option<String>,
+        #[command(flatten)]
+        git: GitStageCommitArgs,
     },
 
-    /// Atomically supersede an accepted ADR with a replacement (Milestone M2)
+    /// Atomically supersede an accepted ADR with bidirectional DAG validation
     Supersede {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Existing accepted ADR ID or path to supersede
+        old_target: String,
+        /// Replacement ADR ID or path (accepted, or proposed with --accept)
+        new_target: String,
+        /// Promote a proposed replacement ADR to accepted in the same transaction
+        #[arg(long)]
+        accept: bool,
+        #[command(flatten)]
+        git: GitStageCommitArgs,
     },
 
-    /// Regenerate ADR index.md (Milestone M2)
+    /// Regenerate ADR index.md across all statuses (alias: toc)
     #[command(visible_alias = "toc")]
-    Index,
+    Index {
+        /// Include a Mermaid flowchart lineage graph
+        #[arg(long)]
+        mermaid: bool,
+    },
 
-    /// Synchronize ADR filenames with titles (Milestone M2)
+    /// Synchronize ADR filenames with their # Title heading slug
     Sync,
 
-    /// Migrate Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter (Milestone M2)
+    /// Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
     Migrate {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Target ADR ID, stem, or path
+        target: Option<String>,
+        /// Migrate all Format v1 ADRs in records_dir
+        #[arg(long)]
+        all: bool,
+        /// Convert records to Format v2 YAML frontmatter (default)
+        #[arg(long)]
+        to_v2: bool,
     },
 
-    /// Audit repository ADRs against ADR001-ADR011 (Milestone M3)
+    /// Audit repository ADRs (baseline ADR001/ADR002/ADR003/ADR006/ADR009 in M2; full ADR001-ADR011 in M3)
     #[command(visible_alias = "check-adr-repo")]
     Audit {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
+        #[arg(long)]
+        compat_pyadr: bool,
+        /// Fail on proposed / XXXX- draft ADRs (ADR006)
+        #[arg(long)]
+        pre_merge: bool,
+        /// Output format (text or json; sarif/github arrive in M3)
+        #[arg(long, default_value = "text")]
+        format: String,
     },
 
-    /// Legacy git-adr pre-merge ADR gate (Milestone M3)
+    /// Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
     #[command(name = "pre-merge-checks")]
     PreMergeChecks,
 
@@ -131,17 +187,49 @@ enum Commands {
         args: Vec<String>,
     },
 
-    /// Legacy git-adr standardized ADR commit helper (Milestone M2)
+    /// Stage and commit ADR files with a standardized git-adr commit message
     Commit {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// ADR action label (e.g. propose, accept, supersede)
+        action: String,
+        /// ADR file paths to stage and commit
+        paths: Vec<PathBuf>,
+        /// Override generated commit message
+        #[arg(long)]
+        message: Option<String>,
     },
 
-    /// Legacy pyadr/git-adr helper utilities (Milestone M2)
+    /// Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filename)
     Helper {
-        #[arg(trailing_var_arg = true)]
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+}
+
+impl Commands {
+    fn name_for_errors(&self) -> &'static str {
+        match self {
+            Self::Capabilities => "capabilities",
+            Self::Schema { .. } => "schema",
+            Self::Config => "config",
+            Self::Inspect { .. } => "inspect",
+            Self::List { .. } => "list",
+            Self::Mcp => "mcp",
+            Self::Init { .. } => "init",
+            Self::Propose { .. } => "propose",
+            Self::Accept { .. } => "accept",
+            Self::Reject { .. } => "reject",
+            Self::Deprecate { .. } => "deprecate",
+            Self::Supersede { .. } => "supersede",
+            Self::Index { .. } => "index",
+            Self::Sync => "sync",
+            Self::Migrate { .. } => "migrate",
+            Self::Audit { .. } => "audit",
+            Self::PreMergeChecks => "pre-merge-checks",
+            Self::Context { .. } => "context",
+            Self::Commit { .. } => "commit",
+            Self::Helper { .. } => "helper",
+        }
+    }
 }
 
 fn detect_persona() -> InvocationPersona {
@@ -168,62 +256,6 @@ fn detect_non_interactive(flag: bool) -> bool {
     flag || !std::io::stdin().is_terminal() || is_truthy_env("CI") || is_truthy_env("ADR_AGENT")
 }
 
-fn print_json_envelope<T: serde::Serialize>(envelope: &CliEnvelope<T>) {
-    match serde_json::to_string_pretty(envelope) {
-        Ok(rendered) => println!("{rendered}"),
-        Err(err) => eprintln!("failed to serialize JSON output: {err}"),
-    }
-}
-
-fn emit_diagnostics(
-    command: &str,
-    exit_code: i32,
-    json_mode: bool,
-    diagnostics: Vec<Diagnostic>,
-) -> ExitCode {
-    if json_mode {
-        let env: CliEnvelope<serde_json::Value> =
-            CliEnvelope::failure(command, exit_code, diagnostics);
-        print_json_envelope(&env);
-    } else {
-        for diag in diagnostics {
-            match (diag.file_path, diag.line_start) {
-                (Some(path), Some(line)) => {
-                    eprintln!("error [{}] {path}:{line}: {}", diag.code, diag.message);
-                }
-                (Some(path), None) => {
-                    eprintln!("error [{}] {path}: {}", diag.code, diag.message);
-                }
-                _ => eprintln!("error [{}]: {}", diag.code, diag.message),
-            }
-        }
-    }
-    ExitCode::from(exit_code.clamp(1, 255) as u8)
-}
-
-fn emit_config_error(
-    command: &str,
-    json_mode: bool,
-    err: &adrkit_core::config::ConfigError,
-) -> ExitCode {
-    emit_diagnostics(
-        command,
-        2,
-        json_mode,
-        vec![Diagnostic {
-            code: "CONFIG_ERROR".to_string(),
-            severity: AuditSeverity::Error,
-            file_path: None,
-            line_start: None,
-            line_end: None,
-            message: err.to_string(),
-            remediation_hint: Some(
-                "Check .adr.toml, pyproject.toml [tool.adr], or .adr INI syntax.".to_string(),
-            ),
-        }],
-    )
-}
-
 fn emit_planned_stub(command: &str, milestone: &str, json_mode: bool) -> ExitCode {
     let msg = format!(
         "Command '{command}' is scheduled for Milestone {milestone} and is not yet implemented."
@@ -245,6 +277,98 @@ fn emit_planned_stub(command: &str, milestone: &str, json_mode: bool) -> ExitCod
             remediation_hint: Some(hint),
         }],
     )
+}
+
+fn run_capabilities(
+    cfg: &ResolvedConfig,
+    persona: InvocationPersona,
+    non_interactive: bool,
+    json_mode: bool,
+) -> ExitCode {
+    let report = CapabilitiesReport {
+        binary_name: "adrkit".to_string(),
+        invoked_as: persona,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        non_interactive,
+        supported_personas: vec![
+            InvocationPersona::Adr,
+            InvocationPersona::Pyadr,
+            InvocationPersona::GitAdr,
+        ],
+        supported_formats: vec![
+            "text".to_string(),
+            "json".to_string(),
+            "sarif".to_string(),
+            "github".to_string(),
+        ],
+        commands: builtin_command_catalog(),
+        audit_rules: builtin_rule_catalog(),
+        resolved_config: cfg.to_summary(),
+    };
+    if json_mode {
+        print_json_envelope(&CliEnvelope::success("capabilities", report));
+    } else {
+        println!(
+            "adrkit {} (invoked as '{}', records_dir='{}', source={:?})",
+            report.version,
+            report.invoked_as.as_str(),
+            report.resolved_config.records_dir,
+            report.resolved_config.config_source
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn run_schema(name: &str, json_mode: bool) -> ExitCode {
+    let Some(kind) = SchemaKind::parse(name) else {
+        return emit_diagnostics(
+            "schema",
+            2,
+            json_mode,
+            vec![Diagnostic {
+                code: "UNKNOWN_SCHEMA".to_string(),
+                severity: AuditSeverity::Error,
+                file_path: None,
+                line_start: None,
+                line_end: None,
+                message: format!("Unknown schema '{name}'."),
+                remediation_hint: Some(
+                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle."
+                        .to_string(),
+                ),
+            }],
+        );
+    };
+    if json_mode {
+        match kind.to_value() {
+            Ok(val) => print_json_envelope(&CliEnvelope::success("schema", val)),
+            Err(err) => {
+                eprintln!("internal schema error: {err}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        print!("{}", kind.raw_json());
+    }
+    ExitCode::SUCCESS
+}
+
+fn run_config(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
+    let summary = cfg.to_summary();
+    if json_mode {
+        print_json_envelope(&CliEnvelope::success("config", summary));
+    } else {
+        println!(
+            "repo_root = {}\nrecords_dir = {}\nconfig_source = {:?}\nid_strategy = {:?}\ndefault_archetype = {}\nbase_branch = {}",
+            summary.repo_root,
+            summary.records_dir,
+            summary.config_source,
+            summary.id_strategy,
+            summary.default_archetype,
+            summary.base_branch
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: bool) -> ExitCode {
@@ -384,133 +508,90 @@ fn main() -> ExitCode {
     let non_interactive = detect_non_interactive(cli.non_interactive);
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
 
-    match cli.command {
-        Commands::Capabilities => {
-            let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
-                Ok(c) => c,
-                Err(err) => return emit_config_error("capabilities", cli.json, &err),
-            };
-            let report = CapabilitiesReport {
-                binary_name: "adrkit".to_string(),
-                invoked_as: persona,
-                version: env!("CARGO_PKG_VERSION").to_string(),
-                non_interactive,
-                supported_personas: vec![
-                    InvocationPersona::Adr,
-                    InvocationPersona::Pyadr,
-                    InvocationPersona::GitAdr,
-                ],
-                supported_formats: vec![
-                    "text".to_string(),
-                    "json".to_string(),
-                    "sarif".to_string(),
-                    "github".to_string(),
-                ],
-                commands: builtin_command_catalog(),
-                audit_rules: builtin_rule_catalog(),
-                resolved_config: cfg.to_summary(),
-            };
-            if cli.json {
-                print_json_envelope(&CliEnvelope::success("capabilities", report));
-            } else {
-                println!(
-                    "adrkit {} (invoked as '{}', records_dir='{}', source={:?})",
-                    report.version,
-                    report.invoked_as.as_str(),
-                    report.resolved_config.records_dir,
-                    report.resolved_config.config_source
-                );
-            }
-            ExitCode::SUCCESS
-        }
-        Commands::Schema { name } => {
-            let Some(kind) = SchemaKind::parse(&name) else {
-                return emit_diagnostics(
-                    "schema",
-                    2,
-                    cli.json,
-                    vec![Diagnostic {
-                        code: "UNKNOWN_SCHEMA".to_string(),
-                        severity: AuditSeverity::Error,
-                        file_path: None,
-                        line_start: None,
-                        line_end: None,
-                        message: format!("Unknown schema '{name}'."),
-                        remediation_hint: Some(
-                            "Use one of: frontmatter, envelope, context, capabilities, record."
-                                .to_string(),
-                        ),
-                    }],
-                );
-            };
-            if cli.json {
-                match kind.to_value() {
-                    Ok(val) => print_json_envelope(&CliEnvelope::success("schema", val)),
-                    Err(err) => {
-                        eprintln!("internal schema error: {err}");
-                        return ExitCode::from(2);
-                    }
-                }
-            } else {
-                print!("{}", kind.raw_json());
-            }
-            ExitCode::SUCCESS
-        }
-        Commands::Config => {
-            let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
-                Ok(c) => c,
-                Err(err) => return emit_config_error("config", cli.json, &err),
-            };
-            let summary = cfg.to_summary();
-            if cli.json {
-                print_json_envelope(&CliEnvelope::success("config", summary));
-            } else {
-                println!(
-                    "repo_root = {}\nrecords_dir = {}\nconfig_source = {:?}\nid_strategy = {:?}\ndefault_archetype = {}\nbase_branch = {}",
-                    summary.repo_root,
-                    summary.records_dir,
-                    summary.config_source,
-                    summary.id_strategy,
-                    summary.default_archetype,
-                    summary.base_branch
-                );
-            }
-            ExitCode::SUCCESS
-        }
-        Commands::Inspect { target } => {
-            let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
-                Ok(c) => c,
-                Err(err) => return emit_config_error("inspect", cli.json, &err),
-            };
-            run_inspect(&cli.repo_root, &cfg, &target, cli.json)
-        }
-        Commands::List { status } => {
-            let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
-                Ok(c) => c,
-                Err(err) => return emit_config_error("list", cli.json, &err),
-            };
-            run_list(&cli.repo_root, &cfg, status.as_deref(), cli.json)
-        }
-        Commands::Mcp => match adrkit_mcp::run_stdio(cli.repo_root) {
+    if let Commands::Schema { ref name } = cli.command {
+        return run_schema(name, cli.json);
+    }
+    if let Commands::Mcp = cli.command {
+        return match adrkit_mcp::run_stdio(cli.repo_root) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("mcp server error: {err}");
                 ExitCode::from(2)
             }
-        },
-        Commands::Init => emit_planned_stub("init", "M2", cli.json),
-        Commands::Propose { .. } => emit_planned_stub("propose", "M2", cli.json),
-        Commands::Accept { .. } => emit_planned_stub("accept", "M2", cli.json),
-        Commands::Reject { .. } => emit_planned_stub("reject", "M2", cli.json),
-        Commands::Deprecate { .. } => emit_planned_stub("deprecate", "M2", cli.json),
-        Commands::Supersede { .. } => emit_planned_stub("supersede", "M2", cli.json),
-        Commands::Index => emit_planned_stub("index", "M2", cli.json),
-        Commands::Sync => emit_planned_stub("sync", "M2", cli.json),
-        Commands::Migrate { .. } => emit_planned_stub("migrate", "M2", cli.json),
-        Commands::Audit { .. } => emit_planned_stub("audit", "M3", cli.json),
-        Commands::PreMergeChecks => emit_planned_stub("pre-merge-checks", "M3", cli.json),
-        Commands::Context { .. } => emit_planned_stub("context", "M4", cli.json),
-        Commands::Commit { .. } => emit_planned_stub("commit", "M2", cli.json),
-        Commands::Helper { .. } => emit_planned_stub("helper", "M2", cli.json),
+        };
+    }
+    if let Commands::Context { .. } = cli.command {
+        return emit_planned_stub("context", "M4", cli.json);
+    }
+
+    let cmd_name = cli.command.name_for_errors();
+    let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
+        Ok(c) => c,
+        Err(err) => return emit_config_error(cmd_name, cli.json, &err),
+    };
+    let ctx = CmdContext {
+        repo_root: &cli.repo_root,
+        cfg: &cfg,
+        persona,
+        json_mode: cli.json,
+    };
+
+    match cli.command {
+        Commands::Capabilities => run_capabilities(&cfg, persona, non_interactive, cli.json),
+        Commands::Config => run_config(&cfg, cli.json),
+        Commands::Inspect { target } => run_inspect(&cli.repo_root, &cfg, &target, cli.json),
+        Commands::List { status } => run_list(&cli.repo_root, &cfg, status.as_deref(), cli.json),
+        Commands::Init { format } => run_init(ctx, format.as_deref()),
+        Commands::Propose {
+            title,
+            from_json,
+            branch,
+            no_branch,
+            git,
+        } => {
+            let opts = GitOpts {
+                branch,
+                no_branch,
+                ..git.into()
+            };
+            run_propose(ctx, &title, from_json.as_deref(), opts)
+        }
+        Commands::Accept { target, git } => {
+            run_transition(ctx, target.as_deref(), AdrStatus::Accepted, git.into())
+        }
+        Commands::Reject { target, git } => {
+            run_transition(ctx, target.as_deref(), AdrStatus::Rejected, git.into())
+        }
+        Commands::Deprecate {
+            target,
+            reason,
+            git,
+        } => run_deprecate(ctx, &target, reason.as_deref(), git.into()),
+        Commands::Supersede {
+            old_target,
+            new_target,
+            accept,
+            git,
+        } => run_supersede(ctx, &old_target, &new_target, accept, git.into()),
+        Commands::Index { mermaid } => run_index(ctx, mermaid),
+        Commands::Sync => run_sync(ctx),
+        Commands::Migrate { target, all, .. } => run_migrate(ctx, target.as_deref(), all),
+        Commands::Audit {
+            compat_pyadr,
+            pre_merge,
+            format,
+        } => {
+            let json_out = cli.json || format.eq_ignore_ascii_case("json");
+            let pre = pre_merge && !compat_pyadr && persona != InvocationPersona::Pyadr;
+            run_baseline_audit_cmd(ctx, "audit", pre, json_out)
+        }
+        Commands::PreMergeChecks => run_baseline_audit_cmd(ctx, "pre-merge-checks", true, cli.json),
+        Commands::Commit {
+            action,
+            paths,
+            message,
+        } => run_commit(ctx, &action, &paths, message.as_deref()),
+        Commands::Helper { args } => run_helper(ctx, &args),
+        Commands::Schema { .. } | Commands::Mcp | Commands::Context { .. } => unreachable!(),
     }
 }

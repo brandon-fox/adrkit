@@ -1,0 +1,501 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use adrkit_core::config::ResolvedConfig;
+use adrkit_core::git::GitClient;
+use adrkit_core::lifecycle::baseline_audit::run_baseline_audit;
+use adrkit_core::lifecycle::{
+    build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
+    sync_filenames, transition_proposed, DraftInput, LifecycleError,
+};
+use adrkit_core::models::{
+    AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
+    LifecycleReport,
+};
+use adrkit_core::slug::slugify;
+use clap::Args;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CmdContext<'a> {
+    pub(crate) repo_root: &'a Path,
+    pub(crate) cfg: &'a ResolvedConfig,
+    pub(crate) persona: InvocationPersona,
+    pub(crate) json_mode: bool,
+}
+
+#[derive(Debug, Clone, Copy, Args)]
+pub(crate) struct GitStageCommitArgs {
+    /// Stage changed/removed ADR files in git
+    #[arg(long)]
+    pub(crate) stage: bool,
+    /// Skip automatic git staging (for git-adr persona)
+    #[arg(long)]
+    pub(crate) no_stage: bool,
+    /// Create a standardized git commit for the ADR change
+    #[arg(long)]
+    pub(crate) commit: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GitOpts {
+    pub(crate) branch: bool,
+    pub(crate) no_branch: bool,
+    pub(crate) stage: bool,
+    pub(crate) no_stage: bool,
+    pub(crate) commit: bool,
+}
+
+impl From<GitStageCommitArgs> for GitOpts {
+    fn from(v: GitStageCommitArgs) -> Self {
+        Self {
+            branch: false,
+            no_branch: false,
+            stage: v.stage,
+            no_stage: v.no_stage,
+            commit: v.commit,
+        }
+    }
+}
+
+pub(crate) fn print_json_envelope<T: serde::Serialize>(envelope: &CliEnvelope<T>) {
+    match serde_json::to_string_pretty(envelope) {
+        Ok(rendered) => println!("{rendered}"),
+        Err(err) => eprintln!("failed to serialize JSON output: {err}"),
+    }
+}
+
+pub(crate) fn emit_diagnostics(
+    command: &str,
+    exit_code: i32,
+    json_mode: bool,
+    diagnostics: Vec<Diagnostic>,
+) -> ExitCode {
+    if json_mode {
+        let env: CliEnvelope<serde_json::Value> =
+            CliEnvelope::failure(command, exit_code, diagnostics);
+        print_json_envelope(&env);
+    } else {
+        for diag in diagnostics {
+            match (diag.file_path, diag.line_start) {
+                (Some(path), Some(line)) => {
+                    eprintln!("error [{}] {path}:{line}: {}", diag.code, diag.message);
+                }
+                (Some(path), None) => {
+                    eprintln!("error [{}] {path}: {}", diag.code, diag.message);
+                }
+                _ => eprintln!("error [{}]: {}", diag.code, diag.message),
+            }
+        }
+    }
+    ExitCode::from(exit_code.clamp(1, 255) as u8)
+}
+
+pub(crate) fn emit_config_error(
+    command: &str,
+    json_mode: bool,
+    err: &adrkit_core::config::ConfigError,
+) -> ExitCode {
+    emit_diagnostics(
+        command,
+        2,
+        json_mode,
+        vec![Diagnostic {
+            code: "CONFIG_ERROR".to_string(),
+            severity: AuditSeverity::Error,
+            file_path: None,
+            line_start: None,
+            line_end: None,
+            message: err.to_string(),
+            remediation_hint: Some(
+                "Check .adr.toml, pyproject.toml [tool.adr], .adr, or .git/config syntax."
+                    .to_string(),
+            ),
+        }],
+    )
+}
+
+fn emit_lifecycle_result(
+    command: &str,
+    json_mode: bool,
+    result: Result<LifecycleReport, LifecycleError>,
+) -> ExitCode {
+    match result {
+        Ok(rep) => {
+            if json_mode {
+                print_json_envelope(&CliEnvelope::success(command, rep));
+            } else if let Some(ref output) = rep.output {
+                println!("{output}");
+            } else if let Some(ref rec) = rep.primary_record {
+                let id_display = rec.numeric_id.as_deref().unwrap_or("XXXX");
+                println!(
+                    "{}: {id_display} ({}) -> {}",
+                    rep.action,
+                    rec.frontmatter.status.as_str(),
+                    rec.file_path
+                );
+            } else {
+                println!(
+                    "{}: {} file(s) updated",
+                    rep.action,
+                    rep.affected_files.len()
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => emit_diagnostics(
+            command,
+            err.exit_code(),
+            json_mode,
+            vec![err.to_diagnostic()],
+        ),
+    }
+}
+
+fn finish_git_lifecycle(
+    ctx: CmdContext<'_>,
+    command: &str,
+    opts: GitOpts,
+    is_propose: bool,
+    mut result: Result<LifecycleReport, LifecycleError>,
+) -> ExitCode {
+    if let Ok(ref mut rep) = result {
+        if let Err(err) = apply_git_workflow(ctx, opts, is_propose, rep) {
+            result = Err(err);
+        }
+    }
+    emit_lifecycle_result(command, ctx.json_mode, result)
+}
+
+fn apply_git_workflow(
+    ctx: CmdContext<'_>,
+    opts: GitOpts,
+    is_propose: bool,
+    report: &mut LifecycleReport,
+) -> Result<(), LifecycleError> {
+    let git = GitClient::new(ctx.repo_root);
+    if !git.is_inside_work_tree() {
+        return Ok(());
+    }
+
+    let should_branch =
+        is_propose && (ctx.persona == InvocationPersona::GitAdr || opts.branch) && !opts.no_branch;
+    if should_branch {
+        if let Some(ref rec) = report.primary_record {
+            let branch = format!("adr/propose-{}", rec.slug);
+            git.checkout_new_branch(&branch, Some(&ctx.cfg.base_branch))?;
+            report.git_branch = Some(branch);
+        }
+    }
+
+    let should_stage =
+        (ctx.persona == InvocationPersona::GitAdr || opts.stage || opts.commit) && !opts.no_stage;
+    if should_stage {
+        let targets: Vec<PathBuf> = report
+            .affected_files
+            .iter()
+            .chain(report.removed_files.iter())
+            .map(PathBuf::from)
+            .collect();
+        let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
+        git.stage_paths(&refs)?;
+    }
+
+    if opts.commit {
+        let subject = match report.primary_record {
+            Some(ref rec) => {
+                let id = rec.numeric_id.as_deref().unwrap_or("XXXX");
+                format!("docs(adr): {} {id} {}", report.action, rec.title)
+            }
+            None => format!("docs(adr): {}", report.action),
+        };
+        let sha = git.commit(&subject)?;
+        report.git_commit = Some(sha);
+    }
+
+    Ok(())
+}
+
+pub(crate) fn run_init(ctx: CmdContext<'_>, format_flag: Option<&str>) -> ExitCode {
+    let format = match format_flag {
+        Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "v1" | "v1_madr2" | "madr1" => FormatVersion::V1Madr2,
+            "v2" | "v2_frontmatter" => FormatVersion::V2Frontmatter,
+            _ => {
+                return emit_diagnostics(
+                    "init",
+                    2,
+                    ctx.json_mode,
+                    vec![Diagnostic {
+                        code: "INVALID_FORMAT".to_string(),
+                        severity: AuditSeverity::Error,
+                        file_path: None,
+                        line_start: None,
+                        line_end: None,
+                        message: format!("Unsupported ADR format '{raw}'."),
+                        remediation_hint: Some("Pass `--format v2` or `--format v1`.".to_string()),
+                    }],
+                );
+            }
+        },
+        None => {
+            if matches!(
+                ctx.persona,
+                InvocationPersona::Pyadr | InvocationPersona::GitAdr
+            ) && !ctx.repo_root.join(".adr.toml").exists()
+            {
+                FormatVersion::V1Madr2
+            } else {
+                FormatVersion::V2Frontmatter
+            }
+        }
+    };
+
+    let mut result = init_repo(
+        ctx.repo_root,
+        ctx.cfg,
+        format,
+        format == FormatVersion::V2Frontmatter,
+    );
+    if ctx.persona == InvocationPersona::GitAdr {
+        if let Ok(ref mut rep) = result {
+            let git = GitClient::new(ctx.repo_root);
+            if !git.is_inside_work_tree() {
+                if let Err(err) = git.init(&ctx.cfg.base_branch) {
+                    return emit_lifecycle_result(
+                        "init",
+                        ctx.json_mode,
+                        Err(LifecycleError::Git(err)),
+                    );
+                }
+                rep.git_branch = Some(ctx.cfg.base_branch.clone());
+            }
+        }
+    }
+    emit_lifecycle_result("init", ctx.json_mode, result)
+}
+
+#[derive(Debug, serde::Deserialize, Default)]
+#[serde(default)]
+struct DraftJsonFile {
+    title: Option<String>,
+    #[serde(flatten)]
+    draft: DraftInput,
+}
+
+fn load_draft_file(path: &Path) -> Result<DraftJsonFile, LifecycleError> {
+    let raw = fs::read_to_string(path).map_err(|source| LifecycleError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    serde_json::from_str(&raw).map_err(|err| LifecycleError::InvalidInput {
+        message: format!("Invalid JSON in '{}': {err}", path.display()),
+        hint: "Provide valid UTF-8 JSON with optional context/decision/owners/affects keys."
+            .to_string(),
+    })
+}
+
+pub(crate) fn run_propose(
+    ctx: CmdContext<'_>,
+    title_parts: &[String],
+    from_json: Option<&Path>,
+    opts: GitOpts,
+) -> ExitCode {
+    let loaded = match from_json {
+        Some(p) => match load_draft_file(p) {
+            Ok(d) => d,
+            Err(err) => return emit_lifecycle_result("propose", ctx.json_mode, Err(err)),
+        },
+        None => DraftJsonFile::default(),
+    };
+
+    let joined = title_parts.join(" ");
+    let title = if !joined.trim().is_empty() {
+        joined
+    } else if let Some(t) = loaded.title {
+        t
+    } else {
+        return emit_lifecycle_result(
+            "propose",
+            ctx.json_mode,
+            Err(LifecycleError::InvalidInput {
+                message: "Missing ADR title for `propose`.".to_string(),
+                hint: "Run `adr propose \"<Title>\"` or pass `title` in `--from-json`.".to_string(),
+            }),
+        );
+    };
+
+    let result = propose_adr(ctx.repo_root, ctx.cfg, &title, &loaded.draft, None);
+    finish_git_lifecycle(ctx, "propose", opts, true, result)
+}
+
+pub(crate) fn run_transition(
+    ctx: CmdContext<'_>,
+    target: Option<&str>,
+    status: AdrStatus,
+    opts: GitOpts,
+) -> ExitCode {
+    let cmd = if status == AdrStatus::Accepted {
+        "accept"
+    } else {
+        "reject"
+    };
+    let result = transition_proposed(ctx.repo_root, ctx.cfg, target, status);
+    finish_git_lifecycle(ctx, cmd, opts, false, result)
+}
+
+pub(crate) fn run_deprecate(
+    ctx: CmdContext<'_>,
+    target: &str,
+    reason: Option<&str>,
+    opts: GitOpts,
+) -> ExitCode {
+    let result = deprecate_adr(ctx.repo_root, ctx.cfg, target, reason);
+    finish_git_lifecycle(ctx, "deprecate", opts, false, result)
+}
+
+pub(crate) fn run_supersede(
+    ctx: CmdContext<'_>,
+    old_target: &str,
+    new_target: &str,
+    accept_new: bool,
+    opts: GitOpts,
+) -> ExitCode {
+    let result = supersede_adr(ctx.repo_root, ctx.cfg, old_target, new_target, accept_new);
+    finish_git_lifecycle(ctx, "supersede", opts, false, result)
+}
+
+pub(crate) fn run_commit(
+    ctx: CmdContext<'_>,
+    action: &str,
+    paths: &[PathBuf],
+    message: Option<&str>,
+) -> ExitCode {
+    let git = GitClient::new(ctx.repo_root);
+    let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+    let result = (|| -> Result<LifecycleReport, LifecycleError> {
+        git.stage_paths(&refs)?;
+        let msg = message
+            .map(ToString::to_string)
+            .unwrap_or_else(|| format!("docs(adr): {action}"));
+        let sha = git.commit(&msg)?;
+        Ok(LifecycleReport {
+            action: "commit".to_string(),
+            records_dir: ctx.cfg.records_dir.clone(),
+            affected_files: paths.iter().map(|p| p.display().to_string()).collect(),
+            removed_files: Vec::new(),
+            primary_record: None,
+            secondary_record: None,
+            index_path: None,
+            git_branch: git.current_branch().ok(),
+            git_commit: Some(sha),
+            output: Some(msg),
+        })
+    })();
+    emit_lifecycle_result("commit", ctx.json_mode, result)
+}
+
+pub(crate) fn run_helper(ctx: CmdContext<'_>, args: &[String]) -> ExitCode {
+    let Some(sub) = args.first().map(String::as_str) else {
+        return emit_lifecycle_result(
+            "helper",
+            ctx.json_mode,
+            Err(LifecycleError::InvalidInput {
+                message: "Missing helper subcommand.".to_string(),
+                hint: "Use one of: title-slug, title-lowercase, sync-filename.".to_string(),
+            }),
+        );
+    };
+
+    if sub == "sync-filename" {
+        let res = sync_filenames(ctx.repo_root, ctx.cfg);
+        return emit_lifecycle_result("helper", ctx.json_mode, res);
+    }
+
+    let text = args[1..].join(" ");
+    let out = match sub {
+        "title-slug" => slugify(&text),
+        "title-lowercase" => text.trim().to_ascii_lowercase(),
+        other => {
+            return emit_lifecycle_result(
+                "helper",
+                ctx.json_mode,
+                Err(LifecycleError::InvalidInput {
+                    message: format!("Unknown helper subcommand '{other}'."),
+                    hint: "Supported: title-slug, title-lowercase, sync-filename.".to_string(),
+                }),
+            );
+        }
+    };
+
+    if ctx.json_mode {
+        emit_lifecycle_result(
+            "helper",
+            true,
+            Ok(LifecycleReport {
+                action: "helper".to_string(),
+                records_dir: ctx.cfg.records_dir.clone(),
+                affected_files: Vec::new(),
+                removed_files: Vec::new(),
+                primary_record: None,
+                secondary_record: None,
+                index_path: None,
+                git_branch: None,
+                git_commit: None,
+                output: Some(out),
+            }),
+        )
+    } else {
+        println!("{out}");
+        ExitCode::SUCCESS
+    }
+}
+
+pub(crate) fn run_baseline_audit_cmd(
+    ctx: CmdContext<'_>,
+    command_name: &str,
+    pre_merge: bool,
+    json_out: bool,
+) -> ExitCode {
+    match run_baseline_audit(ctx.repo_root, ctx.cfg, pre_merge) {
+        Ok(diags) if diags.is_empty() => {
+            if json_out {
+                print_json_envelope(&CliEnvelope::success(command_name, diags));
+            } else {
+                println!("OK: baseline ADR audit passed with 0 errors.");
+            }
+            ExitCode::SUCCESS
+        }
+        Ok(diags) => emit_diagnostics(command_name, 1, json_out, diags),
+        Err(err) => emit_diagnostics(
+            command_name,
+            err.exit_code(),
+            json_out,
+            vec![err.to_diagnostic()],
+        ),
+    }
+}
+
+pub(crate) fn run_index(ctx: CmdContext<'_>, include_mermaid: bool) -> ExitCode {
+    emit_lifecycle_result(
+        "index",
+        ctx.json_mode,
+        build_index_report(ctx.repo_root, ctx.cfg, include_mermaid),
+    )
+}
+
+pub(crate) fn run_sync(ctx: CmdContext<'_>) -> ExitCode {
+    emit_lifecycle_result(
+        "sync",
+        ctx.json_mode,
+        sync_filenames(ctx.repo_root, ctx.cfg),
+    )
+}
+
+pub(crate) fn run_migrate(ctx: CmdContext<'_>, target: Option<&str>, all: bool) -> ExitCode {
+    emit_lifecycle_result(
+        "migrate",
+        ctx.json_mode,
+        migrate_records(ctx.repo_root, ctx.cfg, target, all),
+    )
+}

@@ -11,6 +11,7 @@ struct MadrBullets {
     status: Option<(usize, String)>,
     date: Option<(usize, String)>,
     deciders: Vec<String>,
+    supersedes: Vec<(usize, String)>,
 }
 
 fn parse_bullet_kv(line: &str) -> Option<(String, String)> {
@@ -48,6 +49,11 @@ fn collect_madr_bullets(content: &str, title_line: usize, stop_line: Option<usiz
                             .map(ToString::to_string),
                     );
                 }
+                "supersedes" => {
+                    for target_id in extract_all_four_digit_ids(&val) {
+                        bullets.supersedes.push((line_num, target_id));
+                    }
+                }
                 _ => {}
             }
         }
@@ -56,8 +62,9 @@ fn collect_madr_bullets(content: &str, title_line: usize, stop_line: Option<usiz
     bullets
 }
 
-pub fn extract_four_digit_id(text: &str) -> Option<String> {
+pub fn extract_all_four_digit_ids(text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
+    let mut ids = Vec::new();
     for start in 0..bytes.len() {
         if start + 4 > bytes.len() {
             break;
@@ -66,10 +73,18 @@ pub fn extract_four_digit_id(text: &str) -> Option<String> {
         let prev_ok = start == 0 || !bytes[start - 1].is_ascii_digit();
         let next_ok = start + 4 == bytes.len() || !bytes[start + 4].is_ascii_digit();
         if prev_ok && next_ok && slice.iter().all(u8::is_ascii_digit) {
-            return String::from_utf8(slice.to_vec()).ok();
+            if let Ok(id) = String::from_utf8(slice.to_vec()) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
         }
     }
-    None
+    ids
+}
+
+pub fn extract_four_digit_id(text: &str) -> Option<String> {
+    extract_all_four_digit_ids(text).into_iter().next()
 }
 
 fn parse_status_value(
@@ -139,6 +154,18 @@ pub fn parse_v1_record(content: &str, file_path: &str) -> Result<AdrRecord, Pars
     }
 
     let mut links = Vec::new();
+    let mut supersedes = Vec::new();
+    for (line_num, target) in bullets.supersedes {
+        if !supersedes.contains(&target) {
+            supersedes.push(target.clone());
+        }
+        links.push(AdrLink {
+            target_numeric_id: target,
+            relation_type: LinkRelation::Supersedes,
+            is_reciprocal: true,
+            line_number: line_num,
+        });
+    }
     if let Some(ref target) = superseded_by {
         links.push(AdrLink {
             target_numeric_id: target.clone(),
@@ -158,7 +185,7 @@ pub fn parse_v1_record(content: &str, file_path: &str) -> Result<AdrRecord, Pars
         tags: Vec::new(),
         affects: Vec::new(),
         review_after: None,
-        supersedes: Vec::new(),
+        supersedes,
         superseded_by,
         relates_to: Vec::new(),
         deprecation_reason,
@@ -192,5 +219,13 @@ mod tests {
         assert_eq!(rec.frontmatter.superseded_by.as_deref(), Some("0014"));
         assert_eq!(rec.frontmatter.deciders, vec!["Alice", "Bob"]);
         assert_eq!(rec.links.len(), 1);
+    }
+
+    #[test]
+    fn parses_legacy_madr_v1_supersedes_bullet() {
+        let md = "# Use SQLite\n\n* Status: accepted\n* Supersedes: ADR-0001, ADR-0002\n* Date: 2026-01-10\n\n## Context\n\nReplaced older engines.\n";
+        let rec = parse_v1_record(md, "docs/adr/0005-use-sqlite.md").expect("valid v1");
+        assert_eq!(rec.frontmatter.supersedes, vec!["0001", "0002"]);
+        assert_eq!(rec.links.len(), 2);
     }
 }

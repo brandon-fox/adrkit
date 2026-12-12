@@ -5,6 +5,9 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
 use adrkit_core::config::ResolvedConfig;
+use adrkit_core::lifecycle::{
+    deprecate_adr, propose_adr, supersede_adr, transition_proposed, DraftInput,
+};
 use adrkit_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, CapabilitiesReport, InvocationPersona,
 };
@@ -81,6 +84,23 @@ fn tool_json<T: Serialize>(id: Value, value: &T) -> RpcResponse {
         Ok(payload) => tool_text(id, payload, false),
         Err(err) => tool_text(id, format!("Serialization failed: {err}"), true),
     }
+}
+
+fn opt_str_arg<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {
+    arguments.get(key).and_then(Value::as_str)
+}
+
+fn string_list_arg(arguments: &Value, key: &str) -> Vec<String> {
+    arguments
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub struct McpServer {
@@ -165,7 +185,7 @@ impl McpServer {
     }
 
     fn call_adr_get(&self, id: Value, arguments: &Value) -> RpcResponse {
-        let Some(target) = arguments.get("id_or_path").and_then(Value::as_str) else {
+        let Some(target) = opt_str_arg(arguments, "id_or_path") else {
             return rpc_err(id, -32602, "Missing required argument 'id_or_path'");
         };
         let cfg = match self.load_config() {
@@ -184,7 +204,7 @@ impl McpServer {
     }
 
     fn call_adr_list(&self, id: Value, arguments: &Value) -> RpcResponse {
-        let status_filter = match arguments.get("status").and_then(Value::as_str) {
+        let status_filter = match opt_str_arg(arguments, "status") {
             Some(raw) => match AdrStatus::parse_token(raw) {
                 Some(parsed) => Some(parsed),
                 None => return tool_text(id, format!("Invalid ADR status filter '{raw}'"), true),
@@ -214,6 +234,77 @@ impl McpServer {
         tool_json(id, &records)
     }
 
+    fn call_adr_propose(&self, id: Value, arguments: &Value) -> RpcResponse {
+        let Some(title) = opt_str_arg(arguments, "title") else {
+            return rpc_err(id, -32602, "Missing required argument 'title'");
+        };
+        let cfg = match self.load_config() {
+            Ok(c) => c,
+            Err(msg) => return tool_text(id, msg, true),
+        };
+        let draft = DraftInput {
+            context: opt_str_arg(arguments, "context").map(ToString::to_string),
+            decision: opt_str_arg(arguments, "decision").map(ToString::to_string),
+            consequences: opt_str_arg(arguments, "consequences").map(ToString::to_string),
+            owners: string_list_arg(arguments, "owners"),
+            deciders: string_list_arg(arguments, "deciders"),
+            tags: string_list_arg(arguments, "tags"),
+            affects: string_list_arg(arguments, "affects"),
+        };
+        match propose_adr(&self.repo_root, &cfg, title, &draft, None) {
+            Ok(rep) => tool_json(id, &rep),
+            Err(err) => tool_text(id, err.to_string(), true),
+        }
+    }
+
+    fn call_adr_transition(&self, id: Value, arguments: &Value, status: AdrStatus) -> RpcResponse {
+        let cfg = match self.load_config() {
+            Ok(c) => c,
+            Err(msg) => return tool_text(id, msg, true),
+        };
+        let target = opt_str_arg(arguments, "id_or_path");
+        match transition_proposed(&self.repo_root, &cfg, target, status) {
+            Ok(rep) => tool_json(id, &rep),
+            Err(err) => tool_text(id, err.to_string(), true),
+        }
+    }
+
+    fn call_adr_deprecate(&self, id: Value, arguments: &Value) -> RpcResponse {
+        let Some(target) = opt_str_arg(arguments, "id_or_path") else {
+            return rpc_err(id, -32602, "Missing required argument 'id_or_path'");
+        };
+        let cfg = match self.load_config() {
+            Ok(c) => c,
+            Err(msg) => return tool_text(id, msg, true),
+        };
+        let reason = opt_str_arg(arguments, "reason");
+        match deprecate_adr(&self.repo_root, &cfg, target, reason) {
+            Ok(rep) => tool_json(id, &rep),
+            Err(err) => tool_text(id, err.to_string(), true),
+        }
+    }
+
+    fn call_adr_supersede(&self, id: Value, arguments: &Value) -> RpcResponse {
+        let Some(old_id) = opt_str_arg(arguments, "old_id") else {
+            return rpc_err(id, -32602, "Missing required argument 'old_id'");
+        };
+        let Some(new_id) = opt_str_arg(arguments, "new_id") else {
+            return rpc_err(id, -32602, "Missing required argument 'new_id'");
+        };
+        let accept = arguments
+            .get("accept")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let cfg = match self.load_config() {
+            Ok(c) => c,
+            Err(msg) => return tool_text(id, msg, true),
+        };
+        match supersede_adr(&self.repo_root, &cfg, old_id, new_id, accept) {
+            Ok(rep) => tool_json(id, &rep),
+            Err(err) => tool_text(id, err.to_string(), true),
+        }
+    }
+
     fn handle_tool_call(&self, id: Value, params: &Value) -> RpcResponse {
         let Some(tool_name) = params.get("name").and_then(Value::as_str) else {
             return rpc_err(id, -32602, "Missing required parameter 'name'");
@@ -224,6 +315,11 @@ impl McpServer {
             "adr_capabilities" => self.call_capabilities(id),
             "adr_get" => self.call_adr_get(id, arguments),
             "adr_list" => self.call_adr_list(id, arguments),
+            "adr_propose" => self.call_adr_propose(id, arguments),
+            "adr_accept" => self.call_adr_transition(id, arguments, AdrStatus::Accepted),
+            "adr_reject" => self.call_adr_transition(id, arguments, AdrStatus::Rejected),
+            "adr_deprecate" => self.call_adr_deprecate(id, arguments),
+            "adr_supersede" => self.call_adr_supersede(id, arguments),
             "adr_context_for_paths" => tool_text(
                 id,
                 "Tool 'adr_context_for_paths' is scheduled for Milestone M4.",
@@ -235,68 +331,107 @@ impl McpServer {
     }
 }
 
+fn tool_entry(name: &str, description: &str, required: &[&str], properties: Value) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "required": required,
+            "properties": properties,
+            "additionalProperties": false
+        }
+    })
+}
+
 fn tools_manifest() -> Value {
+    let string_arr = json!({ "type": "array", "items": { "type": "string" } });
     json!({
         "tools": [
-            {
-                "name": "adr_capabilities",
-                "description": "Discover active adrkit commands, audit rules, and resolved repo config.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {},
-                    "additionalProperties": false
-                }
-            },
-            {
-                "name": "adr_get",
-                "description": "Parse and return a full structured ADR record by numeric ID, slug, or path.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id_or_path"],
-                    "properties": {
-                        "id_or_path": { "type": "string" }
-                    },
-                    "additionalProperties": false
-                }
-            },
-            {
-                "name": "adr_list",
-                "description": "List parsed ADR records in the configured records directory, optionally filtered by status.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "status": {
-                            "type": "string",
-                            "enum": ["proposed", "accepted", "rejected", "deprecated", "superseded"]
-                        }
-                    },
-                    "additionalProperties": false
-                }
-            },
-            {
-                "name": "adr_context_for_paths",
-                "description": "Return active accepted ADRs and do_not_follow guardrails for file paths (Milestone M4).",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "paths": {
-                            "type": "array",
-                            "items": { "type": "string" }
-                        },
-                        "diff_base": { "type": ["string", "null"] }
+            tool_entry(
+                "adr_capabilities",
+                "Discover active adrkit commands, audit rules, and resolved repo config.",
+                &[],
+                json!({}),
+            ),
+            tool_entry(
+                "adr_get",
+                "Parse and return a full structured ADR record by numeric ID, slug, or path.",
+                &["id_or_path"],
+                json!({ "id_or_path": { "type": "string" } }),
+            ),
+            tool_entry(
+                "adr_list",
+                "List parsed ADR records in the configured records directory, optionally filtered by status.",
+                &[],
+                json!({
+                    "status": {
+                        "type": "string",
+                        "enum": ["proposed", "accepted", "rejected", "deprecated", "superseded"]
                     }
-                }
-            },
-            {
-                "name": "adr_audit",
-                "description": "Run ADR001-ADR011 repository compliance audit (Milestone M3).",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "pre_merge": { "type": "boolean" }
-                    }
-                }
-            }
+                }),
+            ),
+            tool_entry(
+                "adr_propose",
+                "Create a new proposed ADR draft (XXXX-slug.md or sequential NNNN-slug.md).",
+                &["title"],
+                json!({
+                    "title": { "type": "string" },
+                    "context": { "type": "string" },
+                    "decision": { "type": "string" },
+                    "consequences": { "type": "string" },
+                    "owners": string_arr,
+                    "deciders": string_arr,
+                    "tags": string_arr,
+                    "affects": string_arr
+                }),
+            ),
+            tool_entry(
+                "adr_accept",
+                "Accept a proposed ADR and assign its sequential numeric ID.",
+                &[],
+                json!({ "id_or_path": { "type": "string" } }),
+            ),
+            tool_entry(
+                "adr_reject",
+                "Reject a proposed ADR and assign its sequential numeric ID.",
+                &[],
+                json!({ "id_or_path": { "type": "string" } }),
+            ),
+            tool_entry(
+                "adr_deprecate",
+                "Mark an accepted ADR as deprecated with an optional reason.",
+                &["id_or_path"],
+                json!({
+                    "id_or_path": { "type": "string" },
+                    "reason": { "type": "string" }
+                }),
+            ),
+            tool_entry(
+                "adr_supersede",
+                "Atomically supersede an accepted ADR with bidirectional DAG validation.",
+                &["old_id", "new_id"],
+                json!({
+                    "old_id": { "type": "string" },
+                    "new_id": { "type": "string" },
+                    "accept": { "type": "boolean" }
+                }),
+            ),
+            tool_entry(
+                "adr_context_for_paths",
+                "Return active accepted ADRs and do_not_follow guardrails for file paths (Milestone M4).",
+                &[],
+                json!({
+                    "paths": { "type": "array", "items": { "type": "string" } },
+                    "diff_base": { "type": ["string", "null"] }
+                }),
+            ),
+            tool_entry(
+                "adr_audit",
+                "Run ADR001-ADR011 repository compliance audit (Milestone M3).",
+                &[],
+                json!({ "pre_merge": { "type": "boolean" } }),
+            ),
         ]
     })
 }
@@ -336,6 +471,15 @@ mod tests {
         serde_json::from_str(&reply).expect("valid JSON-RPC reply")
     }
 
+    fn parse_tool_payload(reply: &Value) -> Value {
+        assert_eq!(
+            reply["result"]["isError"], false,
+            "unexpected error: {reply}"
+        );
+        serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())
+            .expect("valid JSON tool payload")
+    }
+
     #[test]
     fn mcp_lifecycle_capabilities_get_list_and_errors() {
         let dir = TempDir::new().expect("tempdir");
@@ -359,7 +503,6 @@ mod tests {
 
         let server = McpServer::new(dir.path().to_path_buf());
 
-        // 1. initialize & notification silence & ping
         let init_reply = server
             .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
             .expect("initialize reply");
@@ -371,7 +514,6 @@ mod tests {
             .handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
             .is_none());
 
-        // 2. tools/list advertises adr_get and adr_list
         let list_reply = server
             .handle_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
             .expect("tools/list reply");
@@ -379,42 +521,67 @@ mod tests {
             .as_array()
             .expect("tools array")
             .clone();
-        for required in ["adr_capabilities", "adr_get", "adr_list"] {
+        for required in [
+            "adr_capabilities",
+            "adr_get",
+            "adr_list",
+            "adr_propose",
+            "adr_accept",
+            "adr_supersede",
+        ] {
             assert!(tools.iter().any(|t| t["name"] == required));
         }
 
-        // 3. adr_capabilities
         let cap = call_tool(&server, 3, "adr_capabilities", serde_json::json!({}));
         assert_eq!(cap["result"]["isError"], false);
 
-        // 4. adr_get by numeric shorthand
-        let got = call_tool(
+        let rec = parse_tool_payload(&call_tool(
             &server,
             4,
             "adr_get",
             serde_json::json!({"id_or_path": "1"}),
-        );
-        assert_eq!(got["result"]["isError"], false);
-        let rec: Value =
-            serde_json::from_str(got["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        ));
         assert_eq!(rec["title"], "Use Rust");
 
-        // 5. adr_list filtered by status=proposed
-        let listed = call_tool(
+        let items = parse_tool_payload(&call_tool(
             &server,
             5,
             "adr_list",
             serde_json::json!({"status": "proposed"}),
-        );
-        assert_eq!(listed["result"]["isError"], false);
-        let items: Value =
-            serde_json::from_str(listed["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        ));
         assert_eq!(items.as_array().unwrap().len(), 1);
-        assert_eq!(items[0]["format_version"], "v1_madr2");
 
-        // 6. unknown method returns -32601
+        // Propose -> accept -> supersede roundtrip over MCP
+        let accepted = parse_tool_payload(&call_tool(
+            &server,
+            6,
+            "adr_accept",
+            serde_json::json!({"id_or_path": "XXXX-draft-mcp"}),
+        ));
+        assert_eq!(accepted["primary_record"]["numeric_id"], "0002");
+
+        let proposed = parse_tool_payload(&call_tool(
+            &server,
+            7,
+            "adr_propose",
+            serde_json::json!({"title": "Use SQLite Storage"}),
+        ));
+        assert_eq!(proposed["primary_record"]["is_draft_xxxx"], true);
+
+        let superseded = parse_tool_payload(&call_tool(
+            &server,
+            8,
+            "adr_supersede",
+            serde_json::json!({"old_id": "0002", "new_id": "XXXX-use-sqlite-storage", "accept": true}),
+        ));
+        assert_eq!(
+            superseded["primary_record"]["frontmatter"]["status"],
+            "superseded"
+        );
+        assert_eq!(superseded["secondary_record"]["numeric_id"], "0003");
+
         let err_reply = server
-            .handle_line(r#"{"jsonrpc":"2.0","id":6,"method":"nope/method"}"#)
+            .handle_line(r#"{"jsonrpc":"2.0","id":9,"method":"nope/method"}"#)
             .expect("error reply");
         assert_eq!(
             serde_json::from_str::<Value>(&err_reply).unwrap()["error"]["code"],

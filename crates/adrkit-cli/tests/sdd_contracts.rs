@@ -178,3 +178,61 @@ fn inspect_and_list_conform_to_envelope_and_adr_record_schemas() {
         validate_against_schema(rec, &record_schema, &format!("$.data[{idx}]"));
     }
 }
+
+#[test]
+fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
+    let envelope_schema = load_schema("cli-envelope.schema.json");
+    let lifecycle_schema = load_schema("lifecycle-result.schema.json");
+    let record_schema = load_schema("adr-record.schema.json");
+
+    let (_, schema_env) = run_adr_json(&["schema", "lifecycle", "--json"]);
+    validate_against_schema(&schema_env, &envelope_schema, "$");
+    assert_eq!(schema_env["data"]["title"], "AdrLifecycleReport");
+
+    let tmp = tempfile::TempDir::new().expect("tempdir");
+    let root = tmp.path().to_str().unwrap();
+
+    let steps: Vec<Vec<&str>> = vec![
+        vec!["--repo-root", root, "init", "--format", "v2", "--json"],
+        vec![
+            "--repo-root",
+            root,
+            "propose",
+            "Adopt SQLite Storage",
+            "--json",
+        ],
+        vec!["--repo-root", root, "accept", "--json"],
+        vec!["--repo-root", root, "propose", "Use WAL Mode", "--json"],
+        vec![
+            "--repo-root",
+            root,
+            "supersede",
+            "0001",
+            "XXXX-use-wal-mode",
+            "--accept",
+            "--json",
+        ],
+        vec!["--repo-root", root, "index", "--mermaid", "--json"],
+    ];
+
+    for args in steps {
+        let (ok, env) = run_adr_json(&args);
+        assert!(ok, "command {args:?} failed: {env}");
+        validate_against_schema(&env, &envelope_schema, "$");
+        validate_against_schema(&env["data"], &lifecycle_schema, "$.data");
+        if env["data"]["primary_record"].is_object() {
+            validate_against_schema(
+                &env["data"]["primary_record"],
+                &record_schema,
+                "$.data.primary_record",
+            );
+        }
+        if env["data"]["secondary_record"].is_object() {
+            validate_against_schema(
+                &env["data"]["secondary_record"],
+                &record_schema,
+                "$.data.secondary_record",
+            );
+        }
+    }
+}
