@@ -28,3 +28,68 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     When I invoke the binary as "pyadr" with args "audit --pre-merge"
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR006"
+
+  # Issue #53
+  Scenario: accept XXXX promotes the lone draft like pyadr
+    Given an isolated repository directory with file "docs/adr/XXXX-use-d.md" containing:
+      """
+      # Use D
+
+      * Status: proposed
+      * Date: 2026-01-01
+
+      ## Context
+
+      body-of-d
+      """
+    When I invoke the binary as "pyadr" with args "accept XXXX"
+    Then the command exits with code 0
+    And file "docs/adr/0001-use-d.md" exists
+    And file "docs/adr/XXXX-use-d.md" does not exist
+
+  # Issue #52
+  Scenario: Accepting a v1 record leaves body bullets under a Setext heading untouched
+    Given an isolated repository directory with file "docs/adr/0001-use-c.md" containing:
+      """
+      # Use C
+
+      * Status: proposed
+      * Date: 2026-01-01
+
+      Context
+      -------
+
+      * Status: example in body
+      """
+    When I invoke the binary as "pyadr" with args "accept 0001"
+    Then the command exits with code 0
+    And the file "docs/adr/0001-use-c.md" contains "* Status: example in body"
+
+  # Issue #51
+  Scenario: Targeted sync-filename refuses to overwrite another ADR
+    Given an isolated repository directory with file "docs/adr/XXXX-a.md" containing:
+      """
+      # B
+
+      * Status: proposed
+      * Date: 2026-01-01
+
+      ## Context
+
+      body-of-a
+      """
+    And file "docs/adr/XXXX-b.md" containing:
+      """
+      # A
+
+      * Status: proposed
+      * Date: 2026-01-01
+
+      ## Context
+
+      body-of-b
+      """
+    When I invoke the binary as "pyadr" with args "helper sync-filename docs/adr/XXXX-a.md"
+    Then the command exits with non-zero code
+    And the file "docs/adr/XXXX-b.md" contains "body-of-b"
+    And the file "docs/adr/XXXX-a.md" contains "body-of-a"
