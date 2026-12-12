@@ -78,6 +78,13 @@ fn expect_as(root: &Path, persona: Option<&str>, args: &[&str], code: i32) -> St
     text
 }
 
+/// Initializes git on `main` (idempotent) and commits everything with `message`.
+fn commit_all(root: &Path, message: &str) {
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", message]);
+}
+
 fn v2_repo() -> TempDir {
     let dir = TempDir::new().expect("tempdir");
     expect(dir.path(), &["init", "--format", "v2"], 0);
@@ -132,6 +139,97 @@ fn lifecycle_in_text_mode() {
     let ctx = expect(r, &["context", "src/main.rs"], 0);
     assert!(ctx.contains("ADR Context"), "{ctx}");
     expect(r, &["context", "--json"], 0);
+}
+
+#[test]
+fn context_markdown_lists_scoped_decisions_and_guardrails() {
+    let dir = v2_repo();
+    let r = dir.path();
+    expect(
+        r,
+        &[
+            "propose",
+            "Use Postgres",
+            "--affects",
+            "src/db/**",
+            "--no-branch",
+        ],
+        0,
+    );
+    expect(r, &["accept"], 0);
+    expect(
+        r,
+        &[
+            "propose",
+            "Use CockroachDB",
+            "--affects",
+            "src/db/**",
+            "--no-branch",
+        ],
+        0,
+    );
+    expect(
+        r,
+        &["supersede", "1", "XXXX-use-cockroachdb", "--accept"],
+        0,
+    );
+
+    let ctx = expect(r, &["context", "src/db/pool.rs"], 0);
+    assert!(ctx.contains("# ADR Context"), "{ctx}");
+    assert!(ctx.contains("Queried paths: src/db/pool.rs"), "{ctx}");
+    assert!(ctx.contains("## Active Decisions (1)"), "{ctx}");
+    assert!(ctx.contains("Use CockroachDB"), "{ctx}");
+    assert!(ctx.contains("## Do Not Follow Guardrails (1)"), "{ctx}");
+    assert!(ctx.contains("[superseded]"), "{ctx}");
+
+    let unrelated = expect(r, &["context", "docs/readme.md"], 0);
+    assert!(unrelated.contains("- _None matched._"), "{unrelated}");
+    assert!(!unrelated.contains("Do Not Follow"), "{unrelated}");
+}
+
+#[test]
+fn context_markdown_truncates_within_the_token_budget() {
+    let dir = v2_repo();
+    let r = dir.path();
+    for engine in [
+        "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel",
+    ] {
+        let title = format!("Use {engine} storage engine for the payments ledger");
+        expect(
+            r,
+            &["propose", &title, "--affects", "src/**", "--no-branch"],
+            0,
+        );
+        expect(r, &["accept"], 0);
+    }
+
+    let roomy = expect(r, &["context", "src/x.rs", "--token-budget", "2000"], 0);
+    assert!(!roomy.contains("[truncated]"), "{roomy}");
+
+    let tiny = expect(r, &["context", "src/x.rs", "--token-budget", "100"], 0);
+    let header = tiny.lines().next().expect("header");
+    assert!(header.ends_with("[truncated]"), "{tiny}");
+    let used: usize = header
+        .split("(~")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no token estimate in {header}"));
+    assert!(used <= 100, "estimate {used} exceeds budget: {tiny}");
+}
+
+#[test]
+fn context_diff_reports_its_base_and_rejects_unknown_refs() {
+    let dir = v2_repo();
+    let r = dir.path();
+    commit_all(r, "chore: seed");
+    fs::create_dir_all(r.join("src")).expect("mkdir");
+    fs::write(r.join("src/lib.rs"), "// change\n").expect("write");
+
+    let ctx = expect(r, &["context", "--diff", "main"], 0);
+    assert!(ctx.contains("Diff base: main"), "{ctx}");
+    assert!(ctx.contains("src/lib.rs"), "{ctx}");
+    expect(r, &["context", "--diff", "no-such-ref"], 2);
 }
 
 #[test]

@@ -371,6 +371,154 @@ mod tests {
         assert_eq!(breaking_bump_for(&one), BumpLevel::Major);
     }
 
+    #[test]
+    fn parse_rejects_malformed_versions_with_a_reason() {
+        let cases = [
+            ("", "cannot be empty"),
+            ("   ", "cannot be empty"),
+            ("V1.0.0", "'v' prefix"),
+            ("1.0", "MAJOR.MINOR.PATCH"),
+            ("1.0.0.0", "MAJOR.MINOR.PATCH"),
+            ("1.x.0", "invalid minor"),
+            ("1.0.00", "leading zeros"),
+            ("99999999999999999999.0.0", "invalid major"),
+            ("1.0.0+", "build metadata"),
+            ("1.0.0+a..b", "build metadata"),
+            ("1.0.0+a_b", "build metadata"),
+            ("1.0.0-", "empty prerelease"),
+            ("1.0.0-a..b", "invalid prerelease identifier"),
+            ("1.0.0-a_b", "invalid prerelease identifier"),
+            ("1.0.0-01", "leading zeros"),
+        ];
+        for (raw, expect) in cases {
+            let err = SemVer::parse(raw).expect_err(raw);
+            assert!(err.contains(expect), "{raw:?}: {err}");
+        }
+    }
+
+    #[test]
+    fn parse_tag_requires_a_lowercase_v() {
+        assert!(SemVer::parse_tag("0.1.0")
+            .unwrap_err()
+            .contains("lowercase 'v'"));
+        assert!(SemVer::parse_tag("V0.1.0").is_err());
+        assert_eq!(SemVer::parse_tag(" v1.2.3 ").unwrap().to_string(), "1.2.3");
+    }
+
+    #[test]
+    fn build_metadata_is_kept_but_ignored_for_equality_and_order() {
+        let plain = SemVer::parse("1.0.0-rc.1").unwrap();
+        let built = SemVer::parse("1.0.0-rc.1+build.5").unwrap();
+        assert_eq!(built.build.as_deref(), Some("build.5"));
+        assert_eq!(built.to_string(), "1.0.0-rc.1+build.5");
+        assert_eq!(plain, built);
+        assert_eq!(plain.cmp(&built), Ordering::Equal);
+        assert!(built.is_prerelease());
+        assert!(!SemVer::parse("1.0.0+x").unwrap().is_prerelease());
+    }
+
+    #[test]
+    fn prerelease_identifiers_order_per_semver_spec() {
+        let ordered = [
+            "1.0.0-alpha",
+            "1.0.0-alpha.1",
+            "1.0.0-alpha.beta",
+            "1.0.0-beta",
+            "1.0.0-beta.2",
+            "1.0.0-beta.11",
+            "1.0.0-rc.1",
+            "1.0.0",
+        ];
+        for pair in ordered.windows(2) {
+            let (lo, hi) = (
+                SemVer::parse(pair[0]).unwrap(),
+                SemVer::parse(pair[1]).unwrap(),
+            );
+            assert!(lo < hi, "{} < {}", pair[0], pair[1]);
+            assert!(hi > lo);
+            assert_eq!(lo.partial_cmp(&hi), Some(Ordering::Less));
+        }
+        assert_eq!(PreIdent::Numeric(7).to_string(), "7");
+        assert_eq!(PreIdent::AlphaNum("rc".into()).to_string(), "rc");
+    }
+
+    #[test]
+    fn pep440_covers_every_label_spelling() {
+        for (raw, want) in [
+            ("1.0.0-a.2", "1.0.0a2"),
+            ("1.0.0-b", "1.0.0b0"),
+            ("1.0.0-c.3", "1.0.0rc3"),
+            ("1.0.0-pre", "1.0.0rc0"),
+            ("1.0.0-RC.4", "1.0.0rc4"),
+            ("1.0.0-dev.5", "1.0.0.dev5"),
+        ] {
+            assert_eq!(
+                SemVer::parse(raw).unwrap().to_pep440().as_deref(),
+                Some(want),
+                "{raw}"
+            );
+        }
+        assert!(SemVer::parse("1.0.0").unwrap().matches_pep440(" 1.0.0 "));
+        assert!(!SemVer::parse("1.0.0-rc.1").unwrap().matches_pep440("1.0.0"));
+    }
+
+    #[test]
+    fn next_for_bump_resets_lower_components_and_drops_prerelease() {
+        let v = SemVer::parse("1.2.3").unwrap();
+        assert_eq!(
+            v.next_for_bump(BumpLevel::Patch).unwrap().to_string(),
+            "1.2.4"
+        );
+        assert_eq!(
+            v.next_for_bump(BumpLevel::Minor).unwrap().to_string(),
+            "1.3.0"
+        );
+        assert_eq!(
+            v.next_for_bump(BumpLevel::Major).unwrap().to_string(),
+            "2.0.0"
+        );
+        assert!(v.next_for_bump(BumpLevel::None).is_err());
+        let pre = SemVer::parse("1.2.3-rc.1+b").unwrap();
+        assert_eq!(
+            pre.next_for_bump(BumpLevel::Patch).unwrap().to_string(),
+            "1.2.3"
+        );
+    }
+
+    #[test]
+    fn resolve_target_accepts_a_bump_word_or_an_explicit_version() {
+        let v = SemVer::parse("0.4.1").unwrap();
+        assert_eq!(v.resolve_target(" Minor ").unwrap().to_string(), "0.5.0");
+        assert_eq!(
+            v.resolve_target("2.0.0-rc.1").unwrap().to_string(),
+            "2.0.0-rc.1"
+        );
+        assert!(v.resolve_target("sideways").is_err());
+    }
+
+    #[test]
+    fn bump_between_names_the_highest_changed_component() {
+        let p = |s: &str| SemVer::parse(s).unwrap();
+        assert_eq!(
+            bump_between(&p("1.2.3"), &p("2.0.0")),
+            Some(BumpLevel::Major)
+        );
+        assert_eq!(
+            bump_between(&p("1.2.3"), &p("1.3.0")),
+            Some(BumpLevel::Minor)
+        );
+        assert_eq!(
+            bump_between(&p("1.2.3"), &p("1.2.4")),
+            Some(BumpLevel::Patch)
+        );
+        assert_eq!(bump_between(&p("1.2.3"), &p("1.2.3")), None);
+        assert_eq!(bump_between(&p("1.2.3"), &p("1.2.2")), None);
+        assert_eq!(BumpLevel::parse_cut_bump(" PATCH "), Some(BumpLevel::Patch));
+        assert_eq!(BumpLevel::parse_cut_bump("none"), None);
+        assert_eq!(BumpLevel::None.as_str(), "none");
+        assert!(BumpLevel::Major > BumpLevel::Minor);
+    }
+
     proptest! {
         #[test]
         fn prop_semver_roundtrip_and_monotonic_bumps(
