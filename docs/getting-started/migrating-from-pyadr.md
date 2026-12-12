@@ -6,7 +6,8 @@
 
 1. **Zero Config Changes Required:** `adrkeep` reads legacy `.adr` INI (`[adr]` `records-dir = ...`) and `.git/config` sections natively.
 2. **Format-Preserving Updates (`Invariant I4`):** Mutating a Format v1 (`MADR 2.1.2`) ADR via `accept`, `reject`, `deprecate`, or `supersede` patches only `* Status:`, `* Date:`, and `* Supersedes:` bullets in place—leaving prose, bullet style (`*` vs `-`), and CRLF/LF line endings intact.
-3. **Bug Fixes Over Upstream `pyadr`:**
+3. **pyadr Global Options Accepted:** `-n`/`--no-interaction` (same as `--non-interactive`), `-q`/`--quiet`, `-v`/`-vv`/`-vvv`/`--verbose`, `--ansi`, and `--no-ansi` work before or after any command, so existing scripts keep running. Only `-n` changes behavior; the rest have no effect.
+4. **Bug Fixes Over Upstream `pyadr`:**
    * `pyadr toc` (`adrkeep index`) renders `Proposed Records` cleanly alongside accepted, superseded, deprecated, and rejected sections.
    * `pyadr check-adr-repo` (`adrkeep audit --compat-pyadr`) permits `XXXX-` drafts while still enforcing `ADR001`, `ADR002` (status/prefix), `ADR003`, and `ADR009`.
    * `deprecate`, `supersede`, and `git-adr commit` are implemented end-to-end.
