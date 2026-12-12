@@ -4,7 +4,7 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
 
 ## Artifact Routing Boundary
 
-* **Architectural decisions ("why") -> `docs/adr/`** via `.agents/skills/adr/SKILL.md` (`adrkeep capabilities --json`, `adrkeep context <paths...> --json`, `adrkeep propose`, `adrkeep audit --pre-merge`). Never apply decisions marked `rejected`, `deprecated`, or `superseded`.
+* **Architectural decisions ("why") -> `docs/adr/`** via `.agents/skills/adr/SKILL.md` (`adrkeep capabilities --json`, `adrkeep context <paths...> --json`, `adrkeep propose`, `adrkeep audit --pre-merge`). Never apply decisions marked `rejected`, `deprecated`, or `superseded`. Change ADRs only through the `adrkeep` lifecycle commands (hand-edit only the body of a `proposed` draft, never `index.md` or an accepted ADR), and run `accept`/`supersede` only on the user's explicit instruction; a failing `ADR006` is not a reason to accept.
 * **Behavioral capability specs & deltas ("what") -> `openspec/`** via `.agents/skills/openspec-*/SKILL.md` (`/openspec-propose`, `/openspec-apply-change`, `/openspec-archive-change`). Customize OpenSpec workflow guidance in `openspec/config.yaml`, not by editing generated `openspec-*` skill files.
 * **Telemetry opt-out:** Always set `OPENSPEC_TELEMETRY=0` and `DO_NOT_TRACK=1` when running `openspec` commands.
 
@@ -37,4 +37,4 @@ Sonar and review bots flag what hooks can catch first, so do not leave them to C
 * Commit: shellcheck (with `[[` over `[`), zizmor on workflows, ruff on Python, whitespace/YAML/TOML/JSON hygiene. Run `pre-commit run --all-files` after touching `scripts/`, `tests/`, or `.github/`.
 * Push: `cargo fmt --check` and `cargo clippy -D warnings`.
 * Fix every finding rather than suppress it, including open Sonar findings on your PR before it merges.
-* Workflow jobs are tested by `tests/ci/` (see ADR-0012/0014): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.
+* Workflow jobs are tested by `tests/ci/` (see ADR-0012/0016): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.

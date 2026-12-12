@@ -1,6 +1,6 @@
 """CI is a product feature: these tests fail when the pipeline drifts from its design.
 
-Covers ADR-0010 (caching), ADR-0012 (workflow split) and ADR-0014 (path filter, gate and drafts).
+Covers ADR-0010 (caching), ADR-0012 (workflow split) and ADR-0016 (path filter, gate, drafts and the slim docs path).
 Run: python3 -m unittest discover tests/ci   (needs PyYAML)
 """
 
@@ -17,10 +17,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import ci_changes
 
 # Reusable workflows called by ci.yml; they must not trigger on their own.
-REUSABLE = ("rust.yml", "wheel.yml", "supply-chain.yml", "links.yml")
+REUSABLE = ("rust.yml", "coverage.yml", "wheel.yml", "supply-chain.yml", "links.yml")
 # Jobs known to compile Rust; each must restore the cargo cache and save it from main only.
 COMPILING = {
-    "rust.yml": ("lint", "test", "coverage"),
+    "rust.yml": ("lint", "test", "docs-checks"),
+    "coverage.yml": ("coverage",),
     "wheel.yml": ("smoke",),
     "docs.yml": ("build",),
     "autofix.yml": ("autofix",),
@@ -64,11 +65,11 @@ class GateAndRuleset(unittest.TestCase):
         contexts = [c["context"] for c in rules["required_status_checks"]["required_status_checks"]]
         self.assertIn(load("ci.yml")["jobs"]["ci-gate"]["name"], contexts)
         self.assertFalse([c for c in contexts if "${{" in c or "(" in c and "Analyze" not in c])
-        tools = [t["tool"] for t in rules["code_scanning"]["code_scanning_tools"]]
-        self.assertEqual(sorted(tools), ["CodeQL", "zizmor"])
+        self.assertNotIn("code_scanning", rules, "the code scanning rule stalls merges after green checks")
+        self.assertTrue({"CodeQL", "zizmor"} <= set(contexts))
 
     def test_zizmor_always_runs(self):
-        # Code scanning waits for its results on every PR commit.
+        # The required zizmor check run must exist on every PR commit.
         jobs = load("supply-chain.yml")["jobs"]
         self.assertNotIn("if", jobs["zizmor"])
         self.assertNotIn("zizmor", load("ci.yml")["jobs"]["supply-chain"].get("if", ""))
@@ -76,6 +77,21 @@ class GateAndRuleset(unittest.TestCase):
     def test_required_pr_title_check_exists(self):
         jobs = load("pr-automation.yml")["jobs"]
         self.assertIn("Conventional PR title", [j["name"] for j in jobs.values()])
+
+
+class NoNoise(unittest.TestCase):
+    """Workflows cut as noise in #92 stay cut."""
+
+    def test_removed_workflows_stay_removed(self):
+        for name in ("ai-spec-review.yml", "ai-issue-triage.yml", "security.yml", "label-sync.yml"):
+            self.assertFalse((WORKFLOWS / name).exists(), name)
+
+    def test_pr_automation_only_labels_and_checks_the_title(self):
+        uses = [s["uses"] for job in load("pr-automation.yml")["jobs"].values() for s in steps(job) if "uses" in s]
+        self.assertFalse([u for u in uses if "size-labeler" in u or "auto-author-assign" in u])
+
+    def test_scorecard_runs_weekly_not_on_every_push(self):
+        self.assertNotIn("push", load("scorecard.yml")["on"])
 
 
 class DraftPolicy(unittest.TestCase):
@@ -89,7 +105,7 @@ class DraftPolicy(unittest.TestCase):
         wheel = load("ci.yml")["jobs"]["wheel"]
         self.assertIn("outputs.ready == 'true'", wheel["if"])
         rust = load("rust.yml")
-        self.assertIn("inputs.ready", rust["jobs"]["coverage"]["if"])
+        self.assertIn("outputs.ready", load("ci.yml")["jobs"]["coverage"]["if"])
         self.assertIn("inputs.ready", rust["jobs"]["test"]["strategy"]["matrix"]["os"])
         self.assertEqual(load("ci.yml")["jobs"]["rust"]["with"]["ready"], "${{ needs.changes.outputs.ready == 'true' }}")
 
@@ -152,22 +168,41 @@ class Caching(unittest.TestCase):
 
 
 class PathFilter(unittest.TestCase):
-    def test_docs_only_skips_rust_and_wheel(self):
-        self.assertEqual(
-            classify("docs/guide.md"), {"code": "false", "docs": "true", "wheel": "false", "deny": "false"}
-        )
+    def on(self, *paths):
+        return sorted(group for group, flag in classify(*paths).items() if flag == "true")
+
+    def test_adr_only_pr_runs_the_slim_docs_path(self):
+        # Links, docs build and the audit: no cargo tests, no Rust lint, no wheels, no spec validation.
+        self.assertEqual(self.on("docs/adr/0015-x.md", "docs/adr/index.md"), ["docs"])
+
+    def test_docs_pages_also_run_the_tests_that_read_docs(self):
+        self.assertEqual(self.on("docs/guides/x.md"), ["docs", "doctests"])
+
+    def test_openspec_changes_validate_specs(self):
+        self.assertEqual(self.on("openspec/specs/adr-audit/spec.md"), ["docs", "doctests", "specs"])
+
+    def test_docs_only_never_runs_rust_lint_matrix_or_wheel(self):
+        for path in ("docs/adr/0015-x.md", "docs/guides/x.md", "openspec/specs/a/spec.md", "AGENTS.md"):
+            flags = classify(path)
+            for group in ("code", "linux", "wheel", "deny"):
+                self.assertEqual(flags[group], "false", f"{path} must not run {group}")
 
     def test_rust_sources_run_everything(self):
-        self.assertEqual(
-            classify("crates/adrkeep-core/src/lib.rs"),
-            {"code": "true", "docs": "true", "wheel": "true", "deny": "true"},
-        )
+        self.assertEqual(set(classify("crates/adrkeep-core/src/lib.rs").values()), {"true"})
+
+    def test_mixed_adr_and_code_pr_runs_the_full_suite(self):
+        self.assertEqual(set(classify("docs/adr/0015-x.md", "crates/adrkeep-core/src/lib.rs").values()), {"true"})
 
     def test_unknown_paths_run_everything(self):
         self.assertEqual(set(classify("brand-new-file.txt").values()), {"true"})
 
     def test_ci_definition_changes_run_everything(self):
         self.assertEqual(set(classify(".github/workflows/rust.yml").values()), {"true"})
+
+    def test_every_reusable_workflow_runs_everything_when_edited(self):
+        # A job whose definition changes must run on the PR that changes it (coverage.yml was missed once).
+        for name in ("ci.yml", "docs.yml", *REUSABLE):
+            self.assertEqual(set(classify(f".github/workflows/{name}").values()), {"true"}, name)
 
     def test_metadata_only_runs_nothing(self):
         self.assertEqual(set(classify(".github/CODEOWNERS", ".github/labels.yml").values()), {"false"})

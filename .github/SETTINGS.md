@@ -13,15 +13,18 @@ when a workflow starts failing for no code reason.
   Commit the export over `main.json`, dropping `id`, `source`, `source_type`,
   `node_id`, `_links`, `created_at`, `updated_at` and `current_user_can_bypass`.
 - Required checks: `CI gate` (the single job in `ci.yml` that needs every other
-  CI job), `Conventional PR title`, `pre-commit.ci - pr`, and CodeQL's
-  `Analyze (rust)` / `Analyze (python)`. A check name must match the job `name:`
+  CI job), `Conventional PR title`, `pre-commit.ci - pr`, CodeQL's
+  `Analyze (rust)` / `Analyze (python)`, and the code-scanning check runs
+  `CodeQL` and `zizmor` (GitHub Advanced Security app, integration id 57789). A check name must match the job `name:`
   exactly: rename a job and the PR waits forever on the old name.
 - Path filtering lives inside `ci.yml` (`scripts/ci_changes.py`), never in a
   required workflow's `on:` triggers. A skipped job passes `CI gate`; a workflow
   that never starts would block the merge. Matrix jobs must not be required by
   name: a skipped matrix job reports its unexpanded `${{ matrix.os }}` name.
-- Code scanning tools: `CodeQL` and `zizmor`. zizmor therefore runs on every PR
-  (never path-filtered): code scanning waits for its results.
+- No "Require code scanning results" rule: it kept merges blocked for minutes
+  after every check was green (PR 115). The `CodeQL` and `zizmor` check runs gate
+  on the same alert thresholds. zizmor still runs on every PR (never
+  path-filtered), because its check run must exist for the merge.
 - Changing the ruleset and the check names it requires: import the new ruleset
   before merging the PR that renames jobs, so that PR can satisfy it.
 
@@ -32,9 +35,9 @@ when a workflow starts failing for no code reason.
   commit SHA" on. Allowlist (non-GitHub owners):
   `dtolnay/rust-toolchain@*, Swatinem/rust-cache@*, taiki-e/install-action@*,
   EmbarkStudios/cargo-deny-action@*, PyO3/maturin-action@*, zizmorcore/zizmor-action@*,
-  amannn/action-semantic-pull-request@*, codelytv/pr-size-labeler@*,
-  toshimaru/auto-author-assign@*, crazy-max/ghaction-github-labeler@*,
+  amannn/action-semantic-pull-request@*, crazy-max/ghaction-github-labeler@*,
   autofix-ci/action@*, codacy/codacy-coverage-reporter-action@*,
+  SonarSource/sonarqube-scan-action@*,
   googleapis/release-please-action@*, pypa/gh-action-pypi-publish@*,
   ossf/scorecard-action@*`. GitHub-owned (`actions/*`, `github/codeql-action/*`)
   are covered by "Allow actions created by GitHub". Regenerate the list with
@@ -70,7 +73,7 @@ Advisory only; none of these are required checks.
 
 - pre-commit.ci (required check `pre-commit.ci - pr`)
 - autofix.ci
-- Codacy, SonarCloud (project key still `brandon-fox_adrkit`)
+- Codacy, SonarCloud (project key still `brandon-fox_adrkit`; automatic analysis today via `.sonarcloud.properties`; CI analysis with coverage via `sonar-project.properties` once `SONAR_TOKEN` is set and automatic analysis is off)
 - CodeRabbit, Greptile
 - Socket Security
 - Claude

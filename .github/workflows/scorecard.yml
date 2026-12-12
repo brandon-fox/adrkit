@@ -4,8 +4,6 @@ name: OpenSSF Scorecard
 # findings to code scanning. publish_results requires the workflow to stay
 # minimal: no workflow-level env/defaults, no containers, only these steps.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:

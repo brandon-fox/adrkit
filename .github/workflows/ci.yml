@@ -9,7 +9,8 @@ name: CI
 # the self-test. macOS, Windows, coverage and the wheel builds wait for ready_for_review,
 # which starts a fresh full run (a draft cannot merge, so the gate is not needed earlier).
 #
-#   rust.yml          specs, lint, tests (Linux/macOS/Windows), coverage
+#   rust.yml          specs, lint, tests (Linux/macOS/Windows), coverage; docs-only PRs run just docs-checks
+#   coverage.yml      cargo-llvm-cov to Codacy (Rust changes, not drafts)
 #   wheel.yml         maturin wheel build and zero-dependency smoke test
 #   supply-chain.yml  cargo-deny, zizmor
 #   links.yml         README, changelog and docs links
@@ -37,7 +38,10 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
+      linux: ${{ steps.classify.outputs.linux }}
       docs: ${{ steps.classify.outputs.docs }}
+      doctests: ${{ steps.classify.outputs.doctests }}
+      specs: ${{ steps.classify.outputs.specs }}
       wheel: ${{ steps.classify.outputs.wheel }}
       deny: ${{ steps.classify.outputs.deny }}
       ready: ${{ steps.draft.outputs.ready }}
@@ -56,7 +60,7 @@ jobs:
             git diff --no-renames --name-only HEAD^1 HEAD | python3 scripts/ci_changes.py | tee -a "$GITHUB_OUTPUT"
           else
             # main pushes and manual runs always verify everything.
-            printf 'code=true\ndocs=true\nwheel=true\ndeny=true\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'code=true\nlinux=true\ndocs=true\ndoctests=true\nspecs=true\nwheel=true\ndeny=true\n' | tee -a "$GITHUB_OUTPUT"
           fi
       - id: draft
         env:
@@ -66,15 +70,28 @@ jobs:
   rust:
     name: Rust
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.docs == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.linux == 'true' || needs.changes.outputs.docs == 'true' || needs.changes.outputs.specs == 'true'
     permissions:
       contents: read
     uses: $/.github/workflows/rust.yml
     with:
       full: ${{ needs.changes.outputs.code == 'true' }}
+      linux: ${{ needs.changes.outputs.linux == 'true' }}
+      docs: ${{ needs.changes.outputs.docs == 'true' }}
+      doctests: ${{ needs.changes.outputs.doctests == 'true' }}
+      specs: ${{ needs.changes.outputs.specs == 'true' }}
       ready: ${{ needs.changes.outputs.ready == 'true' }}
+
+  coverage:
+    name: Coverage
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.ready == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/coverage.yml
     secrets:
       CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   wheel:
     name: Wheel
@@ -124,7 +141,7 @@ jobs:
   ci-gate:
     # The only CI check in .github/rulesets/main.json. Keep the name in sync.
     name: CI gate
-    needs: [changes, rust, wheel, supply-chain, links, selftest]
+    needs: [changes, rust, coverage, wheel, supply-chain, links, selftest]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
