@@ -3,8 +3,8 @@
 **Status:** Baseline Architecture Overview (M0–M4 Implemented; M5 Planned)  
 **Target Architecture:** Pure safe Rust static multi-call binary (`adrkeep` / `pyadr` / `git-adr`; bare `adr` dropped per [ADR-0004](./adr/0004-rename-to-adrkeep-and-drop-bare-adr-binary.md)) + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`)  
 **Companion Documents & Normative Contracts:**
-* Living Capability Specifications (Normative Behavioral "What"): [openspec/specs/](../openspec/specs/)
-* Draft 2020-12 JSON Schemas (Normative Wire Contracts): [schemas/](../schemas/)
+* Living Capability Specifications (Normative Behavioral "What"): [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
+* Draft 2020-12 JSON Schemas (Normative Wire Contracts): [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas/)
 * Architecture Decision Records (Normative Architectural "Why"): [docs/adr/index.md](./adr/index.md)
 * Baseline Product & Domain Models: [PRD.md](./PRD.md), [ERD.md](./ERD.md)
 
@@ -81,11 +81,11 @@ Detailed behavioral requirements live in OpenSpec living capability specificatio
 
 | Capability Area | Normative Living Spec | Wire & Contract Schemas |
 | :--- | :--- | :--- |
-| **Config, Dual Parser & Writer** | [dual-parser/spec.md](../openspec/specs/dual-parser/spec.md) | [adr-frontmatter.schema.json](../schemas/adr-frontmatter.schema.json), [adr-record.schema.json](../schemas/adr-record.schema.json) |
-| **Lifecycle & Supersession DAG** | [lifecycle-graph/spec.md](../openspec/specs/lifecycle-graph/spec.md) | [lifecycle-result.schema.json](../schemas/lifecycle-result.schema.json), [cli-envelope.schema.json](../schemas/cli-envelope.schema.json) |
-| **Templates & Audit Engine** | [templates-and-audit/spec.md](../openspec/specs/templates-and-audit/spec.md) | [audit-report.schema.json](../schemas/audit-report.schema.json), [cli-envelope.schema.json](../schemas/cli-envelope.schema.json) |
-| **Agent-Native CLI, Context & MCP** | [agent-context-mcp/spec.md](../openspec/specs/agent-context-mcp/spec.md) | [capabilities.schema.json](../schemas/capabilities.schema.json), [context-bundle.schema.json](../schemas/context-bundle.schema.json) |
-| **Multi-Call Shims & Packaging** | [packaging-and-compat/spec.md](../openspec/specs/packaging-and-compat/spec.md) | [cli-envelope.schema.json](../schemas/cli-envelope.schema.json) |
+| **Config, Dual Parser & Writer** | [dual-parser/spec.md](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/dual-parser/spec.md) | [adr-frontmatter.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/adr-frontmatter.schema.json), [adr-record.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/adr-record.schema.json) |
+| **Lifecycle & Supersession DAG** | [lifecycle-graph/spec.md](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/lifecycle-graph/spec.md) | [lifecycle-result.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/lifecycle-result.schema.json), [cli-envelope.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/cli-envelope.schema.json) |
+| **Templates & Audit Engine** | [templates-and-audit/spec.md](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/templates-and-audit/spec.md) | [audit-report.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/audit-report.schema.json), [cli-envelope.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/cli-envelope.schema.json) |
+| **Agent-Native CLI, Context & MCP** | [agent-context-mcp/spec.md](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/agent-context-mcp/spec.md) | [capabilities.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/capabilities.schema.json), [context-bundle.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/context-bundle.schema.json) |
+| **Multi-Call Shims & Packaging** | [packaging-and-compat/spec.md](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/packaging-and-compat/spec.md) | [cli-envelope.schema.json](https://github.com/brandon-fox/adrkeep/blob/main/schemas/cli-envelope.schema.json) |
 
 ---
 
@@ -100,7 +100,7 @@ flowchart LR
     archive --> sdd
 ```
 
-1. **SDD (OpenSpec + JSON Schemas):** Behavioral deltas are proposed in `openspec/changes/`, validated via `openspec validate --all --strict`, and archived into `openspec/specs/<capability>/spec.md`. JSON outputs are verified in [`sdd_contracts.rs`](../crates/adrkeep-cli/tests/sdd_contracts.rs).
+1. **SDD (OpenSpec + JSON Schemas):** Behavioral deltas are proposed in `openspec/changes/`, validated via `openspec validate --all --strict`, and archived into `openspec/specs/<capability>/spec.md`. JSON outputs are verified in [`sdd_contracts.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/sdd_contracts.rs).
 2. **BDD (`cucumber-rs`):** User-visible CLI, compatibility, lifecycle, audit, context, and MCP behaviors live in `tests/features/*.feature`.
 3. **TDD (`cargo test --workspace`):** In-memory unit tests, `proptest` property tests, and Python wheel smoke checks (`tests/wheel_smoke.py`).
 

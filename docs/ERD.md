@@ -1,10 +1,10 @@
 # Entity-Relationship Diagram (ERD) & Canonical Data Model: `adrkeep`
 
-**Status:** Baseline v0.1 Domain Model (Normative Wire Schemas in [schemas/](../schemas/) & Living Specs in [openspec/specs/](../openspec/specs/))  
+**Status:** Baseline v0.1 Domain Model (Normative Wire Schemas in [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas/) & Living Specs in [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/))  
 **Companion Documents:**
 * Product Requirements Document: [PRD.md](./PRD.md)
 * Technical Architecture Overview: [SPEC.md](./SPEC.md)
-* Living Capability Specifications: [openspec/specs/](../openspec/specs/)
+* Living Capability Specifications: [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
 
 ---
 
