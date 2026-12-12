@@ -22,12 +22,12 @@ supersedes:
 
 ## Decision
 
-**Drafts run fast feedback only; promoting a draft starts the full run.** Accepted by Brandon, 2026-12-12 (supersedes ADR-0011, which is otherwise unchanged).
+**Drafts run fast feedback only; promoting a draft starts the full run.** Accepted by Brandon, 2026-12-12. Supersedes ADR-0011.
 
 * Draft PRs run: spec validation, lint (fmt, clippy, rustdoc), Linux tests (docs drift checks, governance audit), cargo-deny, zizmor, links and the CI self-test.
 * Draft PRs skip: macOS and Windows tests, coverage, wheel builds and the docs site build.
 * `ci.yml` and `docs.yml` also trigger on `ready_for_review`, which starts a fresh full run and cancels any draft run still going (per-PR concurrency group).
-* All other rules of ADR-0011 stand: path groups from `scripts/ci_changes.py`, unknown paths run everything, zizmor always runs, `CI gate` is the only required CI check and treats skipped jobs as passed.
+* Path filtering and the gate carry over unchanged from ADR-0011, restated here because it is superseded: `scripts/ci_changes.py` classifies changed files into `code`, `docs`, `wheel` and `deny` groups (unknown paths run everything; main pushes, manual runs and changes to the CI definition run everything); zizmor always runs because code scanning waits for its results; a single always-running `CI gate` job passes when every needed job succeeded or was skipped and is the only required CI check. Required checks are `CI gate`, `Conventional PR title`, `pre-commit.ci - pr`, `Analyze (rust)` and `Analyze (python)`; matrix jobs are never required by name. No third-party path-filter action is used.
 
 ## Consequences
 
