@@ -16,7 +16,7 @@ affects:
   - "specs/**"
 ---
 
-# Rename Project to `adrkeep` and Drop Bare `adr` Binary Alias
+# Rename to adrkeep and Drop Bare adr Binary
 
 ## Context and Problem Statement
 
@@ -35,7 +35,7 @@ An ecosystem audit revealed active naming and `PATH` collisions on our initial n
 
 Chosen option: **Option 2 (`adrkeep` primary binary + `pyadr`/`git-adr` compat launchers; `urn:adrkeep:schema:v1:*` schema IDs)**.
 
-### Consequences
+## Consequences
 
 * Good: Zero registry or domain collision across Rust crates.io, PyPI, npm, and GitHub.
 * Good: Eliminates bare `adr` `PATH` clashes while retaining drop-in `pyadr` and `git-adr` shims for legacy repository migrations.

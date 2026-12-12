@@ -1,13 +1,11 @@
 ---
 name: adr
-description: Consult active Architecture Decision Records before making architectural edits, discover CLI/MCP capabilities, and audit ADR compliance before opening pull requests.
+description: Architecture Decision Record workflow using `adrkeep` offline CLI and stdio MCP.
 ---
+
 # `adrkeep` Repository ADR Skill
 
-1. Discover active repository configuration and supported commands:
-   ```bash
-   adrkeep capabilities --json
-   ```
-2. Inspect active ADRs in `docs/adr/` (or query `adrkeep context <paths...> --json` once M4 is enabled) and **never** apply decisions marked `rejected`, `deprecated`, or `superseded`.
+1. Run `adrkeep capabilities --json` before modifying architectural components so available commands, audit rules, and JSON contracts are known.
+2. Inspect scoped architectural constraints via `adrkeep context <paths...> --json` or `adrkeep context --diff <base> --json` (or MCP tool `adr_context_for_paths`) and **never** apply decisions marked `rejected`, `deprecated`, or `superseded` in `do_not_follow`.
 3. Never run interactive commands without `--non-interactive` or `--json` when operating headlessly.
-4. Before finalizing architectural changes, verify `docs/adr/` and schema contracts pass `cargo test --workspace`.
+4. Before finalizing architectural changes, verify governance and schema contracts pass `adrkeep audit --pre-merge --format json` and `cargo test --workspace`.

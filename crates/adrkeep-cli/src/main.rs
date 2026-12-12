@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod commands_audit;
+mod commands_context;
 mod commands_lifecycle;
 
 use std::collections::BTreeMap;
@@ -16,10 +18,12 @@ use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_targe
 use adrkeep_core::schemas::SchemaKind;
 use clap::{Parser, Subcommand};
 
+use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
+use commands_context::run_context;
 use commands_lifecycle::{
-    emit_config_error, emit_diagnostics, print_json_envelope, run_baseline_audit_cmd, run_commit,
-    run_deprecate, run_helper, run_index, run_init, run_migrate, run_propose, run_supersede,
-    run_sync, run_transition, CmdContext, GitOpts, GitStageCommitArgs,
+    emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate,
+    run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
+    run_transition, CmdContext, GitOpts, GitStageCommitArgs, ProposeMetaArgs,
 };
 
 #[derive(Debug, Parser)]
@@ -50,11 +54,22 @@ struct Cli {
 }
 
 #[derive(Debug, Subcommand)]
+enum TemplatesSubcommand {
+    /// List available archetypes across repo-local, org-pack, and built-in tiers
+    List,
+    /// Show template source and schema constraints for a single archetype
+    Show {
+        /// Archetype name (e.g. default, security-waiver, data-contract)
+        name: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum Commands {
     /// Discover CLI commands, audit rules, and resolved configuration
     Capabilities,
 
-    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle)
+    /// Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
     Schema {
         /// Schema target name
         name: String,
@@ -79,6 +94,12 @@ enum Commands {
         status: Option<String>,
     },
 
+    /// List and inspect 3-tier sandboxed ADR archetypes and schemas
+    Templates {
+        #[command(subcommand)]
+        action: TemplatesSubcommand,
+    },
+
     /// Run built-in JSON-RPC 2.0 MCP server over stdio
     Mcp,
 
@@ -87,6 +108,12 @@ enum Commands {
         /// Initial ADR format (v2 or v1)
         #[arg(long)]
         format: Option<String>,
+        /// Bootstrap .agents/skills/adr/SKILL.md, idempotent AGENTS.md section, and .mcp.json
+        #[arg(long)]
+        agents: bool,
+        /// Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
+        #[arg(long)]
+        mcp: bool,
     },
 
     /// Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)
@@ -103,6 +130,8 @@ enum Commands {
         /// Skip automatic branch creation (for git-adr persona)
         #[arg(long)]
         no_branch: bool,
+        #[command(flatten)]
+        meta: ProposeMetaArgs,
         #[command(flatten)]
         git: GitStageCommitArgs,
     },
@@ -168,9 +197,12 @@ enum Commands {
         /// Convert records to Format v2 YAML frontmatter (default)
         #[arg(long)]
         to_v2: bool,
+        /// Preview migration targets without modifying files on disk
+        #[arg(long)]
+        dry_run: bool,
     },
 
-    /// Audit repository ADRs (baseline ADR001/ADR002/ADR003/ADR006/ADR009 in M2; full ADR001-ADR011 in M3)
+    /// Audit repository ADRs against ADR001-ADR011 (alias: check-adr-repo)
     #[command(visible_alias = "check-adr-repo")]
     Audit {
         /// Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
@@ -179,7 +211,13 @@ enum Commands {
         /// Fail on proposed / XXXX- draft ADRs (ADR006)
         #[arg(long)]
         pre_merge: bool,
-        /// Output format (text or json; sarif/github arrive in M3)
+        /// Auto-fix ADR002 filename-slug drift before auditing
+        #[arg(long)]
+        fix: bool,
+        /// Fail with exit code 1 if any non-grandfathered warnings exist
+        #[arg(long)]
+        deny_warnings: bool,
+        /// Output format (text|json|sarif|github)
         #[arg(long, default_value = "text")]
         format: String,
     },
@@ -188,10 +226,16 @@ enum Commands {
     #[command(name = "pre-merge-checks")]
     PreMergeChecks,
 
-    /// Query active ADRs and do_not_follow guardrails for paths or diff (Milestone M4)
+    /// Query active ADRs and do_not_follow guardrails for paths or git diff
     Context {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Repository-relative file paths or prefixes to scope ADRs
+        paths: Vec<String>,
+        /// Collect changed paths since git base ref (combined with working tree changes)
+        #[arg(long)]
+        diff: Option<String>,
+        /// Maximum output token budget (minimum 100, default 2000)
+        #[arg(long, default_value_t = adrkeep_core::context::DEFAULT_TOKEN_BUDGET)]
+        token_budget: usize,
     },
 
     /// Stage and commit ADR files with a standardized git-adr commit message
@@ -220,6 +264,7 @@ impl Commands {
             Self::Config { .. } => "config",
             Self::Inspect { .. } => "inspect",
             Self::List { .. } => "list",
+            Self::Templates { .. } => "templates",
             Self::Mcp => "mcp",
             Self::Init { .. } => "init",
             Self::Propose { .. } => "propose",
@@ -267,29 +312,6 @@ fn is_truthy_env(key: &str) -> bool {
 
 fn detect_non_interactive(flag: bool) -> bool {
     flag || !std::io::stdin().is_terminal() || is_truthy_env("CI") || is_truthy_env("ADR_AGENT")
-}
-
-fn emit_planned_stub(command: &str, milestone: &str, json_mode: bool) -> ExitCode {
-    let msg = format!(
-        "Command '{command}' is scheduled for Milestone {milestone} and is not yet implemented."
-    );
-    let hint = format!(
-        "Run `adrkeep capabilities --json` to inspect ready commands; implement {milestone} next."
-    );
-    emit_diagnostics(
-        command,
-        2,
-        json_mode,
-        vec![Diagnostic {
-            code: "NOT_IMPLEMENTED_YET".to_string(),
-            severity: AuditSeverity::Error,
-            file_path: None,
-            line_start: None,
-            line_end: None,
-            message: msg,
-            remediation_hint: Some(hint),
-        }],
-    )
 }
 
 fn run_capabilities(
@@ -346,7 +368,7 @@ fn run_schema(name: &str, json_mode: bool) -> ExitCode {
                 line_end: None,
                 message: format!("Unknown schema '{name}'."),
                 remediation_hint: Some(
-                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle."
+                    "Use one of: frontmatter, envelope, context, capabilities, record, lifecycle, audit."
                         .to_string(),
                 ),
             }],
@@ -673,9 +695,6 @@ fn main() -> ExitCode {
             }
         };
     }
-    if let Commands::Context { .. } = cli.command {
-        return emit_planned_stub("context", "M4", cli.json);
-    }
 
     let cmd_name = cli.command.name_for_errors();
     let mut cfg = match ResolvedConfig::load(&repo_root, &env_map) {
@@ -705,12 +724,21 @@ fn main() -> ExitCode {
         ),
         Commands::Inspect { target } => run_inspect(&repo_root, &cfg, &target, cli.json),
         Commands::List { status } => run_list(&repo_root, &cfg, status.as_deref(), cli.json),
-        Commands::Init { format } => run_init(ctx, format.as_deref()),
+        Commands::Templates { action } => match action {
+            TemplatesSubcommand::List => run_templates_list(ctx),
+            TemplatesSubcommand::Show { name } => run_templates_show(ctx, &name),
+        },
+        Commands::Init {
+            format,
+            agents,
+            mcp,
+        } => run_init(ctx, format.as_deref(), agents, mcp),
         Commands::Propose {
             title,
             from_json,
             branch,
             no_branch,
+            meta,
             git,
         } => {
             let opts = GitOpts {
@@ -718,7 +746,7 @@ fn main() -> ExitCode {
                 no_branch,
                 ..git.into()
             };
-            run_propose(ctx, &title, from_json.as_deref(), opts)
+            run_propose(ctx, &title, from_json.as_deref(), meta, opts)
         }
         Commands::Accept { target, git } => {
             run_transition(ctx, target.as_deref(), AdrStatus::Accepted, git.into())
@@ -739,64 +767,51 @@ fn main() -> ExitCode {
         } => run_supersede(ctx, &old_target, &new_target, accept, git.into()),
         Commands::Index { mermaid } => run_index(ctx, mermaid),
         Commands::Sync => run_sync(ctx),
-        Commands::Migrate { target, all, .. } => run_migrate(ctx, target.as_deref(), all),
+        Commands::Migrate {
+            target,
+            all,
+            dry_run,
+            ..
+        } => run_migrate(ctx, target.as_deref(), all, dry_run),
         Commands::Audit {
             compat_pyadr,
             pre_merge,
+            fix,
+            deny_warnings,
             format,
-        } => {
-            let fmt = format.trim().to_ascii_lowercase();
-            match fmt.as_str() {
-                "text" | "json" => {
-                    let json_out = cli.json || fmt == "json";
-                    let pre = pre_merge && !compat_pyadr;
-                    run_baseline_audit_cmd(ctx, "audit", pre, json_out)
-                }
-                "sarif" | "github" => emit_diagnostics(
-                    "audit",
-                    2,
-                    cli.json,
-                    vec![Diagnostic {
-                        code: "NOT_IMPLEMENTED_YET".to_string(),
-                        severity: AuditSeverity::Error,
-                        file_path: None,
-                        line_start: None,
-                        line_end: None,
-                        message: format!(
-                            "Audit format '{fmt}' is scheduled for Milestone M3 and is not yet implemented."
-                        ),
-                        remediation_hint: Some(
-                            "Use `--format text` or `--format json` for M2 baseline audits."
-                                .to_string(),
-                        ),
-                    }],
-                ),
-                _ => emit_diagnostics(
-                    "audit",
-                    2,
-                    cli.json,
-                    vec![Diagnostic {
-                        code: "INVALID_FORMAT".to_string(),
-                        severity: AuditSeverity::Error,
-                        file_path: None,
-                        line_start: None,
-                        line_end: None,
-                        message: format!("Unsupported audit format '{format}'."),
-                        remediation_hint: Some(
-                            "Pass `--format text` or `--format json` (sarif/github arrive in M3)."
-                                .to_string(),
-                        ),
-                    }],
-                ),
-            }
-        }
-        Commands::PreMergeChecks => run_baseline_audit_cmd(ctx, "pre-merge-checks", true, cli.json),
+        } => run_audit_cmd(
+            ctx,
+            "audit",
+            AuditCliFlags {
+                compat_pyadr,
+                pre_merge,
+                fix,
+                deny_warnings,
+                format: &format,
+            },
+        ),
+        Commands::PreMergeChecks => run_audit_cmd(
+            ctx,
+            "pre-merge-checks",
+            AuditCliFlags {
+                compat_pyadr: false,
+                pre_merge: true,
+                fix: false,
+                deny_warnings: false,
+                format: "text",
+            },
+        ),
+        Commands::Context {
+            paths,
+            diff,
+            token_budget,
+        } => run_context(ctx, paths, diff, token_budget),
         Commands::Commit {
             action,
             paths,
             message,
         } => run_commit(ctx, &action, &paths, message.as_deref()),
         Commands::Helper { args } => run_helper(ctx, &args),
-        Commands::Schema { .. } | Commands::Mcp | Commands::Context { .. } => unreachable!(),
+        Commands::Schema { .. } | Commands::Mcp => unreachable!(),
     }
 }

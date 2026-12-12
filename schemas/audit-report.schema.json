@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adrkeep:schema:v1:audit-report",
+  "title": "AdrAuditReport",
+  "type": "object",
+  "required": [
+    "mode",
+    "records_dir",
+    "checked_records",
+    "scanned_source_files",
+    "error_count",
+    "warning_count",
+    "grandfathered_count",
+    "fixed_files",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["full", "pre_merge", "compat_pyadr"]
+    },
+    "records_dir": {
+      "type": "string"
+    },
+    "checked_records": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scanned_source_files": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "error_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "warning_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "grandfathered_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fixed_files": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule_id",
+          "severity",
+          "file_path",
+          "adr_id",
+          "line_start",
+          "line_end",
+          "is_grandfathered",
+          "message",
+          "remediation_hint"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rule_id": { "type": "string" },
+          "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+          "file_path": { "type": "string" },
+          "adr_id": { "type": ["string", "null"] },
+          "line_start": { "type": "integer", "minimum": 1 },
+          "line_end": { "type": "integer", "minimum": 1 },
+          "is_grandfathered": { "type": "boolean" },
+          "message": { "type": "string" },
+          "remediation_hint": { "type": "string" }
+        }
+      }
+    }
+  }
+}

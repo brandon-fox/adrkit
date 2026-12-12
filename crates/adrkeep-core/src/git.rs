@@ -141,6 +141,85 @@ impl GitClient {
         self.run_args(["commit", "-m", message])?;
         self.run_args(["rev-parse", "--short", "HEAD"])
     }
+
+    /// Collect repository-relative paths changed since `base_rev` (via three-dot diff against HEAD)
+    /// combined with staged, unstaged, and untracked non-ignored working-tree changes.
+    pub fn diff_changed_paths(&self, base_rev: &str) -> Result<Vec<String>, GitError> {
+        validate_git_ref(base_rev)?;
+        self.run_args(["rev-parse", "--verify", base_rev])?;
+
+        let mut paths = std::collections::BTreeSet::new();
+        let collect = |raw: &str, out: &mut std::collections::BTreeSet<String>| {
+            for line in raw.lines() {
+                let normalized = line.trim().replace('\\', "/");
+                if !normalized.is_empty() {
+                    out.insert(normalized);
+                }
+            }
+        };
+
+        if self.rev_exists("HEAD") {
+            let range = format!("{base_rev}...HEAD");
+            let committed = match self.run_args(["diff", "--name-only", &range]) {
+                Ok(out) => out,
+                Err(_) => self.run_args(["diff", "--name-only", base_rev, "HEAD"])?,
+            };
+            collect(&committed, &mut paths);
+
+            let worktree = self.run_args(["diff", "--name-only", "HEAD"])?;
+            collect(&worktree, &mut paths);
+        } else {
+            let worktree = self.run_args(["diff", "--name-only", base_rev])?;
+            collect(&worktree, &mut paths);
+        }
+
+        let untracked = self.run_args(["ls-files", "--others", "--exclude-standard"])?;
+        collect(&untracked, &mut paths);
+
+        Ok(paths.into_iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod diff_tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    #[test]
+    fn diff_changed_paths_tracks_branch_commits_and_untracked_files() {
+        let dir = TempDir::new().expect("tempdir");
+        let git = GitClient::new(dir.path());
+        git.init("main").expect("git init");
+        git.run_args(["config", "user.name", "Test User"])
+            .expect("user");
+        git.run_args(["config", "user.email", "test@example.com"])
+            .expect("email");
+        git.run_args(["config", "commit.gpgsign", "false"])
+            .expect("gpgsign");
+
+        fs::create_dir_all(dir.path().join("src")).expect("mkdir");
+        fs::write(dir.path().join("src/base.rs"), "pub fn base() {}\n").expect("write");
+        git.stage_paths(&[Path::new("src/base.rs")]).expect("stage");
+        git.commit("initial main commit").expect("commit");
+
+        git.checkout_new_branch("feat/diff-test", Some("main"))
+            .expect("branch");
+        fs::write(dir.path().join("src/committed.rs"), "pub fn c() {}\n").expect("write");
+        git.stage_paths(&[Path::new("src/committed.rs")])
+            .expect("stage2");
+        git.commit("branch commit").expect("commit2");
+
+        fs::write(dir.path().join("src/untracked.rs"), "pub fn u() {}\n").expect("write3");
+
+        let changed = git.diff_changed_paths("main").expect("diff_changed_paths");
+        assert!(changed.contains(&"src/committed.rs".to_string()));
+        assert!(changed.contains(&"src/untracked.rs".to_string()));
+        assert!(!changed.contains(&"src/base.rs".to_string()));
+
+        assert!(git.diff_changed_paths("bad..ref").is_err());
+        assert!(git.diff_changed_paths("nonexistent-branch").is_err());
+    }
 }
 
 #[cfg(test)]

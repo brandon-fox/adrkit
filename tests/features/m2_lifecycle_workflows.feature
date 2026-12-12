@@ -70,10 +70,9 @@ Feature: Milestone M2 full ADR lifecycle, git-adr commits, and legacy migration
 
   Scenario: Audit validates explicit --format values honestly without silent fallback
     Given an isolated repository directory
-    When I invoke the "adrkeep" entrypoint with args "audit --format sarif --json"
-    Then the command exits with code 2
-    And JSON path "ok" equals boolean false
-    And JSON path "diagnostics.0.code" equals string "NOT_IMPLEMENTED_YET"
+    When I invoke the "adrkeep" entrypoint with args "audit --format sarif"
+    Then the command exits with code 0
+    And JSON path "runs.0.tool.driver.name" equals string "adrkeep"
     When I invoke the "adrkeep" entrypoint with args "audit --format bogus --json"
     Then the command exits with code 2
     And JSON path "ok" equals boolean false

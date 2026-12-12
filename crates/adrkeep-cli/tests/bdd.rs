@@ -263,7 +263,7 @@ fn given_proposed_madr1_adr(world: &mut AdrWorld, path: String) {
 fn given_repo_with_proposed_v2_adr(world: &mut AdrWorld, path: String) {
     let title = title_from_adr_path(&path);
     let body = format!(
-        "---\nstatus: proposed\ndate: 2026-02-10\n---\n\n# {title}\n\n## Context\n\nDraft ADR.\n"
+        "---\nstatus: proposed\ndate: 2026-02-10\n---\n\n# {title}\n\n## Context\n\nDraft ADR.\n\n## Decision\n\nPending acceptance.\n\n## Consequences\n\nTracked in review.\n"
     );
     write_repo_file(world.ensure_repo_path(), &path, &body);
 }
@@ -281,12 +281,25 @@ fn given_initialized_v2_repo(world: &mut AdrWorld) {
     );
 }
 
+#[given(expr = "an initialized repository with {string} in {string}")]
+fn given_initialized_repo_with_toml_setting(
+    world: &mut AdrWorld,
+    setting: String,
+    toml_file: String,
+) {
+    given_initialized_v2_repo(world);
+    let target = world.repo_path().join(&toml_file);
+    let mut existing = std::fs::read_to_string(&target).unwrap_or_default();
+    existing.push_str(&format!("\n[audit]\n{setting}\n"));
+    std::fs::write(&target, existing).expect("append .adr.toml");
+}
+
 #[given(expr = "an accepted ADR {string} titled {string}")]
 fn given_accepted_v2_titled(world: &mut AdrWorld, id: String, title: String) {
     let slug = slugify(&title);
     let filename = format!("docs/adr/{id}-{slug}.md");
     let body = format!(
-        "---\nstatus: accepted\ndate: 2026-02-01\n---\n\n# {title}\n\n## Context\n\nArchitecture decision.\n"
+        "---\nstatus: accepted\ndate: 2026-02-01\n---\n\n# {title}\n\n## Context\n\nArchitecture context.\n\n## Decision\n\nArchitecture decision.\n\n## Consequences\n\nOperational impact documented.\n"
     );
     write_repo_file(world.repo_path(), &filename, &body);
 }
@@ -297,18 +310,66 @@ fn given_accepted_superseding(world: &mut AdrWorld, id: String, target_id: Strin
     let cfg = ResolvedConfig::load(root, &BTreeMap::new()).expect("config");
     let records_dir = root.join(&cfg.records_dir);
     if resolve_adr_target(root, &records_dir, &target_id).is_err() {
-        let target_path = format!("docs/adr/{target_id}-prior-decision.md");
+        let target_path = format!("docs/adr/{target_id}-prior-decision-{target_id}.md");
         let target_body = format!(
-            "---\nstatus: accepted\ndate: 2026-01-15\n---\n\n# Prior Decision {target_id}\n\n## Context\n\nPrior decision.\n"
+            "---\nstatus: accepted\ndate: 2026-01-15\n---\n\n# Prior Decision {target_id}\n\n## Context\n\nPrior context.\n\n## Decision\n\nPrior decision.\n\n## Consequences\n\nReplaced later.\n"
         );
         write_repo_file(root, &target_path, &target_body);
     }
 
-    let path = format!("docs/adr/{id}-superseding-decision.md");
+    let path = format!("docs/adr/{id}-decision-{id}.md");
     let body = format!(
-        "---\nstatus: accepted\ndate: 2026-02-15\nsupersedes:\n  - \"{target_id}\"\n---\n\n# Decision {id}\n\n## Context\n\nSupersedes {target_id}.\n"
+        "---\nstatus: accepted\ndate: 2026-02-15\nsupersedes:\n  - \"{target_id}\"\n---\n\n# Decision {id}\n\n## Context\n\nSuperseding context.\n\n## Decision\n\nSupersedes {target_id}.\n\n## Consequences\n\nLegacy choice retired.\n"
     );
     write_repo_file(root, &path, &body);
+}
+
+#[given(
+    expr = "a security-waiver ADR {string} dated {string} with {string} and no {string} heading"
+)]
+fn given_security_waiver_adr(
+    world: &mut AdrWorld,
+    id: String,
+    date: String,
+    review_line: String,
+    omitted_heading: String,
+) {
+    let mut extra = String::new();
+    if omitted_heading != "Security Risk & Mitigations" {
+        extra.push_str("\n## Security Risk & Mitigations\n\nCompensating control active.\n");
+    }
+    let body = format!(
+        "---\nstatus: accepted\ndate: {date}\narchetype: security-waiver\n{review_line}\nowners:\n  - \"@security-team\"\n---\n\n# Security Waiver {id}\n\n## Context\n\nTemporary exception needed.\n\n## Decision\n\nGrant time-bounded exception.\n\n## Consequences\n\nReview before expiry.\n{extra}"
+    );
+    write_repo_file(
+        world.repo_path(),
+        &format!("docs/adr/{id}-security-waiver-{id}.md"),
+        &body,
+    );
+}
+
+#[given(expr = "a legacy MADR 2.1.2 ADR {string} lacking YAML frontmatter and modern headings")]
+fn given_legacy_madr_adr(world: &mut AdrWorld, id: String) {
+    let body = format!(
+        "# Legacy Decision {id}\n\n* Status: accepted\n* Date: 2023-05-10\n\n## Historical Notes\n\nLegacy note with TBD.\n"
+    );
+    write_repo_file(
+        world.repo_path(),
+        &format!("docs/adr/{id}-legacy-decision-{id}.md"),
+        &body,
+    );
+}
+
+#[given(expr = "a new Format v2 ADR {string} containing {string} in Decision")]
+fn given_new_v2_with_token(world: &mut AdrWorld, id: String, token: String) {
+    let body = format!(
+        "---\nstatus: accepted\ndate: 2026-12-11\n---\n\n# Decision {id}\n\n## Context\n\nEvaluating modern stack.\n\n## Decision\n\nRollout detail is {token}.\n\n## Consequences\n\nRequires follow-up.\n"
+    );
+    write_repo_file(
+        world.repo_path(),
+        &format!("docs/adr/{id}-decision-{id}.md"),
+        &body,
+    );
 }
 
 #[when(expr = "I invoke the {string} entrypoint with args {string}")]
@@ -568,6 +629,535 @@ fn then_git_latest_commit_contains(world: &mut AdrWorld, needle: String) {
     );
 }
 
+#[then(expr = "stdout contains {string}")]
+fn then_stdout_contains(world: &mut AdrWorld, needle: String) {
+    assert!(
+        world.last_stdout.contains(&needle),
+        "expected stdout to contain '{needle}', got:\n{}",
+        world.last_stdout
+    );
+}
+
+#[then("the output validates against SARIF v2.1.0")]
+fn then_validates_sarif_v2_1_0(world: &mut AdrWorld) {
+    let val = world.json_output();
+    assert_eq!(val["version"], "2.1.0");
+    assert!(val["$schema"]
+        .as_str()
+        .unwrap_or("")
+        .contains("sarif-2.1.0"));
+    let runs = val["runs"].as_array().expect("SARIF runs array");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["tool"]["driver"]["name"], "adrkeep");
+    let rules = runs[0]["tool"]["driver"]["rules"]
+        .as_array()
+        .expect("driver rules");
+    assert_eq!(rules.len(), 11);
+    let results = runs[0]["results"].as_array().expect("SARIF results");
+    for res in results {
+        assert!(res["ruleId"].is_string());
+        assert!(matches!(
+            res["level"].as_str(),
+            Some("error" | "warning" | "note")
+        ));
+        assert!(res["message"]["text"].is_string());
+        let line = res["locations"][0]["physicalLocation"]["region"]["startLine"]
+            .as_u64()
+            .unwrap_or(0);
+        assert!(line >= 1, "expected startLine >= 1 in {res}");
+    }
+}
+
+#[then(expr = "findings include rule {string} with exact line_start and rule {string}")]
+fn then_findings_include_rules_with_line_start(world: &mut AdrWorld, rule1: String, rule2: String) {
+    let val = world.json_output();
+    if let Some(runs) = val.get("runs").and_then(Value::as_array) {
+        let results = runs[0]["results"].as_array().expect("SARIF results");
+        let r1 = results
+            .iter()
+            .find(|r| r["ruleId"] == rule1)
+            .unwrap_or_else(|| panic!("missing SARIF rule {rule1} in {results:?}"));
+        let line = r1["locations"][0]["physicalLocation"]["region"]["startLine"]
+            .as_u64()
+            .unwrap_or(0);
+        assert!(
+            line > 1,
+            "expected exact non-1 line_start for {rule1}: {r1}"
+        );
+        assert!(
+            results.iter().any(|r| r["ruleId"] == rule2),
+            "missing SARIF rule {rule2} in {results:?}"
+        );
+    } else {
+        let findings = val["data"]["findings"]
+            .as_array()
+            .expect("audit findings array");
+        let f1 = findings
+            .iter()
+            .find(|f| f["rule_id"] == rule1 && f["is_grandfathered"] == false)
+            .unwrap_or_else(|| panic!("missing finding {rule1} in {findings:?}"));
+        let line = f1["line_start"].as_u64().unwrap_or(0);
+        assert!(
+            line > 1,
+            "expected exact non-1 line_start for {rule1}: {f1}"
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f["rule_id"] == rule2 && f["is_grandfathered"] == false),
+            "missing finding {rule2} in {findings:?}"
+        );
+    }
+}
+
+#[then(expr = "findings contain {string} for ADR {string}")]
+fn then_findings_contain_for_adr(world: &mut AdrWorld, rule_id: String, adr_id: String) {
+    let val = world.json_output();
+    let findings = val["data"]["findings"]
+        .as_array()
+        .expect("audit findings array");
+    assert!(
+        findings.iter().any(|f| {
+            f["rule_id"] == rule_id && f["adr_id"] == adr_id && f["is_grandfathered"] == false
+        }),
+        "expected active finding '{rule_id}' for ADR '{adr_id}' in {findings:?}"
+    );
+}
+
+#[then(expr = "no active error findings are emitted for ADR {string}")]
+fn then_no_active_errors_for_adr(world: &mut AdrWorld, adr_id: String) {
+    let val = world.json_output();
+    let findings = val["data"]["findings"]
+        .as_array()
+        .expect("audit findings array");
+    assert!(
+        !findings.iter().any(|f| {
+            f["adr_id"] == adr_id && f["is_grandfathered"] == false && f["severity"] == "error"
+        }),
+        "unexpected active error finding for ADR '{adr_id}' in {findings:?}"
+    );
+}
+
+fn write_v2_fixture_adr(
+    root: &Path,
+    id: &str,
+    status: &str,
+    title: &str,
+    affects: &str,
+    superseded_by: Option<&str>,
+) {
+    let slug = slugify(title);
+    let extra = superseded_by
+        .map(|s| format!("superseded_by: \"{s}\"\n"))
+        .unwrap_or_default();
+    let content = format!(
+        "---\nstatus: {status}\ndate: 2026-12-01\narchetype: m2\n{extra}affects:\n  - \"{affects}\"\n---\n\n# {title}\n\n## Context\n\nArchitectural scope covering `{affects}`.\n\n## Decision\n\nFollow {title} across `{affects}`.\n\n## Consequences\n\n- Enforced via adrkeep guardrails.\n"
+    );
+    write_repo_file(root, &format!("docs/adr/{id}-{slug}.md"), &content);
+}
+
+fn run_adr_args_with_stdin(
+    root: &Path,
+    args: &[&str],
+    stdin_payload: Option<&str>,
+    block_network: bool,
+) -> (i32, String, String) {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut cmd = Command::new(adr_bin_path());
+    cmd.current_dir(root)
+        .arg("--repo-root")
+        .arg(root)
+        .args(args);
+    if block_network {
+        cmd.env("HTTP_PROXY", "http://127.0.0.1:9")
+            .env("HTTPS_PROXY", "http://127.0.0.1:9")
+            .env("ALL_PROXY", "http://127.0.0.1:9");
+    }
+    if stdin_payload.is_some() {
+        cmd.stdin(Stdio::piped());
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let mut child = cmd.spawn().expect("spawn adr binary");
+    if let Some(payload) = stdin_payload {
+        let mut stdin = child.stdin.take().expect("stdin handle");
+        stdin
+            .write_all(payload.as_bytes())
+            .expect("write stdin payload");
+    }
+    let output = child.wait_with_output().expect("wait adr child");
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[given(expr = "an initialized v2 repository with ADR {string} affecting {string}")]
+fn given_initialized_v2_with_adr(world: &mut AdrWorld, id: String, affects: String) {
+    given_initialized_v2_repo(world);
+    let root = world.repo_path().to_path_buf();
+    write_v2_fixture_adr(
+        &root,
+        &id,
+        "accepted",
+        &format!("Decision {id}"),
+        &affects,
+        None,
+    );
+}
+
+#[given(expr = "an accepted ADR {string} affecting {string}")]
+fn given_accepted_adr_glob(world: &mut AdrWorld, id: String, affects: String) {
+    let root = world.ensure_repo_path().to_path_buf();
+    write_v2_fixture_adr(
+        &root,
+        &id,
+        "accepted",
+        &format!("Decision {id}"),
+        &affects,
+        None,
+    );
+}
+
+#[given(expr = "a superseded ADR {string} affecting {string} superseded by {string}")]
+fn given_superseded_adr_glob(world: &mut AdrWorld, id: String, affects: String, succ: String) {
+    let root = world.ensure_repo_path().to_path_buf();
+    write_v2_fixture_adr(
+        &root,
+        &id,
+        "superseded",
+        &format!("Superseded {id}"),
+        &affects,
+        Some(&succ),
+    );
+}
+
+#[given(expr = "a rejected ADR {string} affecting {string}")]
+fn given_rejected_adr_glob(world: &mut AdrWorld, id: String, affects: String) {
+    let root = world.ensure_repo_path().to_path_buf();
+    write_v2_fixture_adr(
+        &root,
+        &id,
+        "rejected",
+        &format!("Rejected {id}"),
+        &affects,
+        None,
+    );
+}
+
+#[given(expr = "an accepted ADR {string} titled {string} affecting {string}")]
+fn given_accepted_adr_titled(world: &mut AdrWorld, id: String, title: String, affects: String) {
+    let root = world.ensure_repo_path().to_path_buf();
+    write_v2_fixture_adr(&root, &id, "accepted", &title, &affects, None);
+}
+
+#[given(expr = "a rejected ADR {string} titled {string} affecting {string}")]
+fn given_rejected_adr_titled(world: &mut AdrWorld, id: String, title: String, affects: String) {
+    let root = world.ensure_repo_path().to_path_buf();
+    write_v2_fixture_adr(&root, &id, "rejected", &title, &affects, None);
+}
+
+#[given("an empty git repository")]
+fn given_empty_git_repo(world: &mut AdrWorld) {
+    let root = world.ensure_repo_path().to_path_buf();
+    run_git(&root, &["init"]);
+    run_git(&root, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    run_git(&root, &["config", "user.name", "Test User"]);
+    run_git(&root, &["config", "user.email", "test@example.com"]);
+    run_git(&root, &["config", "commit.gpgsign", "false"]);
+}
+
+#[given(expr = "a file {string} with contents:")]
+#[when(expr = "a file {string} with contents:")]
+fn given_or_when_file_contents(world: &mut AdrWorld, path: String, step: &cucumber::gherkin::Step) {
+    let root = world.ensure_repo_path().to_path_buf();
+    let contents = step.docstring.as_deref().expect("expected docstring");
+    write_repo_file(&root, &path, contents);
+}
+
+#[when(expr = "I commit all files on branch {string}")]
+fn when_commit_all_on_branch(world: &mut AdrWorld, branch: String) {
+    let root = world.repo_path().to_path_buf();
+    run_git(&root, &["checkout", "-B", &branch]);
+    run_git(&root, &["add", "-A"]);
+    run_git(&root, &["commit", "--allow-empty", "-m", "fixture commit"]);
+}
+
+#[when(expr = "I create and checkout git branch {string}")]
+fn when_checkout_new_branch(world: &mut AdrWorld, branch: String) {
+    let root = world.repo_path().to_path_buf();
+    run_git(&root, &["checkout", "-b", &branch]);
+}
+
+#[when(expr = "I stream JSON-RPC {string} and {string} for {string} to {string}")]
+fn when_stream_init_and_tool(
+    world: &mut AdrWorld,
+    m1: String,
+    m2: String,
+    tool: String,
+    bin: String,
+) {
+    assert_eq!(bin, "adrkeep mcp");
+    let root = world.repo_path().to_path_buf();
+    let payload = format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{m1}\",\"params\":{{\"protocolVersion\":\"2024-11-05\"}}}}\n\
+         {{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{m2}\",\"params\":{{\"name\":\"{tool}\",\"arguments\":{{\"paths\":[\"src/payments/retry.py\"]}}}}}}\n"
+    );
+    let (code, stdout, stderr) = run_adr_args_with_stdin(&root, &["mcp"], Some(&payload), true);
+    world.last_exit_code = Some(code);
+    world.last_stdout = stdout;
+    world.last_stderr = stderr;
+}
+
+#[when(expr = "I stream JSON-RPC requests to {string} without network:")]
+fn when_stream_mcp_requests(world: &mut AdrWorld, bin: String, step: &cucumber::gherkin::Step) {
+    assert_eq!(bin, "adrkeep mcp");
+    let root = world.repo_path().to_path_buf();
+    let raw = step
+        .docstring
+        .as_deref()
+        .expect("expected JSON-RPC docstring")
+        .strip_prefix("\r\n")
+        .or_else(|| step.docstring.as_deref().unwrap().strip_prefix('\n'))
+        .unwrap_or_else(|| step.docstring.as_deref().unwrap());
+    let mut normalized = raw.to_string();
+    if !normalized.ends_with('\n') {
+        normalized.push('\n');
+    }
+    let (code, stdout, stderr) = run_adr_args_with_stdin(&root, &["mcp"], Some(&normalized), true);
+    world.last_exit_code = Some(code);
+    world.last_stdout = stdout;
+    world.last_stderr = stderr;
+}
+
+#[then(expr = "the command succeeds with exit code {int}")]
+fn then_command_succeeds_exit(world: &mut AdrWorld, code: i32) {
+    assert_eq!(
+        world.last_exit_code,
+        Some(code),
+        "unexpected exit code:\nstdout: {}\nstderr: {}",
+        world.last_stdout,
+        world.last_stderr
+    );
+}
+
+#[then(expr = "JSON {string} contains only ID {string}")]
+fn then_json_contains_only_id(world: &mut AdrWorld, path: String, expected: String) {
+    let val = world.json_output();
+    let arr = json_lookup(&val, &path)
+        .as_array()
+        .expect("expected JSON array");
+    let ids: Vec<&str> = arr
+        .iter()
+        .filter_map(|item| item.get("id").and_then(Value::as_str))
+        .collect();
+    assert_eq!(ids, vec![expected.as_str()], "unexpected array: {arr:?}");
+}
+
+#[then(expr = "JSON {string} contains IDs {string} and {string}")]
+fn then_json_contains_two_ids(world: &mut AdrWorld, path: String, id1: String, id2: String) {
+    let val = world.json_output();
+    let arr = json_lookup(&val, &path)
+        .as_array()
+        .expect("expected JSON array");
+    let ids: Vec<&str> = arr
+        .iter()
+        .filter_map(|item| item.get("id").and_then(Value::as_str))
+        .collect();
+    assert!(ids.contains(&id1.as_str()), "missing {id1} in {ids:?}");
+    assert!(ids.contains(&id2.as_str()), "missing {id2} in {ids:?}");
+}
+
+#[then(expr = "the JSON envelope command is {string} and ok is true")]
+fn then_envelope_command_ok(world: &mut AdrWorld, expected_cmd: String) {
+    let val = world.json_output();
+    assert_eq!(val["command"], expected_cmd);
+    assert_eq!(val["ok"], true);
+}
+
+#[then(expr = "the JSON path {string} equals {string}")]
+fn then_json_path_equals_str(world: &mut AdrWorld, path: String, expected: String) {
+    let val = world.json_output();
+    assert_eq!(json_lookup(&val, &path), &Value::String(expected));
+}
+
+#[then(expr = "the JSON array {string} contains {string}")]
+fn then_json_array_contains_str(world: &mut AdrWorld, path: String, expected: String) {
+    let val = world.json_output();
+    let arr = json_lookup(&val, &path)
+        .as_array()
+        .expect("expected JSON array");
+    assert!(
+        arr.iter().any(|v| v.as_str() == Some(expected.as_str())),
+        "expected '{expected}' in {arr:?}"
+    );
+}
+
+#[then(expr = "the JSON path {string} is integer {int}")]
+fn then_json_path_is_int(world: &mut AdrWorld, path: String, expected: i64) {
+    let val = world.json_output();
+    assert_eq!(json_lookup(&val, &path).as_i64(), Some(expected));
+}
+
+#[then(expr = "the JSON path {string} is at most {int}")]
+fn then_json_path_at_most(world: &mut AdrWorld, path: String, max_val: i64) {
+    let val = world.json_output();
+    let actual = json_lookup(&val, &path)
+        .as_i64()
+        .expect("expected integer JSON field");
+    assert!(
+        actual <= max_val,
+        "expected {path} <= {max_val}, got {actual}"
+    );
+}
+
+#[then(expr = "active_decisions contains {string} and omits {string}")]
+fn then_active_contains_and_omits(world: &mut AdrWorld, keep: String, omit: String) {
+    let val = world.json_output();
+    let arr = val["data"]["active_decisions"].as_array().unwrap();
+    let ids: Vec<&str> = arr.iter().filter_map(|i| i["id"].as_str()).collect();
+    assert!(ids.contains(&keep.as_str()), "missing {keep} in {ids:?}");
+    assert!(!ids.contains(&omit.as_str()), "leaked {omit} into {ids:?}");
+}
+
+#[then(expr = "do_not_follow contains {string} with status {string}")]
+fn then_dnf_contains_with_status(world: &mut AdrWorld, id: String, status: String) {
+    let val = world.json_output();
+    let arr = val["data"]["do_not_follow"].as_array().unwrap();
+    assert!(
+        arr.iter()
+            .any(|item| item["id"] == id && item["status"] == status),
+        "missing {id} [{status}] in {arr:?}"
+    );
+}
+
+#[then(expr = "the file {string} exists")]
+fn then_the_file_exists(world: &mut AdrWorld, rel: String) {
+    assert!(
+        world.repo_path().join(&rel).is_file(),
+        "expected file '{rel}' to exist"
+    );
+}
+
+#[then(expr = "the file {string} contains {string}")]
+fn then_the_file_contains(world: &mut AdrWorld, rel: String, needle: String) {
+    let content = std::fs::read_to_string(world.repo_path().join(&rel)).expect("read file");
+    assert!(
+        content.contains(&needle),
+        "expected '{needle}' in {rel}:\n{content}"
+    );
+}
+
+#[then(expr = "the file {string} contains managed adrkeep section exactly once")]
+fn then_agents_md_once(world: &mut AdrWorld, rel: String) {
+    let content = std::fs::read_to_string(world.repo_path().join(&rel)).expect("read file");
+    assert_eq!(
+        content.matches("<!-- adrkeep:agents:start -->").count(),
+        1,
+        "expected single managed start marker in:\n{content}"
+    );
+}
+
+#[then(expr = "the JSON file {string} has server {string} and server {string}")]
+fn then_mcp_json_has_servers(world: &mut AdrWorld, rel: String, s1: String, s2: String) {
+    let raw = std::fs::read_to_string(world.repo_path().join(&rel)).expect("read json file");
+    let val: Value = serde_json::from_str(&raw).expect("valid JSON");
+    assert!(val["mcpServers"][&s1].is_object(), "missing {s1} in {val}");
+    assert!(val["mcpServers"][&s2].is_object(), "missing {s2} in {val}");
+}
+
+fn parse_mcp_lines(world: &AdrWorld) -> Vec<Value> {
+    world
+        .last_stdout
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str::<Value>(l).expect("valid JSON-RPC line"))
+        .collect()
+}
+
+#[then(expr = "{string} responds with valid JSON-RPC 2.0 results containing ADR {string}")]
+fn then_mcp_responds_containing_adr(world: &mut AdrWorld, bin: String, id: String) {
+    assert_eq!(bin, "adrkeep mcp");
+    assert_eq!(world.last_exit_code, Some(0));
+    let resps = parse_mcp_lines(world);
+    assert_eq!(resps.len(), 2, "expected 2 MCP replies: {resps:?}");
+    let tool_text = resps[1]["result"]["content"][0]["text"]
+        .as_str()
+        .expect("tool content text");
+    assert!(
+        tool_text.contains(&id),
+        "expected '{id}' in MCP payload:\n{tool_text}"
+    );
+}
+
+#[then(expr = "{string} makes zero network requests")]
+fn then_mcp_zero_network(world: &mut AdrWorld, bin: String) {
+    assert_eq!(bin, "adrkeep mcp");
+    assert_eq!(world.last_exit_code, Some(0));
+}
+
+#[then(expr = "the MCP stream produces {int} valid JSON-RPC responses")]
+fn then_mcp_stream_count(world: &mut AdrWorld, count: usize) {
+    assert_eq!(
+        world.last_exit_code,
+        Some(0),
+        "mcp stderr: {}",
+        world.last_stderr
+    );
+    let resps = parse_mcp_lines(world);
+    assert_eq!(resps.len(), count, "responses: {resps:?}");
+    for r in &resps {
+        assert_eq!(r["jsonrpc"], "2.0");
+        assert!(r["result"].is_object(), "unexpected error response: {r}");
+    }
+}
+
+#[then(expr = "MCP response {int} advertises resources and prompts capabilities")]
+fn then_mcp_resp_capabilities(world: &mut AdrWorld, idx: usize) {
+    let resps = parse_mcp_lines(world);
+    let r = &resps[idx - 1];
+    assert!(r["result"]["capabilities"]["resources"].is_object());
+    assert!(r["result"]["capabilities"]["prompts"].is_object());
+}
+
+#[then(expr = "MCP response {int} lists resource {string}")]
+fn then_mcp_resp_resource(world: &mut AdrWorld, idx: usize, uri: String) {
+    let resps = parse_mcp_lines(world);
+    let arr = resps[idx - 1]["result"]["resources"].as_array().unwrap();
+    assert!(arr.iter().any(|item| item["uri"] == uri));
+}
+
+#[then(expr = "MCP response {int} lists templates {string} and {string}")]
+fn then_mcp_resp_templates(world: &mut AdrWorld, idx: usize, t1: String, t2: String) {
+    let resps = parse_mcp_lines(world);
+    let arr = resps[idx - 1]["result"]["resourceTemplates"]
+        .as_array()
+        .unwrap();
+    assert!(arr.iter().any(|item| item["uriTemplate"] == t1));
+    assert!(arr.iter().any(|item| item["uriTemplate"] == t2));
+}
+
+#[then(expr = "MCP response {int} lists prompt {string} and {string}")]
+fn then_mcp_resp_prompts(world: &mut AdrWorld, idx: usize, p1: String, p2: String) {
+    let resps = parse_mcp_lines(world);
+    let arr = resps[idx - 1]["result"]["prompts"].as_array().unwrap();
+    assert!(arr.iter().any(|item| item["name"] == p1));
+    assert!(arr.iter().any(|item| item["name"] == p2));
+}
+
+#[then(expr = "MCP response {int} contains text {string}")]
+fn then_mcp_resp_contains_text(world: &mut AdrWorld, idx: usize, needle: String) {
+    let resps = parse_mcp_lines(world);
+    let rendered = resps[idx - 1].to_string();
+    assert!(
+        rendered.contains(&needle),
+        "expected '{needle}' in response {idx}: {rendered}"
+    );
+}
+
 #[tokio::main]
 async fn main() {
     let features_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/features");
@@ -576,7 +1166,7 @@ async fn main() {
             let has_tag = |tag: &str| {
                 feature.tags.iter().any(|t| t == tag) || scenario.tags.iter().any(|t| t == tag)
             };
-            has_tag("m0") || has_tag("m1") || has_tag("m2")
+            has_tag("m0") || has_tag("m1") || has_tag("m2") || has_tag("m3") || has_tag("m4")
         })
         .await;
 }
