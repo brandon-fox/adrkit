@@ -1,6 +1,6 @@
 # Technical Architecture Overview: `adrkeep`
 
-**Status:** Baseline Architecture Overview (M0–M4 Implemented; M5 Planned)  
+**Status:** Baseline Architecture Overview (M0–M4 implemented; v0.1.0 published to PyPI; v0.1 scope per [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md))  
 **Target Architecture:** Pure safe Rust static multi-call binary (`adrkeep` / `pyadr` / `git-adr`; bare `adr` dropped per [ADR-0004](./adr/0004-rename-to-adrkeep-and-drop-bare-adr-binary.md)) + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`)  
 **Companion Documents & Normative Contracts:**
 * Living Capability Specifications (Normative Behavioral "What"): [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
@@ -41,7 +41,7 @@ flowchart TD
     core --> audit["Audit Engine (ADR001 - ADR011)"]
     core --> ctx["Scoped Agent Context Resolver (globs + diff + I6 guardrails)"]
 
-    audit --> out["Outputs (Text / CLI JSON Envelope / SARIF 2.1.0 / GitHub)"]
+    audit --> out["Outputs (Text / CLI JSON Envelope / GitHub; SARIF deferred)"]
     ctx --> gitwrap
 ```
 
@@ -53,13 +53,13 @@ adrkeep/
 ├── pyproject.toml              # maturin bindings = "bin", requires-python = ">=3.10", dependencies = []
 ├── deny.toml                   # cargo-deny license, CVE advisory, and duplicate-crate policy
 ├── .pre-commit-hooks.yaml      # Pre-commit hook definitions
+├── docs/                       # MkDocs Material site (this site) + dogfood ADRs
 ├── .agents/skills/             # Antigravity & multi-agent skills (adr + openspec-*)
 ├── openspec/
 │   ├── config.yaml             # OpenSpec project context & artifact rules
 │   ├── specs/<capability>/     # Normative living capability specs (ADR-0005)
 │   └── changes/                # In-flight OpenSpec delta proposals & archived changes
 ├── schemas/                    # Normative Draft 2020-12 JSON Schemas (urn:adrkeep:schema:v1:*)
-├── docs/adr/                   # Dogfood ADRs documenting adrkeep's own architecture
 ├── crates/
 │   ├── adrkeep-core/           # Domain model, parser, templates, lifecycle, audit, context, bootstrap
 │   ├── adrkeep-mcp/            # Stdio JSON-RPC 2.0 MCP server (12 tools, 3 resources, 2 prompts)
@@ -71,7 +71,7 @@ adrkeep/
 
 ### 1.2 Supply-Chain & Binary Security Posture
 
-Every workspace crate enforces `#![forbid(unsafe_code)]` and bans C `-sys` crates (`libgit2-sys`, `openssl-sys`), executing `git` safely via `std::process::Command` with validated refs (`validate_git_ref`) and `--` delimiters. Companion binaries (`pyadr`, `git-adr`) invoke `adrkeep` via Unix `CommandExt::arg0` without leaking `ADRKEEP_INVOKED_AS` into child git hooks, and file reads enforce canonical `records_dir` containment (`PATH_TRAVERSAL`). Core dependencies stay minimal (`clap`, `serde`, `serde_json`, `serde_yaml` (replacement tracked in #8), `toml`, `toml_edit`, `minijinja`, `pulldown-cmark`, `ignore`, `globset`, `jiff`, `sha2`, `tempfile`, `thiserror`) and gated by `cargo deny check`.
+Every workspace crate enforces `#![forbid(unsafe_code)]` and bans C `-sys` crates (`libgit2-sys`, `openssl-sys`), executing `git` safely via `std::process::Command` with validated refs (`validate_git_ref`) and `--` delimiters. Companion binaries (`pyadr`, `git-adr`) invoke `adrkeep` via Unix `CommandExt::arg0` without leaking `ADRKEEP_INVOKED_AS` into child git hooks (Windows sets it on the spawned child), and file reads enforce canonical `records_dir` containment (`PATH_TRAVERSAL`). Core dependencies stay minimal (`clap`, `serde`, `serde_json`, `serde_yaml` (replacement tracked in #8), `toml`, `toml_edit`, `minijinja`, `pulldown-cmark`, `ignore`, `globset`, `jiff`, `sha2`, `tempfile`, `thiserror`) and gated by `cargo deny check`.
 
 ---
 
@@ -108,6 +108,8 @@ flowchart LR
 
 ## 4. Implementation Status (Milestones M0–M5)
 
+The milestones record what was built. What is *supported* is narrower: [ADR-0008](./adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md) puts `migrate`, SARIF, fleet aggregation, and the four extra archetypes in a deferred tier, and agent/MCP features in an experimental tier.
+
 | Milestone | Scope | Current Status |
 | :--- | :--- | :--- |
 | **M0: SDD Foundation & CLI Skeleton** | Cargo workspace, JSON envelope, `capabilities`, `schema`, `config`, multi-call `argv[0]`, stdio MCP skeleton | **Implemented** |
@@ -115,4 +117,4 @@ flowchart LR
 | **M2: Lifecycle Core & Compat Shims** | `init`, `propose`, `accept`, `reject`, `deprecate`, atomic `supersede`, `index`/`toc`, `sync`, `migrate`, `config [get\|set\|list]`, `pyadr`/`git-adr` shims | **Implemented** |
 | **M3: Sandboxed Templates & Audit Engine** | 3-tier `minijinja` loader, 6 built-in archetypes + `schema.yaml`, `ADR001`–`ADR011` engine, `text`/`json`/`sarif`/`github` reporters | **Implemented** |
 | **M4: Scoped Agent Context, Full MCP & Bootstrap** | `adrkeep context` (globs + git diff + token budget + `I6` `do_not_follow`), 12-tool + resources + prompts `adrkeep mcp`, `init --agents`/`--mcp`, `migrate --dry-run` | **Implemented** |
-| **M5: Wheel Release & Fleet Scorecards** | Cross-platform `maturin` PyPI wheel releases, Criterion SLO benchmarks, `adrkeep fleet-summarize` | **Planned** |
+| **M5: Wheel Release & Fleet Scorecards** | Cross-platform `maturin` PyPI wheel releases (v0.1.0 published), read-only `release` gates; Criterion SLO benchmarks and `adrkeep fleet-summarize` deferred | **Wheels shipped; rest deferred** |

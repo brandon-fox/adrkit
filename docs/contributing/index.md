@@ -26,7 +26,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo test --workspace
 
 # 5. Dogfood self-audit against docs/adr/ and repository sources
-cargo run --bin adr -- audit --pre-merge
+cargo run -q -p adrkeep-cli --bin adrkeep -- audit --pre-merge --deny-warnings
 ```
 
 ### Optional Checks (Wheels & Docs Site)
@@ -50,13 +50,13 @@ As required by [`AGENTS.md`](https://github.com/brandon-fox/adrkeep/blob/main/AG
 
 ```mermaid
 flowchart LR
-    SDD["1. SDD: Specs & Schemas<br/>specs/*.md + schemas/*.json"] --> BDD["2. BDD: Gherkin Scenarios<br/>tests/features/*.feature + bdd.rs"]
+    SDD["1. SDD: Specs & Schemas<br/>openspec/specs + schemas/*.json"] --> BDD["2. BDD: Gherkin Scenarios<br/>tests/features/*.feature + bdd.rs"]
     BDD --> TDD["3. TDD: Safe Rust & Unit/Proptests<br/>crates/*/src/*.rs"]
     TDD --> Gate["4. CI Gate<br/>fmt + clippy + doc + test + audit"]
 ```
 
 1. **SDD First:** Update or add the relevant capability specification in [`openspec/specs/`](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs) (via an `openspec/changes/` delta) and Draft 2020-12 JSON Schema in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) before writing Rust implementation code.
-2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
+2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`crates/adrkeep-cli/tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
 3. **TDD Third:** Write failing unit/property tests (`proptest`), implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
 ---

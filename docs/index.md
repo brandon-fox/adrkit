@@ -1,8 +1,8 @@
 # `adrkeep`
 
-**Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI** written in pure safe Rust (`#![forbid(unsafe_code)]`).
+**Fast, portable Architecture Decision Record (ADR) CLI and drop-in `pyadr` replacement**, written in safe Rust (`#![forbid(unsafe_code)]`).
 
-`adrkeep` replaces legacy `pyadr` across polyglot and Python 3.10–3.15+ repositories with a single static multi-call binary (`adrkeep`, `pyadr`, `git-adr`), zero-dependency `maturin` Python wheels (`dependencies = []`), sandboxed `minijinja` templates, `ADR001`–`ADR011` repository audits, and a built-in stdio MCP server (`adrkeep mcp`).
+`adrkeep` ships as one binary with three entrypoints (`adrkeep`, `pyadr`, `git-adr`) inside a Python wheel with no Python dependencies, so it installs from PyPI or an internal mirror on Python 3.10 and newer. It reads existing `pyadr` repositories as they are and adds `deprecate`, `supersede`, `ADR001`–`ADR011` repository audits, pre-commit hooks, and a `--json` output mode.
 
 <div class="grid cards" markdown>
 
@@ -10,7 +10,7 @@
 
     ---
 
-    Build from source, initialize `docs/adr/`, propose and accept your first ADR, and run `adrkeep audit` in under two minutes.
+    Install from PyPI, initialize `docs/adr/`, propose and accept your first ADR, and run `adrkeep audit` in a couple of minutes.
 
     [:octicons-arrow-right-24: Getting Started](getting-started/index.md)
 
@@ -18,7 +18,7 @@
 
     ---
 
-    Keep your existing `.adr` INI config and MADR 2.1.2 records untouched while unlocking `deprecate`, `supersede`, and grandfathering.
+    Keep your `.adr` INI config and MADR 2.1.2 records untouched, swap the package, and gain `deprecate`, `supersede`, and grandfathered audits.
 
     [:octicons-arrow-right-24: Migration Guide](getting-started/migrating-from-pyadr.md)
 
@@ -26,7 +26,7 @@
 
     ---
 
-    Explore the 3-crate Rust workspace, trace a command end-to-end, understand invariants `I1`–`I6`, and follow SDD -> BDD -> TDD.
+    Explore the three-crate Rust workspace, trace a command end to end, learn invariants `I1`–`I6`, and follow SDD -> BDD -> TDD.
 
     [:octicons-arrow-right-24: Codebase Walkthrough](contributing/codebase-walkthrough.md)
 
@@ -34,47 +34,32 @@
 
     ---
 
-    Query token-budgeted context (`adrkeep context`), bootstrap `SKILL.md` / `AGENTS.md` / `.mcp.json` (`adrkeep init --agents`), and run `adrkeep mcp`.
+    Experimental: scoped decision context (`adrkeep context`), agent workspace bootstrap (`adrkeep init --agents`), and a stdio MCP server (`adrkeep mcp`).
 
     [:octicons-arrow-right-24: Agent-Native & MCP](guides/agent-native-and-mcp.md)
 
 </div>
 
-## 60-Second Quickstart (From Source)
+## Quickstart
 
 ```bash
-# Install the multi-call CLI (`adr`, `pyadr`, `git-adr`) locally
-cargo install --path crates/adrkeep-cli
+# Install the wheel (no Python dependencies; works through an internal PyPI mirror)
+pip install adrkeep
 
-# Initialize an ADR directory with 0000-record-architecture-decisions.md and .adr.toml
-# (add `--agents` to generate .agents/skills/adr/SKILL.md, AGENTS.md block, and .mcp.json)
-adrkeep init --agents
+# Create .adr.toml, docs/adr/0000-record-architecture-decisions.md, and docs/adr/index.md
+adrkeep init
 
-# Propose a draft (`docs/adr/XXXX-use-postgresql.md`), then accept it (`0001-use-postgresql.md`)
+# Propose a draft (docs/adr/XXXX-use-postgresql-for-primary-storage.md), then accept it (0001-...)
 adrkeep propose "Use PostgreSQL for Primary Storage"
 adrkeep accept
 
-# Query scoped active decisions and do_not_follow guardrails
-adrkeep context --diff origin/main --json
-
-# Audit formatting, schemas, links, and in-code citations
+# Audit formatting, metadata, links, and in-code citations
 adrkeep audit
 ```
 
 !!! info "v0.1 Scope"
     v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
 
-    * **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, and the pre-commit hooks.
-    * **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`.
-    * **Deferred (present in the code, not supported):** SARIF output, `migrate`, fleet aggregation, and the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`).
-
-## Milestone Snapshot
-
-| Milestone | Scope | Status |
-| :--- | :--- | :--- |
-| **M0** | SDD schemas/specs, `capabilities`, `schema`, `config`, stdio `mcp` | **Ready** |
-| **M1** | Layered `ResolvedConfig`, Format v1/v2 `pulldown-cmark` parser, atomic writer (`inspect`, `list`) | **Ready** |
-| **M2** | Lifecycle state machine, DAG `supersede`, `index --mermaid`, `sync`, `migrate`, `pyadr`/`git-adr` shims | **Ready** |
-| **M3** | 3-tier sandboxed `minijinja` templates, `schema.yaml`, `ADR001`–`ADR011` audits, SARIF/GitHub reporters | **Ready** |
-| **M4** | `adrkeep context`, `adr_context_for_paths`, `adr_search`, MCP resources/prompts, `adrkeep init --agents`, `migrate --dry-run` | **Ready** |
-| **M5** | Published PyPI zero-dep wheels & binary releases (`maturin` CI smoke gate active) | **In Progress** |
+    * **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, the `--json` envelope, and the pre-commit hooks.
+    * **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`, and the read-only `release` gates.
+    * **Deferred (present in the code, not supported):** SARIF output, `migrate`, fleet aggregation, and the extra archetypes (`security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`) with org template packs.

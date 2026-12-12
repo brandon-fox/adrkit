@@ -64,26 +64,42 @@ When either threshold applies (`numeric_id <= enforce_strict_after_id` or `date 
 
 ### Output Formats (`--format`)
 
+SARIF output also exists in the binary but is deferred past v0.1 ([ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
+
 | Format | Flag | Purpose |
 | :--- | :--- | :--- |
 | Human terminal | `--format text` | Concise `severity [RULE] file:line: message` lines (default) |
 | Structured JSON | `--format json` | `CliEnvelope<AuditReport>` matching [`audit-report.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/audit-report.schema.json) |
-| SARIF v2.1.0 | `--format sarif` | Standard Static Analysis Results Interchange Format for GitHub Code Scanning |
 | GitHub Annotations | `--format github` | Emits `::error` / `::warning` workflow annotations inline on pull requests |
 
 ### GitHub Actions Example
 
 ```yaml
-- name: Audit ADRs (Pre-Merge + SARIF)
-  run: |
-    adrkeep audit --pre-merge --format github
-    adrkeep audit --pre-merge --format sarif > adr-audit.sarif
+- name: Install adrkeep
+  run: pip install adrkeep
+
+- name: Audit ADRs (pre-merge gate with inline annotations)
+  run: adrkeep audit --pre-merge --format github
 ```
 
 ### `pre-commit` Hooks
 
-The repository ships ready-made hook definitions in [`.pre-commit-hooks.yaml`](https://github.com/brandon-fox/adrkeep/blob/main/.pre-commit-hooks.yaml):
+Install the hook from PyPI with a `local` hook. This avoids building the Rust source, which is what happens when `pre-commit` installs a `language: python` hook straight from this Git repository:
 
-* `adr-audit` (`adrkeep audit`)
-* `adr-pre-merge` (`adrkeep audit --pre-merge`)
+```yaml
+- repo: local
+  hooks:
+    - id: adrkeep-audit
+      name: Audit ADRs (adrkeep)
+      entry: adrkeep audit
+      language: python
+      additional_dependencies: ["adrkeep==0.1.0"]
+      pass_filenames: false
+      always_run: true
+```
+
+Swap `entry` for `adrkeep audit --pre-merge` or `pyadr check-adr-repo` as needed. The same hooks are defined in [`.pre-commit-hooks.yaml`](https://github.com/brandon-fox/adrkeep/blob/main/.pre-commit-hooks.yaml) for teams that do have a Rust toolchain:
+
+* `adrkeep-audit` (`adrkeep audit`)
+* `adrkeep-pre-merge` (`adrkeep audit --pre-merge`)
 * `pyadr-check-adr-repo` (`pyadr check-adr-repo`)
