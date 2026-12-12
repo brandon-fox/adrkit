@@ -41,7 +41,7 @@ This follows the stability rule in issue #98: the user-facing support page will 
 
 ## Consequences
 
-* Good: a minor is a rare, meaningful signal; pinning `~=0.N` is safe for the supported tier.
+* Good: a minor is a rare, meaningful signal; pinning `~=0.N.0` (for example `~=0.1.0`) is safe for the supported tier.
 * Good: criteria are testable by inspection of the diff against the supported-tier list, and enforced by commit type.
 * Trade-off: additive features share a version bump with fixes, so the changelog heading (Features vs Bug Fixes) carries the distinction instead of the number.
 * Trade-off: this departs from strict semver, where new functionality is a minor. Acceptable while 0.x declares no stability beyond what is stated here.

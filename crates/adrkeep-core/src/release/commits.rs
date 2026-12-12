@@ -59,6 +59,7 @@ pub fn classify_commit(current: &SemVer, message: &str) -> ParsedCommit {
             .all(|c| c.is_ascii_lowercase() || c == '-');
     let breaking = bang || has_breaking_footer;
     let base_bump = match commit_type.as_str() {
+        "feat" if current.major == 0 => BumpLevel::Patch,
         "feat" => BumpLevel::Minor,
         "fix" | "perf" | "revert" => BumpLevel::Patch,
         _ => BumpLevel::None,
@@ -124,8 +125,12 @@ mod tests {
             "feat: add gates".to_string(),
         ];
         let s = analyze_commits(&v01, &msgs, Some("v0.1.0".into()));
-        assert_eq!(s.recommended_bump, BumpLevel::Minor);
+        assert_eq!(s.recommended_bump, BumpLevel::Patch);
         assert_eq!(s.releasable_commits, 2);
+        assert_eq!(
+            analyze_commits(&v10, &msgs, None).recommended_bump,
+            BumpLevel::Minor
+        );
 
         let breaking = vec!["feat!: drop adr binary".to_string()];
         assert_eq!(

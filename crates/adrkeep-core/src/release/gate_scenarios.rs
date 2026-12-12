@@ -115,7 +115,7 @@ fn pre_cut_target_validation() {
     let (dir, cfg) = repo();
     let root = dir.path();
     git(root, &["tag", "v0.1.0"]);
-    commit(root, "feat: thing");
+    commit(root, "feat!: thing");
     let with = |t: &str| GateOptions {
         mode: Some(ReleaseGateMode::PreCut),
         target_version: Some(t.to_string()),
@@ -274,9 +274,9 @@ fn verify_cut_and_tag_modes() {
     git(root, &["tag", "v0.1.1", "HEAD~1"]);
     let r = run(root, &cfg, tagged("v0.1.1", ReleaseGateMode::VerifyCut));
     assert!(!gate(&r, "REL010").passed, "tag is not at HEAD");
-    // A feature since the previous release needs at least a minor bump.
+    // A breaking change since the previous release needs at least a minor bump on 0.x.
     git(root, &["tag", "-d", "v0.1.1"]);
-    commit(root, "feat: new thing");
+    commit(root, "feat!: new thing");
     let r = run(root, &cfg, mode(ReleaseGateMode::VerifyCut));
     assert!(!gate(&r, "REL004").passed, "{r:#?}");
 }
