@@ -1,3 +1,8 @@
+//! Streaming CommonMark heading and section parser backed by `pulldown-cmark`.
+//!
+//! Uses `Parser::into_offset_iter()` instead of line-splitting heuristics so fenced
+//! code blocks containing `#` comments are never mistaken for Markdown headings.
+
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use crate::models::AdrSection;
@@ -5,10 +10,14 @@ use crate::models::AdrSection;
 use super::lines::LineIndex;
 use super::ParseError;
 
+/// Extracted H1 title and `##`–`######` sections from an ADR Markdown body.
 #[derive(Debug, Clone)]
 pub struct ParsedMarkdown {
+    /// Text of the first non-empty `# <Title>` heading.
     pub title: String,
+    /// 1-indexed file line where the H1 title begins.
     pub title_line: usize,
+    /// Ordered sections (`heading_level >= 2`) with exact file-relative line bounds.
     pub sections: Vec<AdrSection>,
 }
 
@@ -53,6 +62,7 @@ fn collect_headings(body: &str, lines: &LineIndex, base_line_offset: usize) -> V
             }
             Event::End(TagEnd::Heading(_)) => {
                 if let Some((lvl, start_byte, text)) = active.take() {
+                    // Add `base_line_offset` so Format v2 lines account for the YAML frontmatter header.
                     let line_start = base_line_offset + lines.line_at_byte(start_byte);
                     headings.push(RawHeading {
                         level: lvl,
@@ -85,6 +95,10 @@ fn compute_line_end(
     last_line.max(section_line_start)
 }
 
+/// Parses an ADR Markdown body starting at `base_line_offset` (0 for Format v1, or
+/// the line after closing `---` for Format v2).
+///
+/// Emits `ParseError::Adr003` if no non-empty H1 `# <Title>` heading is present.
 pub fn parse_markdown_body(
     body: &str,
     file_path: &str,
@@ -107,6 +121,8 @@ pub fn parse_markdown_body(
         if h.level < 2 {
             continue;
         }
+        // Each section spans until the next heading of equal or shallower depth
+        // (`next.level <= h.level`), preserving nested subheadings inside parent sections.
         let next_idx = headings
             .iter()
             .enumerate()

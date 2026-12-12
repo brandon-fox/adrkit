@@ -1,3 +1,14 @@
+//! 3-tier sandboxed `minijinja` template resolution and rendering engine.
+//!
+//! Archetypes resolve strictly in the following precedence order:
+//! 1. **Tier 1 (`RepoLocal`):** `<records_dir>/.templates/<name>/`
+//! 2. **Tier 2 (`OrgPack`):** `<template_pack_dir>/<name>/` or `$XDG_CACHE_HOME/adrkeep/packs/<name>/`
+//! 3. **Tier 3 (`Builtin`):** Embedded archetypes compiled into `adrkeep-core`
+//!
+//! Rendering runs inside an isolated `minijinja::Environment` with a fixed fuel
+//! cap (`TEMPLATE_RENDER_FUEL` = `50_000`) and zero filesystem loaders, preventing
+//! runaway template loops or `include`/`extends` path escapes.
+
 pub mod builtins;
 pub mod schema;
 
@@ -15,16 +26,23 @@ use crate::parser::frontmatter_v2::has_frontmatter_prefix;
 use builtins::{all_builtins, find_builtin};
 use schema::ArchetypeSchema;
 
+// Caps Jinja2 template execution steps so hostile or buggy templates fail fast
+// rather than hanging CLI or MCP calls.
 const TEMPLATE_RENDER_FUEL: u64 = 50_000;
 
+/// Precedence tier from which an archetype template was loaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemplateTier {
+    /// Repository-local override under `<records_dir>/.templates/<name>/`.
     RepoLocal,
+    /// Shared organization pack directory or `$XDG_CACHE_HOME/adrkeep/packs`.
     OrgPack,
+    /// Compiled-in default archetype (`builtins.rs`).
     Builtin,
 }
 
 impl TemplateTier {
+    /// Returns the snake_case tier identifier used in CLI JSON output.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::RepoLocal => "repo_local",
@@ -34,6 +52,7 @@ impl TemplateTier {
     }
 }
 
+/// Resolved template source paired with its `schema.yaml` governance contract.
 #[derive(Debug, Clone)]
 pub struct ResolvedArchetype {
     pub name: String,
@@ -44,6 +63,7 @@ pub struct ResolvedArchetype {
 }
 
 impl ResolvedArchetype {
+    /// Builds a serializable summary descriptor for `adr templates list|show`.
     pub fn descriptor(&self) -> ArchetypeDescriptor {
         ArchetypeDescriptor {
             name: self.name.clone(),
@@ -72,6 +92,7 @@ impl ResolvedArchetype {
     }
 }
 
+/// Variables exposed to `template.md.j2` during sandboxed rendering.
 #[derive(Debug, Clone, Serialize)]
 pub struct TemplateRenderContext {
     pub title: String,
@@ -88,22 +109,30 @@ pub struct TemplateRenderContext {
     pub consequences: String,
 }
 
+/// Errors raised when resolving, parsing `schema.yaml`, or rendering an archetype.
 #[derive(Debug, Error)]
 pub enum TemplateError {
+    /// Archetype name is unknown or rejected by [`is_safe_archetype_name`].
     #[error("unknown or unsafe archetype name '{name}'")]
     UnknownArchetype { name: String },
+    /// Filesystem I/O failure while reading a local or org-pack template/schema.
     #[error("failed to read template or schema at '{path}': {source}")]
     Io {
         path: String,
         #[source]
         source: std::io::Error,
     },
+    /// Invalid YAML syntax in an archetype's `schema.yaml`.
     #[error("invalid schema.yaml at '{path}': {message}")]
     InvalidSchema { path: String, message: String },
+    /// `minijinja` compilation or sandboxed evaluation failure (including fuel exhaustion).
     #[error("failed to render sandboxed template '{archetype}': {message}")]
     Render { archetype: String, message: String },
 }
 
+/// Guards filesystem template resolution against path traversal (`../`, `/`, etc.).
+///
+/// Permits only lowercase ASCII letters, digits, `-`, and `_`.
 pub fn is_safe_archetype_name(name: &str) -> bool {
     let trimmed = name.trim();
     !trimmed.is_empty()
@@ -126,6 +155,8 @@ fn load_archetype_dir(
         source,
     })?;
 
+    // If an override directory customizes `template.md.j2` without providing its own
+    // `schema.yaml`, inherit the matching built-in schema (if one exists) instead of dropping rules.
     let schema_path = dir.join("schema.yaml");
     let schema = if schema_path.is_file() {
         let raw_schema = fs::read_to_string(&schema_path).map_err(|source| TemplateError::Io {
@@ -172,6 +203,7 @@ fn org_pack_dir(repo_root: &Path, cfg: &ResolvedConfig) -> Option<PathBuf> {
     std::env::var_os("XDG_CACHE_HOME").map(|xdg| PathBuf::from(xdg).join("adrkeep/packs"))
 }
 
+/// Resolves an archetype across `RepoLocal` -> `OrgPack` -> `Builtin` tiers.
 pub fn resolve_archetype(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -231,6 +263,8 @@ fn collect_dir_names(dir: &Path, out: &mut BTreeSet<String>) {
     }
 }
 
+/// Discovers all unique archetypes visible to `repo_root`, sorted alphabetically and
+/// annotated with their highest-precedence active tier.
 pub fn list_archetypes(repo_root: &Path, cfg: &ResolvedConfig) -> Vec<ArchetypeDescriptor> {
     let mut names = BTreeSet::new();
     for builtin in all_builtins() {
@@ -251,6 +285,7 @@ pub fn list_archetypes(repo_root: &Path, cfg: &ResolvedConfig) -> Vec<ArchetypeD
         .collect()
 }
 
+/// Renders `arch` with `ctx` inside a fuel-bounded, filesystem-isolated `minijinja` sandbox.
 pub fn render_archetype(
     arch: &ResolvedArchetype,
     ctx: &TemplateRenderContext,

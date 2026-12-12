@@ -1,5 +1,23 @@
 #![forbid(unsafe_code)]
 
+//! Offline newline-delimited JSON-RPC 2.0 stdio MCP server (`adr mcp`).
+//!
+//! `adrkeep-mcp` exposes `adrkeep-core` to AI coding assistants with **zero async
+//! runtimes, HTTP servers, or outbound network access** (`ADR-0003`):
+//!
+//! - **12 Tools (`tools.rs`):** `adr_capabilities`, `adr_get`, `adr_list`,
+//!   `adr_list_templates`, `adr_propose`, `adr_accept`, `adr_reject`,
+//!   `adr_deprecate`, `adr_supersede`, `adr_audit`, `adr_context_for_paths`, and
+//!   `adr_search`.
+//! - **Resources & Templates (`resources_prompts.rs`):** Static `adr://index`
+//!   plus URI templates `adr://record/{id}` and `adr://schema/{archetype}`.
+//! - **Prompts (`resources_prompts.rs`):** `check_architectural_compliance` and
+//!   `draft_adr_for_diff`.
+//!
+//! Malformed requests and unknown methods return JSON-RPC errors (`-32700`,
+//! `-32601`, `-32602`, `-32002`), whereas recoverable domain failures inside
+//! `tools/call` return `isError: true` content so agent sessions can self-correct.
+
 mod resources_prompts;
 mod tools;
 
@@ -12,8 +30,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
 
+/// Fatal I/O errors encountered by the stdio transport loop [`run_stdio`].
 #[derive(Debug, Error)]
 pub enum McpError {
+    /// Failure reading from stdin or flushing serialized JSON-RPC responses to stdout.
     #[error("I/O error in stdio MCP loop: {0}")]
     Io(#[from] io::Error),
 }
@@ -44,6 +64,7 @@ struct RpcError {
     message: String,
 }
 
+/// Constructs a successful JSON-RPC 2.0 response envelope.
 pub(crate) fn rpc_ok(id: Value, result: Value) -> RpcResponse {
     RpcResponse {
         jsonrpc: "2.0",
@@ -53,6 +74,7 @@ pub(crate) fn rpc_ok(id: Value, result: Value) -> RpcResponse {
     }
 }
 
+/// Constructs a protocol-level JSON-RPC 2.0 error response (`-32700`, `-32601`, `-32602`, etc.).
 pub(crate) fn rpc_err(id: Value, code: i32, message: impl Into<String>) -> RpcResponse {
     RpcResponse {
         jsonrpc: "2.0",
@@ -65,6 +87,7 @@ pub(crate) fn rpc_err(id: Value, code: i32, message: impl Into<String>) -> RpcRe
     }
 }
 
+/// Wraps plain text into an MCP `tools/call` content result (`isError: true` for domain errors).
 pub(crate) fn tool_text(id: Value, text: impl Into<String>, is_error: bool) -> RpcResponse {
     rpc_ok(
         id,
@@ -75,6 +98,7 @@ pub(crate) fn tool_text(id: Value, text: impl Into<String>, is_error: bool) -> R
     )
 }
 
+/// Pretty-prints `value` into an MCP text tool result so coding agents inspect JSON cleanly.
 pub(crate) fn tool_json<T: Serialize>(id: Value, value: &T) -> RpcResponse {
     match serde_json::to_string_pretty(value) {
         Ok(payload) => tool_text(id, payload, false),
@@ -99,15 +123,21 @@ pub(crate) fn string_list_arg(arguments: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Stateful-per-repo JSON-RPC 2.0 MCP server dispatching tools, resources, and prompts.
 pub struct McpServer {
     pub(crate) repo_root: PathBuf,
 }
 
 impl McpServer {
+    /// Creates an MCP server bound to `repo_root`.
+    ///
+    /// Configuration (`.adr.toml`, `.adr`, environment overrides) is reloaded per request
+    /// so edits made during a live agent session take effect immediately.
     pub fn new(repo_root: PathBuf) -> Self {
         Self { repo_root }
     }
 
+    /// Processes a single JSON-RPC 2.0 request line, returning `None` for blank lines or notifications.
     pub fn handle_line(&self, line: &str) -> Option<String> {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -164,6 +194,7 @@ impl McpServer {
     }
 }
 
+/// Runs the blocking line-delimited JSON-RPC 2.0 MCP loop on `stdin`/`stdout`.
 pub fn run_stdio(repo_root: PathBuf) -> Result<(), McpError> {
     let server = McpServer::new(repo_root);
     let stdin = io::stdin();

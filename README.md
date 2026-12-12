@@ -4,6 +4,15 @@
 
 Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkit`), schema-backed archetypes, SARIF/JSON governance audits, and deterministic AI coding agent tooling.
 
+**[Documentation Site](https://brandon-fox.github.io/adrkeep/)** · **[Getting Started](./docs/getting-started/index.md)** · **[Codebase Walkthrough](./docs/contributing/codebase-walkthrough.md)** · **[Contributing Guide](./CONTRIBUTING.md)**
+
+---
+
+## Implementation Status (Milestones M0–M5)
+
+* **Shipped today (M0–M4):** Layered configuration (`.adr.toml`, `pyproject.toml`, `.adr`, `.git/config`, `ADR_*`), dual Format v1 (`MADR 2.1.2`) / Format v2 (`YAML` frontmatter) parser and format-preserving atomic writer, full lifecycle (`init --agents/--mcp`, `propose`, `accept`, `reject`, `deprecate`, atomic DAG `supersede`, `index --mermaid`, `sync`, `migrate --dry-run`), `pyadr` & `git-adr` personas, 3-tier sandboxed `minijinja` templates (6 built-in archetypes + `schema.yaml`), `ADR001`–`ADR011` audit engine (`text` / `json` / `sarif` / `github`), token-budgeted `adr context` (`Invariant I6`), and full stdio `adr mcp` (12 tools, `adr://` resources/templates, and prompts).
+* **Scheduled next (M5):** Published PyPI / GitHub release artifacts (`maturin` build and `tests/wheel_smoke.py` already run in CI).
+
 ---
 
 ## Current Status & Capabilities (Milestones M0–M4 Implemented; M5 Planned)
@@ -17,7 +26,7 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 
 ---
 
-## Quickstart
+## Quickstart (From Source)
 
 ### Build From Source (Cargo)
 
@@ -49,8 +58,21 @@ git-adr --version
 
 ---
 
-## Engineering Specifications & Governance
+## Workspace Architecture (For Contributors)
 
+| Crate | Path | Responsibility |
+| :--- | :--- | :--- |
+| **`adrkeep-core`** | [`crates/adrkeep-core/`](./crates/adrkeep-core/src/lib.rs) | Pure safe Rust domain engine: config layering, Format v1/v2 parser & writer, slugifier, lifecycle state machine & DAG, 3-tier `minijinja` templates, `ADR001`–`ADR011` audit & reporters, scoped context resolver & search (`I6`), agent bootstrapper, hardened `git` CLI wrapper. |
+| **`adrkeep-mcp`** | [`crates/adrkeep-mcp/`](./crates/adrkeep-mcp/src/lib.rs) | Blocking line-delimited JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, prompts) with zero HTTP/async dependencies. |
+| **`adrkeep-cli`** | [`crates/adrkeep-cli/`](./crates/adrkeep-cli/src/main.rs) | `clap` multi-call `adrkeep` binary plus thin `pyadr` / `git-adr` sibling launchers, SDD contract tests, and Cucumber BDD harness. |
+
+Explore [`CONTRIBUTING.md`](./CONTRIBUTING.md) and the [Codebase Walkthrough](./docs/contributing/codebase-walkthrough.md) for a detailed module-by-module tour.
+
+---
+
+## Documentation, Specifications & Governance
+
+* **Getting Started & User Guides:** [`docs/getting-started/index.md`](./docs/getting-started/index.md) · [`docs/guides/cli-reference.md`](./docs/guides/cli-reference.md) · [`docs/guides/auditing-and-ci.md`](./docs/guides/auditing-and-ci.md)
 * **Living Behavioral Specifications (OpenSpec):** [openspec/specs/](./openspec/specs/)
 * **Draft 2020-12 Wire Schemas:** [schemas/](./schemas/)
 * **Architecture Overview & Milestone Status:** [docs/SPEC.md](./docs/SPEC.md)

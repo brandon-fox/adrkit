@@ -1,3 +1,8 @@
+//! Tier-3 built-in ADR archetypes embedded directly into the `adrkeep` binary.
+//!
+//! Ships six ready-to-use archetypes: `default`, `legacy-madr2`, `security-waiver`,
+//! `data-contract`, `vendor-eval`, and `rfc-lite`.
+
 use crate::models::FormatVersion;
 
 use super::schema::{
@@ -5,6 +10,7 @@ use super::schema::{
     SectionConstraint,
 };
 
+/// Embedded built-in archetype template and its companion [`ArchetypeSchema`].
 #[derive(Debug, Clone)]
 pub struct BuiltinArchetype {
     pub name: &'static str,
@@ -191,6 +197,7 @@ Summarize benchmark scores, TCO, and lock-in exit strategy.
 
 const TPL_RFC_LITE: &str = TPL_DEFAULT;
 
+/// Returns all six Tier-3 built-in ADR archetypes in canonical order.
 pub fn all_builtins() -> Vec<BuiltinArchetype> {
     let waiver_sections = vec![
         sec("Context", &["Context and Problem Statement"]),
@@ -290,6 +297,7 @@ pub fn all_builtins() -> Vec<BuiltinArchetype> {
     ]
 }
 
+/// Looks up a built-in archetype by exact lowercase name.
 pub fn find_builtin(name: &str) -> Option<BuiltinArchetype> {
     all_builtins().into_iter().find(|b| b.name == name)
 }

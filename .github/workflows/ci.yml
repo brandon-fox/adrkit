@@ -32,6 +32,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Check Rustdoc
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
       - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
         run: cargo test --workspace
       - name: Dogfood ADR Pre-Merge Governance Audit

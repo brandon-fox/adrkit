@@ -1,3 +1,5 @@
+//! Baseline `pyadr` / `git-adr` audit wrapper preserved for M2 compatibility callers.
+
 use std::path::Path;
 
 use crate::audit::{run_audit, AuditOptions};
@@ -6,6 +8,8 @@ use crate::models::{AuditMode, Diagnostic};
 
 use super::LifecycleError;
 
+/// Runs [`run_audit`] in either [`AuditMode::PreMerge`] or [`AuditMode::CompatPyadr`]
+/// mode and maps non-grandfathered findings into flat [`Diagnostic`] values.
 pub fn run_baseline_audit(
     repo_root: &Path,
     cfg: &ResolvedConfig,

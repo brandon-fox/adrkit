@@ -1,5 +1,12 @@
 #![forbid(unsafe_code)]
 
+//! Multi-call CLI entrypoint (`adr`, `pyadr`, `git-adr`).
+//!
+//! `adr` parses global flags (`--repo-root`, `--json`, `--non-interactive`),
+//! detects the invoked persona (`ADRKEEP_INVOKED_AS` or `argv[0]`), resolves
+//! repository config via [`ResolvedConfig::load`], and dispatches to lifecycle,
+//! template, audit, context, or stdio MCP handlers.
+
 mod commands_audit;
 mod commands_context;
 mod commands_lifecycle;
@@ -75,7 +82,7 @@ enum Commands {
         name: String,
     },
 
-    /// Inspect or mutate repository configuration (list | get <key> | set <key> <value>)
+    /// Inspect or mutate repository configuration (list | get KEY | set KEY VALUE)
     Config {
         /// Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
         args: Vec<String>,
@@ -284,6 +291,8 @@ impl Commands {
     }
 }
 
+// `ADRKEEP_INVOKED_AS` takes precedence over `argv[0]` so sibling launchers (`pyadr`,
+// `git-adr`) preserve persona identity cleanly across Unix `exec` and Windows `Command`.
 fn detect_persona() -> InvocationPersona {
     if let Some(arg0) = std::env::args_os().next() {
         if let Some(stem) = Path::new(&arg0).file_stem().and_then(|s| s.to_str()) {
@@ -310,6 +319,7 @@ fn is_truthy_env(key: &str) -> bool {
         .unwrap_or(false)
 }
 
+// Never hang headless agents or CI runners on interactive prompts or `$EDITOR` (`ADR-0003`).
 fn detect_non_interactive(flag: bool) -> bool {
     flag || !std::io::stdin().is_terminal() || is_truthy_env("CI") || is_truthy_env("ADR_AGENT")
 }
@@ -683,6 +693,8 @@ fn main() -> ExitCode {
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
     let repo_root = cli.repo_root.canonicalize().unwrap_or(cli.repo_root);
 
+    // `schema` and `mcp` bypass initial repo config loading so offline schema queries work
+    // anywhere and `adr mcp` reloads `.adr.toml` dynamically per JSON-RPC request.
     if let Commands::Schema { ref name } = cli.command {
         return run_schema(name, cli.json);
     }
