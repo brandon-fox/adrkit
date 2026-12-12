@@ -2,7 +2,6 @@
 
 <!-- badges:start (absolute URLs so they render on PyPI) -->
 [![CI](https://github.com/brandon-fox/adrkeep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/brandon-fox/adrkeep/actions/workflows/ci.yml)
-[![Security](https://github.com/brandon-fox/adrkeep/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/brandon-fox/adrkeep/actions/workflows/security.yml)
 [![CodeQL](https://github.com/brandon-fox/adrkeep/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/brandon-fox/adrkeep/actions/workflows/github-code-scanning/codeql)
 [![pre-commit.ci](https://results.pre-commit.ci/badge/github/brandon-fox/adrkeep/main.svg)](https://results.pre-commit.ci/latest/github/brandon-fox/adrkeep/main)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/brandon-fox/adrkeep/badge)](https://scorecard.dev/viewer/?uri=github.com/brandon-fox/adrkeep)

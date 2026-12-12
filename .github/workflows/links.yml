@@ -2,14 +2,11 @@ name: Links
 
 # Every link a reader can follow must resolve: README.md (rendered on GitHub and as the PyPI
 # description), CHANGELOG.md (the GitHub Release notes source), CONTRIBUTING.md and docs/.
-# Runs on every PR (including the release-please Release PR) and is called by release.yml
-# before PyPI publish. Links to this repo's main branch are checked against the checked-out
-# files, so a PR that adds a doc and links it passes before merge.
+# Called by ci.yml on PRs and main pushes that touch docs, and by release.yml before PyPI
+# publish. Links to this repo's main branch are checked against the checked-out files,
+# so a PR that adds a doc and links it passes before merge.
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_call:
   workflow_dispatch:
 
@@ -20,6 +17,7 @@ jobs:
   links:
     name: README, changelog and docs links resolve
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

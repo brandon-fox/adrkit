@@ -11,6 +11,7 @@ jobs:
     # Run on newly opened issues, or when manually re-triggered with the "ai-triage" label
     if: github.event.action == 'opened' || github.event.label.name == 'ai-triage'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write # labels and the triage comment
