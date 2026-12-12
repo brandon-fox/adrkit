@@ -29,7 +29,7 @@ v0.1 is the drop-in `pyadr` replacement. Commands fall into three tiers. Nothing
 
 **Deferred (frozen, undocumented, no new work until a user asks):** SARIF output, `migrate`, FR-08 fleet aggregation, the `security-waiver`, `data-contract`, `vendor-eval` and `rfc-lite` archetypes and org template packs, and release-readiness gates (PR #34 closed in favor of release-please).
 
-**Platforms:** wheels and static binaries for Linux (glibc and musl, x86_64 and aarch64), macOS (x86_64 and arm64) and Windows x86_64. CI runs the test suite on Linux, macOS and Windows.
+**Platforms:** wheels and static binaries for Linux (glibc and musl, x86_64 and aarch64), macOS (x86_64 and arm64) and Windows x86_64. Before v0.1 ships, CI must run the test suite on Linux, macOS and Windows; today it runs only on Linux.
 
 **Release bar:** v0.1.0 ships when the supported tier has no known data-loss or path-escape defect, a clean `pip install adrkeep` on Python 3.12 installs zero third-party packages on all three OSes, and the pre-commit hook plus `pyadr new/accept/toc/check-adr-repo` pass unchanged against a pyadr-format fixture repo.
 

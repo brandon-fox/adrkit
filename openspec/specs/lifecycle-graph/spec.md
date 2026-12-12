@@ -48,7 +48,7 @@ Once an ADR reaches `rejected`, `deprecated`, or `superseded` (`I3`), lifecycle 
 
 ### Requirement: Index generation, filename sync, and dry-run v1 migration
 
-> **v0.1 tier:** `index` and `sync` are supported; `migrate` is deferred.
+> **v0.1 tier:** `index` and `sync` are supported. The `migrate` clause and the scenario below are deferred and non-normative for v0.1.
 
 `adrkeep index [--mermaid]` (`pyadr toc`) SHALL group records by status with optional Mermaid lineage; `adrkeep sync` SHALL align filenames with `# Title` slugs; `adrkeep migrate [--all] [--to-v2] [--dry-run]` SHALL convert v1 records or preview plans without writing disk under `--dry-run`.
 
