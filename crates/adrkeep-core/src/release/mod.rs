@@ -128,3 +128,6 @@ mod tests {
         assert_eq!(before.len(), fs::read_dir(dir.path()).unwrap().count());
     }
 }
+
+#[cfg(test)]
+mod gate_scenarios;

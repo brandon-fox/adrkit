@@ -391,3 +391,115 @@ mod tests {
         assert_eq!(release_please_issues(dir.path(), Some(&v2)).len(), 1);
     }
 }
+
+#[cfg(test)]
+mod parity_tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn snapshot(files: &[(&str, &str)]) -> ManifestSnapshot {
+        let dir = TempDir::new().expect("tempdir");
+        for (name, body) in files {
+            fs::write(dir.path().join(name), body).expect("write");
+        }
+        ManifestSnapshot::load(dir.path())
+    }
+
+    fn issues(s: &ManifestSnapshot) -> String {
+        s.parity_issues()
+            .iter()
+            .map(|(f, m)| format!("{f}: {m}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn missing_files_are_reported() {
+        let s = snapshot(&[]);
+        let all = issues(&s);
+        assert!(all.contains("Cargo.toml is missing"), "{all}");
+        assert!(all.contains("Cargo.lock"), "{all}");
+    }
+
+    #[test]
+    fn invalid_toml_and_versions_are_reported() {
+        let all = issues(&snapshot(&[
+            ("Cargo.toml", "[broken"),
+            ("Cargo.lock", "[broken"),
+        ]));
+        assert!(all.contains("Invalid TOML in Cargo.toml"), "{all}");
+        assert!(all.contains("Invalid TOML in Cargo.lock"), "{all}");
+
+        let all = issues(&snapshot(&[("Cargo.toml", "[package]\nname = \"x\"\n")]));
+        assert!(all.contains("Missing [workspace.package].version"), "{all}");
+
+        let all = issues(&snapshot(&[(
+            "Cargo.toml",
+            "[package]\nversion = \"one\"\n",
+        )]));
+        assert!(all.contains("Cargo.toml"), "{all}");
+    }
+
+    #[test]
+    fn package_layout_drift_and_pep440_mismatch() {
+        let s = snapshot(&[
+            (
+                "Cargo.toml",
+                "[package]\nversion = \"0.2.0\"\nrepository = \"https://example.com/r\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\n\n[workspace.dependencies]\nadrkeep-core = { version = \"0.1.0\", path = \"x\" }\n",
+            ),
+            (
+                "Cargo.lock",
+                "version = 3\n\n[[package]]\nname = \"adrkeep-core\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"openssl-sys\"\nversion = \"1\"\n\n[[package]]\nname = \"openssl-sys\"\nversion = \"2\"\n",
+            ),
+            ("pyproject.toml", "[project]\nversion = \"0.1.0\"\n"),
+        ]);
+        assert!(s.cargo_has_unsafe_forbid);
+        assert_eq!(s.cargo_lock_banned_crates, vec!["openssl-sys".to_string()]);
+        let all = issues(&s);
+        assert!(
+            all.contains("[workspace.dependencies].adrkeep-core"),
+            "{all}"
+        );
+        assert!(all.contains("Cargo.lock package 'adrkeep-core'"), "{all}");
+        assert!(all.contains("does not match Cargo.toml"), "{all}");
+    }
+
+    #[test]
+    fn lock_without_workspace_crates_and_non_pep440_prerelease() {
+        let s = snapshot(&[
+            ("Cargo.toml", "[package]\nversion = \"0.2.0-weird.1\"\n"),
+            ("Cargo.lock", "version = 3\n"),
+            ("pyproject.toml", "[project]\nversion = \"0.2.0\"\n"),
+        ]);
+        let all = issues(&s);
+        assert!(all.contains("zero workspace adrkeep-* package"), "{all}");
+        assert!(all.contains("no valid PEP 440 equivalent"), "{all}");
+    }
+
+    #[test]
+    fn release_please_manifest_variants() {
+        let dir = TempDir::new().expect("tempdir");
+        let v = SemVer::parse("0.1.0").expect("v");
+        fs::write(dir.path().join("release-please-config.json"), "{bad").expect("w");
+        fs::write(dir.path().join(".release-please-manifest.json"), "{bad").expect("w");
+        let all = release_please_issues(dir.path(), Some(&v));
+        assert_eq!(
+            all.iter()
+                .filter(|(_, m)| m.contains("invalid JSON"))
+                .count(),
+            2
+        );
+
+        fs::write(dir.path().join("release-please-config.json"), "{}").expect("w");
+        fs::write(dir.path().join(".release-please-manifest.json"), "{}").expect("w");
+        let all = release_please_issues(dir.path(), Some(&v));
+        assert!(all.iter().any(|(_, m)| m.contains("missing root package")));
+        assert_eq!(
+            all.iter()
+                .filter(|(_, m)| m.contains("extra-files"))
+                .count(),
+            3
+        );
+    }
+}
