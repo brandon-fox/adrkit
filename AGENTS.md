@@ -14,7 +14,7 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    ```bash
    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
-2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`, with Python step definitions in `tests/bdd/steps/` (pytest-bdd, black box against the binary; ADR-0009).
+2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`, with Python step definitions in `tests/bdd/steps/` (pytest-bdd, black box against the binary; ADR-0009). A Gherkin issue (the "Behavior scenario" form) becomes an OpenSpec change plus a `@pending` scenario via `.agents/skills/scenario-from-issue/SKILL.md`.
 3. **TDD Third:** Write failing unit/property tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/adrkeep-*`, archive completed OpenSpec deltas (`/openspec-archive-change`), and verify all checks pass:
    ```bash
    cargo fmt --all -- --check
