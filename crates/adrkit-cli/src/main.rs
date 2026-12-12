@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod commands_audit;
+mod commands_context;
 mod commands_lifecycle;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ use adrkit_core::schemas::SchemaKind;
 use clap::{Parser, Subcommand};
 
 use commands_audit::{run_audit_cmd, run_templates_list, run_templates_show, AuditCliFlags};
+use commands_context::run_context;
 use commands_lifecycle::{
     emit_config_error, emit_diagnostics, print_json_envelope, run_commit, run_deprecate,
     run_helper, run_index, run_init, run_migrate, run_propose, run_supersede, run_sync,
@@ -99,6 +101,12 @@ enum Commands {
         /// Initial ADR format (v2 or v1)
         #[arg(long)]
         format: Option<String>,
+        /// Bootstrap .agents/skills/adr/SKILL.md, idempotent AGENTS.md section, and .mcp.json
+        #[arg(long)]
+        agents: bool,
+        /// Merge adrkit stdio MCP entry into .mcp.json without overwriting other servers
+        #[arg(long)]
+        mcp: bool,
     },
 
     /// Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md)
@@ -182,6 +190,9 @@ enum Commands {
         /// Convert records to Format v2 YAML frontmatter (default)
         #[arg(long)]
         to_v2: bool,
+        /// Preview migration targets without modifying files on disk
+        #[arg(long)]
+        dry_run: bool,
     },
 
     /// Audit repository ADRs against ADR001-ADR011 (alias: check-adr-repo)
@@ -208,10 +219,16 @@ enum Commands {
     #[command(name = "pre-merge-checks")]
     PreMergeChecks,
 
-    /// Query active ADRs and do_not_follow guardrails for paths or diff (Milestone M4)
+    /// Query active ADRs and do_not_follow guardrails for paths or git diff
     Context {
-        #[arg(trailing_var_arg = true)]
-        args: Vec<String>,
+        /// Repository-relative file paths or prefixes to scope ADRs
+        paths: Vec<String>,
+        /// Collect changed paths since git base ref (combined with working tree changes)
+        #[arg(long)]
+        diff: Option<String>,
+        /// Maximum output token budget (minimum 100, default 2000)
+        #[arg(long, default_value_t = adrkit_core::context::DEFAULT_TOKEN_BUDGET)]
+        token_budget: usize,
     },
 
     /// Stage and commit ADR files with a standardized git-adr commit message
@@ -282,29 +299,6 @@ fn is_truthy_env(key: &str) -> bool {
 
 fn detect_non_interactive(flag: bool) -> bool {
     flag || !std::io::stdin().is_terminal() || is_truthy_env("CI") || is_truthy_env("ADR_AGENT")
-}
-
-fn emit_planned_stub(command: &str, milestone: &str, json_mode: bool) -> ExitCode {
-    let msg = format!(
-        "Command '{command}' is scheduled for Milestone {milestone} and is not yet implemented."
-    );
-    let hint = format!(
-        "Run `adr capabilities --json` to inspect ready commands; implement {milestone} next."
-    );
-    emit_diagnostics(
-        command,
-        2,
-        json_mode,
-        vec![Diagnostic {
-            code: "NOT_IMPLEMENTED_YET".to_string(),
-            severity: AuditSeverity::Error,
-            file_path: None,
-            line_start: None,
-            line_end: None,
-            message: msg,
-            remediation_hint: Some(hint),
-        }],
-    )
 }
 
 fn run_capabilities(
@@ -548,9 +542,6 @@ fn main() -> ExitCode {
             }
         };
     }
-    if let Commands::Context { .. } = cli.command {
-        return emit_planned_stub("context", "M4", cli.json);
-    }
 
     let cmd_name = cli.command.name_for_errors();
     let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
@@ -573,7 +564,11 @@ fn main() -> ExitCode {
             TemplatesSubcommand::List => run_templates_list(ctx),
             TemplatesSubcommand::Show { name } => run_templates_show(ctx, &name),
         },
-        Commands::Init { format } => run_init(ctx, format.as_deref()),
+        Commands::Init {
+            format,
+            agents,
+            mcp,
+        } => run_init(ctx, format.as_deref(), agents, mcp),
         Commands::Propose {
             title,
             from_json,
@@ -608,7 +603,12 @@ fn main() -> ExitCode {
         } => run_supersede(ctx, &old_target, &new_target, accept, git.into()),
         Commands::Index { mermaid } => run_index(ctx, mermaid),
         Commands::Sync => run_sync(ctx),
-        Commands::Migrate { target, all, .. } => run_migrate(ctx, target.as_deref(), all),
+        Commands::Migrate {
+            target,
+            all,
+            dry_run,
+            ..
+        } => run_migrate(ctx, target.as_deref(), all, dry_run),
         Commands::Audit {
             compat_pyadr,
             pre_merge,
@@ -637,12 +637,17 @@ fn main() -> ExitCode {
                 format: "text",
             },
         ),
+        Commands::Context {
+            paths,
+            diff,
+            token_budget,
+        } => run_context(ctx, paths, diff, token_budget),
         Commands::Commit {
             action,
             paths,
             message,
         } => run_commit(ctx, &action, &paths, message.as_deref()),
         Commands::Helper { args } => run_helper(ctx, &args),
-        Commands::Schema { .. } | Commands::Mcp | Commands::Context { .. } => unreachable!(),
+        Commands::Schema { .. } | Commands::Mcp => unreachable!(),
     }
 }
