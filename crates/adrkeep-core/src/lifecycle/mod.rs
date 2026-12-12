@@ -522,6 +522,21 @@ fn resolve_sole_proposed_path(
     repo_root: &Path,
     records_dir: &Path,
 ) -> Result<PathBuf, LifecycleError> {
+    resolve_sole_path(repo_root, records_dir, |rec| {
+        rec.is_draft_xxxx || rec.frontmatter.status == AdrStatus::Proposed
+    })
+}
+
+/// `XXXX` (any case) names the lone `XXXX-*` draft, the way pyadr users accept it (#53).
+fn is_draft_placeholder(target: &str) -> bool {
+    target.eq_ignore_ascii_case("XXXX")
+}
+
+fn resolve_sole_path(
+    repo_root: &Path,
+    records_dir: &Path,
+    matches: impl Fn(&AdrRecord) -> bool,
+) -> Result<PathBuf, LifecycleError> {
     let paths = discover_adr_files(records_dir).map_err(|source| LifecycleError::Io {
         path: records_dir.display().to_string(),
         source,
@@ -529,7 +544,7 @@ fn resolve_sole_proposed_path(
     let mut proposed = Vec::new();
     for path in paths {
         let rec = parse_adr_file(repo_root, &path)?;
-        if rec.is_draft_xxxx || rec.frontmatter.status == AdrStatus::Proposed {
+        if matches(&rec) {
             proposed.push(path);
         }
     }
@@ -561,6 +576,9 @@ pub fn transition_proposed(
 
     let records_dir = repo_root.join(&cfg.records_dir);
     let src_path = match target {
+        Some(q) if is_draft_placeholder(q) => {
+            resolve_sole_path(repo_root, &records_dir, |rec| rec.is_draft_xxxx)?
+        }
         Some(q) => resolve_adr_target(repo_root, &records_dir, q)?,
         None => resolve_sole_proposed_path(repo_root, &records_dir)?,
     };
@@ -954,6 +972,19 @@ pub fn sync_filenames_for(
         }
     }
 
+    // Never overwrite a file that is not itself being renamed away: an unselected
+    // ADR (targeted sync) or a stray file at the destination would be lost (#51).
+    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let moving: BTreeSet<PathBuf> = plans.iter().map(|(src, _)| canonical(src)).collect();
+    if let Some((_, dest)) = plans
+        .iter()
+        .find(|(_, dest)| dest.exists() && !moving.contains(&canonical(dest)))
+    {
+        return Err(LifecycleError::AlreadyExists {
+            path: rel_path(repo_root, dest),
+        });
+    }
+
     let mut affected = Vec::new();
     let mut removed = Vec::new();
     // Read every source before writing anything, so renames that swap or cycle
@@ -967,7 +998,6 @@ pub fn sync_filenames_for(
     }
     // Compare canonical paths: sources may come back resolved through a symlink
     // (e.g. macOS /var -> /private/var) while destinations are built unresolved.
-    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let planned_dests: BTreeSet<PathBuf> = plans.iter().map(|(_, dest)| canonical(dest)).collect();
     for (src, _, _) in &staged {
         if planned_dests.contains(&canonical(src)) {
@@ -1140,6 +1170,82 @@ mod tests {
         let a = fs::read_to_string(root.join("docs/adr/XXXX-a.md")).expect("a");
         let b = fs::read_to_string(root.join("docs/adr/XXXX-b.md")).expect("b");
         assert!(a.contains("body-of-b") && b.contains("body-of-a"));
+    }
+
+    // Issue #53: `accept XXXX` names the lone draft, as pyadr users type it.
+    #[test]
+    fn accept_xxxx_resolves_the_lone_draft() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-use-d.md", "Use D", "body-of-d");
+        let rep = transition_proposed(dir.path(), &cfg, Some("XXXX"), AdrStatus::Accepted)
+            .expect("accept XXXX");
+        assert!(
+            rep.affected_files
+                .iter()
+                .any(|f| f.ends_with("0001-use-d.md")),
+            "{rep:?}"
+        );
+        assert!(!dir.path().join("docs/adr/XXXX-use-d.md").exists());
+    }
+
+    // Issue #53: with several drafts, `XXXX` is ambiguous and changes nothing.
+    #[test]
+    fn accept_xxxx_with_two_drafts_is_ambiguous() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "A", "body-of-a");
+        write_draft(dir.path(), "XXXX-b.md", "B", "body-of-b");
+        let err =
+            transition_proposed(dir.path(), &cfg, Some("xxxx"), AdrStatus::Rejected).unwrap_err();
+        assert!(
+            matches!(err, LifecycleError::AmbiguousProposedAdr { .. }),
+            "{err:?}"
+        );
+        assert_eq!(body_markers(dir.path()), ["body-of-a", "body-of-b"]);
+    }
+
+    /// Every `body-of-*` marker in the records dir, so a test can assert that
+    /// sync moved content around without losing or duplicating any of it.
+    fn body_markers(dir: &Path) -> Vec<String> {
+        let mut out: Vec<String> = fs::read_dir(dir.join("docs/adr"))
+            .expect("read_dir")
+            .flat_map(|e| {
+                let text = fs::read_to_string(e.expect("entry").path()).unwrap_or_default();
+                text.split_whitespace()
+                    .filter(|w| w.starts_with("body-of-"))
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    // Issue #51: a targeted sync must not overwrite an unselected ADR that
+    // already sits at the selected ADR's new filename.
+    #[test]
+    fn targeted_sync_refuses_to_overwrite_unselected_adr() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "B", "body-of-a");
+        write_draft(dir.path(), "XXXX-b.md", "A", "body-of-b");
+        let before_a = fs::read(dir.path().join("docs/adr/XXXX-a.md")).expect("a");
+        let before_b = fs::read(dir.path().join("docs/adr/XXXX-b.md")).expect("b");
+        let err = sync_filenames_for(dir.path(), &cfg, Some("docs/adr/XXXX-a.md")).unwrap_err();
+        assert!(
+            matches!(err, LifecycleError::AlreadyExists { .. }),
+            "{err:?}"
+        );
+        assert_eq!(
+            fs::read(dir.path().join("docs/adr/XXXX-a.md")).expect("a"),
+            before_a
+        );
+        assert_eq!(
+            fs::read(dir.path().join("docs/adr/XXXX-b.md")).expect("b"),
+            before_b
+        );
+        assert_eq!(body_markers(dir.path()), ["body-of-a", "body-of-b"]);
     }
 
     // Issue #6.2: duplicate numeric IDs with different titles fail with ADR001 and change nothing.
