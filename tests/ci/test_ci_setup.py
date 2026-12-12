@@ -184,6 +184,11 @@ class PathFilter(unittest.TestCase):
     def test_ci_definition_changes_run_everything(self):
         self.assertEqual(set(classify(".github/workflows/rust.yml").values()), {"true"})
 
+    def test_every_reusable_workflow_runs_everything_when_edited(self):
+        # A job whose definition changes must run on the PR that changes it (coverage.yml was missed once).
+        for name in ("ci.yml", "docs.yml", *REUSABLE):
+            self.assertEqual(set(classify(f".github/workflows/{name}").values()), {"true"}, name)
+
     def test_metadata_only_runs_nothing(self):
         self.assertEqual(set(classify(".github/CODEOWNERS", ".github/labels.yml").values()), {"false"})
 

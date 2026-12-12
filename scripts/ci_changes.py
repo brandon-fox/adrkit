@@ -30,6 +30,7 @@ RULES = (
         (
             ".github/workflows/ci.yml",
             ".github/workflows/rust.yml",
+            ".github/workflows/coverage.yml",
             ".github/workflows/wheel.yml",
             ".github/workflows/supply-chain.yml",
             ".github/workflows/links.yml",
