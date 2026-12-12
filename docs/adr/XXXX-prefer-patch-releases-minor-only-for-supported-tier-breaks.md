@@ -27,7 +27,7 @@ Version numbers describe risk to the supported tier (ADR-0008), not the amount o
 | --- | --- | --- |
 | Major (1.0.0) | Reserved. Cut deliberately when the supported tier is declared stable. Never automatic. | `Release-As: 1.0.0` footer |
 | Minor (0.N.0) | A breaking change to the supported tier: a removed or renamed command or flag, changed exit codes 0/1/2, a changed or removed `--json` envelope field or type, a breaking schema major bump, a changed ADR file or config format that needs user action, or dropping a supported platform. A maintainer may also cut a minor on purpose to mark a milestone. | `type!:` or a `BREAKING CHANGE:` footer, or `Release-As: 0.N.0` |
-| Patch (0.N.P) | Everything else: bug fixes; new commands, flags or additive `--json` fields (additive schema minor); deprecations that still work; experimental or deferred-tier changes of any kind; docs, CI, tests, refactors, dependency updates. | `feat:`, `fix:`, `perf:`, `docs:` and the rest |
+| Patch (0.N.P) | Everything else that releases: bug fixes; new commands, flags or additive `--json` fields (additive schema minor); deprecations that still work; experimental or deferred-tier changes of any kind. `docs`, `ci`, `test`, `chore`, `refactor` and `build` commits never release on their own; they ship in the next patch. | `feat:`, `fix:`, `perf:`, `revert:` |
 
 Commit-type rules for contributors and agents:
 
