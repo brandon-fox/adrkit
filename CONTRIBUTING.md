@@ -45,7 +45,7 @@ python3 -m venv /tmp/adrkeep-docs-venv
 
 * [`crates/adrkeep-core`](./crates/adrkeep-core/src/lib.rs) — Pure safe Rust domain engine (configuration, dual Format v1/v2 parser and atomic writer, lifecycle state machine + supersession DAG, 3-tier sandboxed `minijinja` templates, `ADR001`–`ADR011` audit engine & reporters, scoped context engine + search, agent bootstrapper, and hardened `git` CLI wrapper).
 * [`crates/adrkeep-mcp`](./crates/adrkeep-mcp/src/lib.rs) — Zero-extra-dependency stdio JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, and prompts).
-* [`crates/adrkeep-cli`](./crates/adrkeep-cli/src/main.rs) — Primary `adr` CLI plus thin `pyadr` and `git-adr` sibling launchers, SDD contract tests ([`sdd_contracts.rs`](./crates/adrkeep-cli/tests/sdd_contracts.rs)), and Cucumber BDD harness ([`bdd.rs`](./crates/adrkeep-cli/tests/bdd.rs)).
+* [`crates/adrkeep-cli`](./crates/adrkeep-cli/src/main.rs) — Primary `adr` CLI plus thin `pyadr` and `git-adr` sibling launchers and SDD contract tests ([`sdd_contracts.rs`](./crates/adrkeep-cli/tests/sdd_contracts.rs)). Feature tests live in [`tests/bdd/`](./tests/bdd).
 
 For a complete end-to-end command trace, module breakdown, and step-by-step extension recipes, read:
 
@@ -59,7 +59,7 @@ For a complete end-to-end command trace, module breakdown, and step-by-step exte
 Per [`AGENTS.md`](./AGENTS.md) and [ADR-0002](./docs/adr/0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md):
 
 1. **SDD First:** Propose a behavioral delta in [`openspec/changes/`](./openspec/changes) against the living capability spec in [`openspec/specs/<capability>/spec.md`](./openspec/specs), and update the Draft 2020-12 JSON Schema in [`schemas/`](./schemas) before writing Rust code.
-2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and step handlers in [`bdd.rs`](./crates/adrkeep-cli/tests/bdd.rs).
+2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and Python step definitions in [`tests/bdd/steps/`](./tests/bdd/steps) (pytest-bdd, [ADR-0009](./docs/adr/0009-choose-the-feature-test-runner-for-gherkin-scenarios.md)). Run them with `cargo build && python -m pytest tests/bdd`.
 3. **TDD Third:** Write failing unit/`proptest` tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
 ---

@@ -14,12 +14,13 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    ```bash
    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
-2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`.
+2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`, with Python step definitions in `tests/bdd/steps/` (pytest-bdd, black box against the binary; ADR-0009).
 3. **TDD Third:** Write failing unit/property tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/adrkeep-*`, archive completed OpenSpec deltas (`/openspec-archive-change`), and verify all checks pass:
    ```bash
    cargo fmt --all -- --check
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
+   python -m pytest tests/bdd   # after: pip install --require-hashes --no-deps -r tests/bdd/requirements.txt
    cargo run -q -p adrkeep-cli --bin adrkeep -- audit --pre-merge --deny-warnings --format json
    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
@@ -27,3 +28,13 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    * Never introduce `unsafe` Rust, `libgit2-sys`, `openssl-sys`, or Python runtime dependencies (`pyproject.toml` `dependencies` MUST remain `[]`).
    * Keep CLI `--json` responses strictly aligned with `schemas/cli-envelope.schema.json`.
    * Keep architectural decisions documented under `docs/adr/` and living capability specs concise (`< 300` lines each) under `openspec/specs/`.
+
+## Local Quality Gates (before every commit and push)
+
+Sonar and review bots flag what hooks can catch first, so do not leave them to CI.
+
+* One-time: `pre-commit install` (installs pre-commit and pre-push hooks; `pip install pre-commit` or `mise`).
+* Commit: shellcheck (with `[[` over `[`), zizmor on workflows, ruff on Python, whitespace/YAML/TOML/JSON hygiene. Run `pre-commit run --all-files` after touching `scripts/`, `tests/`, or `.github/`.
+* Push: `cargo fmt --check` and `cargo clippy -D warnings`.
+* Fix every finding rather than suppress it, including open Sonar findings on your PR before it merges.
+* Workflow jobs are tested by `tests/ci/` (see ADR-0012/0014): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.

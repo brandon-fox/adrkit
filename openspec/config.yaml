@@ -4,7 +4,7 @@ context: |
   Project: adrkeep — fast, portable, agent-native ADR lifecycle, template, and governance CLI (adrkeep / pyadr / git-adr) + stdio MCP server.
   Stack: Pure safe Rust (#![forbid(unsafe_code)]) workspace (crates/adrkeep-core, crates/adrkeep-mcp, crates/adrkeep-cli) packaged as standalone binaries (< 5 MB) and zero-dependency maturin Python wheels (pyproject.toml dependencies = []).
   Hard invariants: Zero unsafe Rust, zero C -sys bindings (libgit2-sys and openssl-sys forbidden), zero Python runtime dependencies, zero implicit network I/O, and strict CLI --json conformance to schemas/cli-envelope.schema.json.
-  Discipline: SDD (openspec/ + schemas/) -> BDD (tests/features/*.feature via cucumber-rs) -> TDD (crates/ unit + proptest + sdd_contracts.rs).
+  Discipline: SDD (openspec/ + schemas/) -> BDD (tests/features/*.feature via pytest-bdd) -> TDD (crates/ unit + proptest + sdd_contracts.rs).
   Artifact boundary: Architectural decisions ("why") live in docs/adr/ via adrkeep; behavioral capability requirements ("what") live in openspec/specs/.
 
 rules:
@@ -14,7 +14,7 @@ rules:
     - "Keep proposals concise (< 400 words) and list affected JSON Schemas in schemas/ and BDD .feature files in tests/features/."
   specs:
     - "Keep each capability spec under 300 lines and each Requirement body under 450 characters using uppercase SHALL or MUST."
-    - "Include at least one WHEN/THEN Scenario per Requirement that maps to cucumber-rs scenarios or JSON Schema contract tests."
+    - "Include at least one WHEN/THEN Scenario per Requirement that maps to .feature scenarios or JSON Schema contract tests."
   design:
     - "Preserve #![forbid(unsafe_code)], zero C -sys crates, zero Python runtime dependencies, and offline determinism."
   tasks:
