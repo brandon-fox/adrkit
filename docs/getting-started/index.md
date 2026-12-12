@@ -66,7 +66,7 @@ adrkeep propose "Use PostgreSQL for Primary Storage"
 # propose: XXXX (proposed) -> docs/adr/XXXX-use-postgresql-for-primary-storage.md
 ```
 
-Edit the generated Markdown file under `docs/adr/`, or supply metadata up front with flags:
+Edit the generated Markdown file under `docs/adr/`. You can also supply metadata up front with flags when proposing (shown for reference; the rest of this walkthrough assumes only the PostgreSQL draft exists):
 
 ```bash
 adrkeep propose "Adopt OpenTelemetry for Tracing" \
