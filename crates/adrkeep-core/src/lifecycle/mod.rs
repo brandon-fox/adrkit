@@ -962,12 +962,15 @@ pub fn sync_filenames_for(
         .iter()
         .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
         .collect::<Result<Vec<_>, LifecycleError>>()?;
-    let planned_dests: BTreeSet<&PathBuf> = plans.iter().map(|(_, dest)| dest).collect();
     for (_, dest, content) in &staged {
         affected.push(atomic_write_rel(repo_root, dest, content)?);
     }
+    // Compare canonical paths: sources may come back resolved through a symlink
+    // (e.g. macOS /var -> /private/var) while destinations are built unresolved.
+    let canonical = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let planned_dests: BTreeSet<PathBuf> = plans.iter().map(|(_, dest)| canonical(dest)).collect();
     for (src, _, _) in &staged {
-        if planned_dests.contains(src) {
+        if planned_dests.contains(&canonical(src)) {
             continue;
         }
         fs::remove_file(src).map_err(|source| LifecycleError::Io {
@@ -1119,6 +1122,24 @@ mod tests {
         let b = fs::read_to_string(dir.path().join("docs/adr/XXXX-b.md")).expect("b");
         assert!(a.contains("# A") && a.contains("body-of-b"), "{a}");
         assert!(b.contains("# B") && b.contains("body-of-a"), "{b}");
+    }
+
+    // macOS temp dirs live behind a symlink (/var -> /private/var); a swap must
+    // still keep both files when the repo root is reached through a symlink.
+    #[cfg(unix)]
+    #[test]
+    fn sync_swap_preserves_both_files_through_symlinked_root() {
+        let real = TempDir::new().expect("tempdir");
+        let links = TempDir::new().expect("tempdir");
+        let root = links.path().join("repo");
+        std::os::unix::fs::symlink(real.path(), &root).expect("symlink");
+        let cfg = ResolvedConfig::load(&root, &BTreeMap::new()).expect("cfg");
+        write_draft(&root, "XXXX-a.md", "B", "body-of-a");
+        write_draft(&root, "XXXX-b.md", "A", "body-of-b");
+        sync_filenames(&root, &cfg).expect("sync");
+        let a = fs::read_to_string(root.join("docs/adr/XXXX-a.md")).expect("a");
+        let b = fs::read_to_string(root.join("docs/adr/XXXX-b.md")).expect("b");
+        assert!(a.contains("body-of-b") && b.contains("body-of-a"));
     }
 
     // Issue #6.2: duplicate numeric IDs with different titles fail with ADR001 and change nothing.
