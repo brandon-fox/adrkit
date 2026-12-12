@@ -10,13 +10,13 @@
 Templates render inside an isolated `minijinja::Environment` configured with `set_fuel(Some(50_000))` and no filesystem loader (`include`/`extends` path escapes rejected). Each archetype pairs `template.md.j2` with an optional declarative `schema.yaml`:
 
 1. **Tier 1 — Repo-Local Overrides:** `<records_dir>/.templates/<archetype>/` (`template.md.j2` + optional `schema.yaml`, falling back to `<records_dir>/template.md` for `legacy-madr2`).
-2. **Tier 2 — Organization Template Pack:** `<template_pack_dir>/<archetype>/` (configured in `.adr.toml` / `ADR_TEMPLATE_PACK_DIR`) or `$XDG_CACHE_HOME/adrkit/packs/<archetype>/` (local cache only; never performs implicit network I/O during `propose`, `audit`, or `mcp`).
+2. **Tier 2 — Organization Template Pack:** `<template_pack_dir>/<archetype>/` (configured in `.adr.toml` / `ADR_TEMPLATE_PACK_DIR`) or `$XDG_CACHE_HOME/adrkeep/packs/<archetype>/` (local cache only; never performs implicit network I/O during `propose`, `audit`, or `mcp`).
 3. **Tier 3 — Built-In Archetypes:** `default`, `legacy-madr2`, `security-waiver` (`max_ttl_days: 180`), `data-contract`, `vendor-eval`, `rfc-lite`.
 
 ### CLI Template Commands
-* `adr templates list [--json]`: Lists active archetypes with resolved tier, summary, TTL bounds, required frontmatter keys, and required Markdown headings.
-* `adr templates show <archetype> [--json]`: Displays resolved archetype template metadata and constraints.
-* `adr propose "<Title>" --type <archetype> [--owner ...] [--decider ...] [--tag ...] [--affects ...] [--review-after YYYY-MM-DD] [--from-json <path>]`: Renders and writes the draft using the resolved archetype.
+* `adrkeep templates list [--json]`: Lists active archetypes with resolved tier, summary, TTL bounds, required frontmatter keys, and required Markdown headings.
+* `adrkeep templates show <archetype> [--json]`: Displays resolved archetype template metadata and constraints.
+* `adrkeep propose "<Title>" --type <archetype> [--owner ...] [--decider ...] [--tag ...] [--affects ...] [--review-after YYYY-MM-DD] [--from-json <path>]`: Renders and writes the draft using the resolved archetype.
 
 ## 2. Full Audit Rule Catalog (`ADR001`–`ADR011`)
 
@@ -27,7 +27,7 @@ Templates render inside an isolated `minijinja::Environment` configured with `se
 | `ADR003` | `error` | No | Missing or malformed `title`, `status`, or ISO-8601 `date`. |
 | `ADR004` | `error` | Yes | Unknown archetype, missing/wrong-typed frontmatter key, `max_ttl_days` breach (`I5`), invalid glob, or missing required `##` heading declared in `schema.yaml`. |
 | `ADR005` | `error` | Yes | Unfilled template placeholder (`TBD`, `TODO`, `YYYY-MM-DD`, `[short title`, `[Describe`, `[option 1]`) outside fenced code blocks. |
-| `ADR006` | `error` | No (`--pre-merge` only) | Unmerged `proposed` / `XXXX-*` ADR detected under `--pre-merge` (`git adr pre-merge-checks`). |
+| `ADR006` | `error` | No (`--pre-merge` only) | Unmerged `proposed` / `XXXX-*` ADR detected under `--pre-merge` (`git-adr pre-merge-checks`). |
 | `ADR007` | `warning` | No | `proposed` ADR older than `max_proposed_age_days` (default `30`). |
 | `ADR008` | `error` / `warning` | No | `accepted` ADR with `review_after < today` (`error` when archetype enforces `max_ttl_days`, else `warning`). |
 | `ADR009` | `error` | No | Broken, asymmetric, non-`accepted` active successor, or cyclic `supersedes`/`superseded_by` link (`I2`). |

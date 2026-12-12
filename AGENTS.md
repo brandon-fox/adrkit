@@ -1,6 +1,6 @@
-# Agent Instructions (`adrkit`)
+# Agent Instructions (`adrkeep`)
 
-This repository builds **`adrkit`** using strict **SDD -> BDD -> TDD** engineering discipline.
+This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineering discipline.
 
 ## Mandatory Workflow for Every Feature
 

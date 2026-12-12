@@ -22,3 +22,9 @@ Feature: Drop-in pyadr and git-adr compatibility on legacy repos
     When I invoke the binary as "git-adr" with args "pre-merge-checks"
     Then the command exits with code 1
     And stderr or stdout reports rule "ADR006"
+
+  Scenario: pyadr audit honors explicit --pre-merge flag for ADR006 blocking
+    Given a repository with a proposed ADR "docs/adr/XXXX-draft-decision.md"
+    When I invoke the binary as "pyadr" with args "audit --pre-merge"
+    Then the command exits with code 1
+    And stderr or stdout reports rule "ADR006"

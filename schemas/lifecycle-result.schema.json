@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/lifecycle-result.schema.json",
+  "$id": "urn:adrkeep:schema:v1:lifecycle-result",
   "title": "AdrLifecycleReport",
   "type": "object",
   "required": [

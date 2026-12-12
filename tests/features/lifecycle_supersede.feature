@@ -8,7 +8,7 @@ Feature: Atomic bidirectional supersession and DAG integrity
     Given an initialized v2 repository
     And an accepted ADR "0001" titled "Use synchronous payment retries"
     And an accepted ADR "0002" titled "Use idempotency keys with async backoff"
-    When I run "adr supersede 0001 0002 --json"
+    When I run "adrkeep supersede 0001 0002 --json"
     Then the command exits with code 0
     And JSON field "ok" is true
     And ADR "0001" has status "superseded" and frontmatter "superseded_by" equal to "0002"
@@ -18,6 +18,6 @@ Feature: Atomic bidirectional supersession and DAG integrity
   Scenario: Rejecting cyclic supersession graphs without mutating disk
     Given an initialized v2 repository
     And an accepted ADR "0001" superseding "0002"
-    When I run "adr supersede 0001 0002"
+    When I run "adrkeep supersede 0001 0002"
     Then the command exits with non-zero code
     And ADR "0001" remains "accepted" on disk
