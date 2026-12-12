@@ -66,8 +66,9 @@ def known_requirements() -> set[str]:
     specs += [p for p in OPENSPEC.glob("changes/*/specs/*/spec.md") if p.parts[2] != "archive"]
     found = set()
     for spec in specs:
-        for heading in re.findall(r"^### Requirement:\s*(.+?)\s*$", spec.read_text(encoding="utf-8"), flags=re.M):
-            found.add(f"{spec.parent.name}/{slug(heading)}")
+        for line in spec.read_text(encoding="utf-8").splitlines():
+            if line.startswith("### Requirement:"):
+                found.add(f"{spec.parent.name}/{slug(line.removeprefix('### Requirement:'))}")
     return found
 
 
