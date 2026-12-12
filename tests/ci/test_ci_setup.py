@@ -5,8 +5,7 @@ Run: python3 -m unittest discover tests/ci   (needs PyYAML)
 """
 
 import json
-import re
-import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -14,7 +13,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-CLASSIFIER = ROOT / "scripts" / "ci-changes.sh"
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_changes
 
 # Reusable workflows called by ci.yml; they must not trigger on their own.
 REUSABLE = ("rust.yml", "wheel.yml", "supply-chain.yml", "links.yml")
@@ -39,14 +39,7 @@ def steps(job):
 
 
 def classify(*paths):
-    out = subprocess.run(
-        [str(CLASSIFIER)],
-        input="\n".join(paths) + "\n",
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return dict(line.split("=") for line in out.split())
+    return {group: str(on).lower() for group, on in ci_changes.classify(paths).items()}
 
 
 class GateAndRuleset(unittest.TestCase):
@@ -162,11 +155,9 @@ class PathFilter(unittest.TestCase):
 
     def test_every_output_group_is_consumed_by_ci(self):
         text = (WORKFLOWS / "ci.yml").read_text()
-        for group in re.findall(r"^(\w+)=", CLASSIFIER_OUTPUT_FORMAT, re.M):
+        for group in ci_changes.GROUPS:
             self.assertIn(f"steps.classify.outputs.{group}", text)
 
-
-CLASSIFIER_OUTPUT_FORMAT = "code=\ndocs=\nwheel=\ndeny=\n"
 
 if __name__ == "__main__":
     unittest.main()

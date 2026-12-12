@@ -8,7 +8,7 @@ tags:
 - ci
 - branch-protection
 affects:
-- scripts/ci-changes.sh
+- scripts/ci_changes.py
 - tests/ci/**
 ---
 
@@ -22,7 +22,7 @@ Most PRs do not need every check: a docs edit does not need macOS and Windows bu
 
 * **A. `paths:` filters on workflows, requiring each check by name.** Blocks merges when filtered out; rejected.
 * **B. A third-party path filter action (`dorny/paths-filter`) plus `if:` on jobs.** Works, adds an action and a supply-chain surface for a small job.
-* **C. A small in-repo script (`scripts/ci-changes.sh`) classifies changed files; `if:` on jobs; one always-running `CI gate` job that passes when every needed job succeeded or was skipped, and is the only required CI check.** No new action; the rules are reviewable and testable.
+* **C. A small in-repo script (`scripts/ci_changes.py`) classifies changed files; `if:` on jobs; one always-running `CI gate` job that passes when every needed job succeeded or was skipped, and is the only required CI check.** No new action; the rules are reviewable and testable.
 
 ## Decision
 

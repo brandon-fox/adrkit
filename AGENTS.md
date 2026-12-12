@@ -37,4 +37,4 @@ Sonar and review bots flag what hooks can catch first, so do not leave them to C
 * Commit: shellcheck (with `[[` over `[`), zizmor on workflows, ruff on Python, whitespace/YAML/TOML/JSON hygiene. Run `pre-commit run --all-files` after touching `scripts/`, `tests/`, or `.github/`.
 * Push: `cargo fmt --check` and `cargo clippy -D warnings`.
 * Fix every finding rather than suppress it, including open Sonar findings on your PR before it merges.
-* Workflow jobs are tested by `tests/ci/` (see ADR-0011/0012): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci-changes.sh`.
+* Workflow jobs are tested by `tests/ci/` (see ADR-0011/0012): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.

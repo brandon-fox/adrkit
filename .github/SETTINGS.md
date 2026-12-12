@@ -16,7 +16,7 @@ when a workflow starts failing for no code reason.
   CI job), `Conventional PR title`, `pre-commit.ci - pr`, and CodeQL's
   `Analyze (rust)` / `Analyze (python)`. A check name must match the job `name:`
   exactly: rename a job and the PR waits forever on the old name.
-- Path filtering lives inside `ci.yml` (`scripts/ci-changes.sh`), never in a
+- Path filtering lives inside `ci.yml` (`scripts/ci_changes.py`), never in a
   required workflow's `on:` triggers. A skipped job passes `CI gate`; a workflow
   that never starts would block the merge. Matrix jobs must not be required by
   name: a skipped matrix job reports its unexpanded `${{ matrix.os }}` name.

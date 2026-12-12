@@ -1,7 +1,7 @@
 name: CI
 
 # One workflow, one required check. `changes` decides which groups of work a PR
-# touches (scripts/ci-changes.sh), the reusable workflows do the work, and
+# touches (scripts/ci_changes.py), the reusable workflows do the work, and
 # `CI gate` is the only check this workflow contributes to the branch ruleset.
 # Jobs skipped by the path filter count as passed; failed or cancelled ones do not.
 #
@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$EVENT" == pull_request ]]; then
-            git diff --no-renames --name-only HEAD^1 HEAD | scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+            git diff --no-renames --name-only HEAD^1 HEAD | python3 scripts/ci_changes.py | tee -a "$GITHUB_OUTPUT"
           else
             # main pushes and manual runs always verify everything.
             printf 'code=true\ndocs=true\nwheel=true\ndeny=true\n' | tee -a "$GITHUB_OUTPUT"

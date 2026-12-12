@@ -8,7 +8,7 @@ tags:
 - ci
 - github-actions
 affects:
-- scripts/ci-changes.sh
+- scripts/ci_changes.py
 - tests/ci/**
 ---
 
