@@ -135,6 +135,76 @@ fn lifecycle_in_text_mode() {
 }
 
 #[test]
+fn context_markdown_lists_scoped_decisions_and_guardrails() {
+    let dir = v2_repo();
+    let r = dir.path();
+    expect(
+        r,
+        &[
+            "propose",
+            "Use Postgres",
+            "--affects",
+            "src/db/**",
+            "--no-branch",
+        ],
+        0,
+    );
+    expect(r, &["accept"], 0);
+    expect(
+        r,
+        &[
+            "propose",
+            "Use CockroachDB",
+            "--affects",
+            "src/db/**",
+            "--no-branch",
+        ],
+        0,
+    );
+    expect(
+        r,
+        &["supersede", "1", "XXXX-use-cockroachdb", "--accept"],
+        0,
+    );
+
+    let ctx = expect(r, &["context", "src/db/pool.rs"], 0);
+    assert!(ctx.contains("# ADR Context"), "{ctx}");
+    assert!(ctx.contains("Queried paths: src/db/pool.rs"), "{ctx}");
+    assert!(ctx.contains("## Active Decisions (1)"), "{ctx}");
+    assert!(ctx.contains("Use CockroachDB"), "{ctx}");
+    assert!(ctx.contains("## Do Not Follow Guardrails (1)"), "{ctx}");
+    assert!(ctx.contains("[superseded]"), "{ctx}");
+
+    let unrelated = expect(r, &["context", "docs/readme.md"], 0);
+    assert!(unrelated.contains("- _None matched._"), "{unrelated}");
+    assert!(!unrelated.contains("Do Not Follow"), "{unrelated}");
+
+    // A tiny budget truncates rather than overflowing, and says so.
+    let tiny = expect(
+        r,
+        &["context", "src/db/pool.rs", "--token-budget", "100"],
+        0,
+    );
+    assert!(tiny.contains("/100 tokens"), "{tiny}");
+}
+
+#[test]
+fn context_diff_reports_its_base_and_rejects_unknown_refs() {
+    let dir = v2_repo();
+    let r = dir.path();
+    git(r, &["init", "-q", "-b", "main"]);
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-q", "-m", "chore: seed"]);
+    fs::create_dir_all(r.join("src")).expect("mkdir");
+    fs::write(r.join("src/lib.rs"), "// change\n").expect("write");
+
+    let ctx = expect(r, &["context", "--diff", "main"], 0);
+    assert!(ctx.contains("Diff base: main"), "{ctx}");
+    assert!(ctx.contains("src/lib.rs"), "{ctx}");
+    expect(r, &["context", "--diff", "no-such-ref"], 2);
+}
+
+#[test]
 fn lifecycle_error_paths() {
     let dir = v2_repo();
     let r = dir.path();
