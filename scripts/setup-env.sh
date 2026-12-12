@@ -10,11 +10,11 @@ LOCAL_BIN="$HOME/.local/bin"
 CARGO_BIN="${CARGO_HOME:-$HOME/.cargo}/bin"
 
 mkdir -p "$LOCAL_BIN" "$CARGO_BIN"
-if [ -d /opt/cargo/bin ] && [ -z "${CARGO_HOME:-}" ]; then
+if [[ -d /opt/cargo/bin && -z "${CARGO_HOME:-}" ]]; then
   export CARGO_HOME="/opt/cargo"
   export RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"
   CARGO_BIN="$CARGO_HOME/bin"
-elif [ -d /usr/local/cargo/bin ] && [ -z "${CARGO_HOME:-}" ]; then
+elif [[ -d /usr/local/cargo/bin && -z "${CARGO_HOME:-}" ]]; then
   export CARGO_HOME="/usr/local/cargo"
   export RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"
   CARGO_BIN="$CARGO_HOME/bin"
@@ -28,9 +28,9 @@ configure_bashrc() {
   sed -i '/case \$- in/,/esac/d' "$bashrc" 2>/dev/null || true
 
   # shellcheck disable=SC2016
-  local opt_cargo_line='[ -d /opt/cargo/bin ] && export CARGO_HOME="${CARGO_HOME:-/opt/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"'
+  local opt_cargo_line='[[ -d /opt/cargo/bin ]] && export CARGO_HOME="${CARGO_HOME:-/opt/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"'
   # shellcheck disable=SC2016
-  local local_cargo_line='[ -d /usr/local/cargo/bin ] && export CARGO_HOME="${CARGO_HOME:-/usr/local/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"'
+  local local_cargo_line='[[ -d /usr/local/cargo/bin ]] && export CARGO_HOME="${CARGO_HOME:-/usr/local/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"'
   # shellcheck disable=SC2016
   local path_line='export PATH="$HOME/.local/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"'
 
@@ -60,9 +60,9 @@ install_missing_apt_packages() {
     missing_pkgs+=(python3-pip python3-venv)
   fi
 
-  if [ "${#missing_pkgs[@]}" -gt 0 ] && command -v apt-get >/dev/null 2>&1; then
+  if [[ "${#missing_pkgs[@]}" -gt 0 ]] && command -v apt-get >/dev/null 2>&1; then
     echo "Installing missing system packages: ${missing_pkgs[*]}"
-    if [ "$(id -u)" -eq 0 ]; then
+    if [[ "$(id -u)" -eq 0 ]]; then
       apt-get update -qq
       apt-get install -y --no-install-recommends "${missing_pkgs[@]}"
     elif command -v sudo >/dev/null 2>&1; then
@@ -88,7 +88,7 @@ ensure_rust_toolchain() {
     rustc_rest="${rustc_ver#*.}"
     rustc_minor="${rustc_rest%%.*}"
 
-    if [ "$rustc_major" -lt 1 ] || { [ "$rustc_major" -eq 1 ] && [ "$rustc_minor" -lt 88 ]; }; then
+    if [[ "$rustc_major" -lt 1 || ( "$rustc_major" -eq 1 && "$rustc_minor" -lt 88 ) ]]; then
       echo "Upgrading Rust toolchain (found $rustc_ver, require >= 1.88)..."
       rustup toolchain install stable --profile default
       rustup default stable
@@ -139,7 +139,7 @@ install_cargo_deny() {
   archive="${tmpdir}/cargo-deny.tar.gz"
 
   echo "Installing cargo-deny ${version} (${target})..."
-  if ! curl -fsSL "$url" -o "$archive"; then
+  if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "$url" -o "$archive"; then
     rm -rf "$tmpdir"
     exit 1
   fi
@@ -171,7 +171,7 @@ install_maturin() {
     current_ver="$(maturin --version 2>/dev/null | awk '{print $2}' || true)"
   fi
 
-  if [ "$current_ver" = "1.16.0" ]; then
+  if [[ "$current_ver" == "1.16.0" ]]; then
     return 0
   fi
 
