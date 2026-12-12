@@ -16,7 +16,7 @@ pub fn slugify(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     let mut prev_hyphen = true; // suppresses leading hyphens
 
-    for ch in title.nfkd() {
+    for ch in transliterate(title).nfkd() {
         if ch.is_ascii_alphanumeric() {
             out.push(ch.to_ascii_lowercase());
             prev_hyphen = false;
@@ -37,6 +37,25 @@ pub fn slugify(title: &str) -> String {
     out
 }
 
+/// Spells Latin letters that NFKD leaves undecomposed the way `unidecode`
+/// (behind `pyadr`'s `python-slugify`) does, so slugs match pyadr filenames.
+fn transliterate(title: &str) -> String {
+    let mut out = String::with_capacity(title.len());
+    for ch in title.chars() {
+        match ch {
+            'ß' => out.push_str("ss"),
+            'ø' | 'Ø' => out.push('o'),
+            'ł' | 'Ł' => out.push('l'),
+            'æ' | 'Æ' => out.push_str("ae"),
+            'œ' | 'Œ' => out.push_str("oe"),
+            'đ' | 'Đ' | 'ð' | 'Ð' => out.push('d'),
+            'þ' | 'Þ' => out.push_str("th"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::slugify;
@@ -50,6 +69,15 @@ mod tests {
         );
         assert_eq!(slugify("Café API v2 — Deprecate"), "cafe-api-v2-deprecate");
         assert_eq!(slugify("  ---Hello___World---  "), "hello-world");
+    }
+
+    // Issue #7: letters with no NFKD decomposition must transliterate the way
+    // pyadr's python-slugify does, so existing pyadr filenames stay stable.
+    #[test]
+    fn slugify_transliterates_non_decomposing_latin_letters() {
+        assert_eq!(slugify("Straße Øl"), "strasse-ol");
+        assert_eq!(slugify("Łódź Æther Œuvre"), "lodz-aether-oeuvre");
+        assert_eq!(slugify("Þing Ðoor đ"), "thing-door-d");
     }
 
     proptest! {
