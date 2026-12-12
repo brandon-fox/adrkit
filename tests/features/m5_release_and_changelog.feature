@@ -68,7 +68,7 @@ Feature: Read-only release readiness gates alongside release-please
     And I commit all files with message "feat(core): add answer"
     And I run "adrkeep release status --json"
     Then the command succeeds with exit code 0
-    And JSON path "data.recommended_bump" equals string "minor"
+    And JSON path "data.recommended_bump" equals string "patch"
     And JSON path "data.latest_tag" equals string "v0.1.0"
 
   Scenario: Pre-cut gates block empty and under-bumped releases and never touch the working tree
@@ -86,7 +86,7 @@ Feature: Read-only release readiness gates alongside release-please
       """
       pub fn answer() -> u32 { 42 }
       """
-    And I commit all files with message "feat(core): add answer"
+    And I commit all files with message "feat(core)!: add answer"
     And I run "adrkeep release gates --mode pre-cut --target patch --json"
     Then the command succeeds with exit code 1
     And the JSON gate "REL004" has passed false

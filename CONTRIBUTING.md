@@ -64,6 +64,12 @@ Per [`AGENTS.md`](./AGENTS.md) and [ADR-0002](./docs/adr/0002-adopt-sdd-bdd-and-
 
 ---
 
+## Commit Types and Versions
+
+Releases are cut by release-please from [Conventional Commits](https://www.conventionalcommits.org/). Per [ADR-0019](./docs/adr/0019-prefer-patch-releases-minor-only-for-supported-tier-breaks.md), while on 0.x almost everything is a patch: `feat:` and `fix:` both bump the patch number. Only a breaking change to the supported tier (`type!:` or a `BREAKING CHANGE:` footer) bumps the minor. Experimental and deferred tiers are never breaking.
+
+---
+
 ## Non-Negotiable Security & Portability Rules
 
 * Never introduce `unsafe` Rust, `libgit2-sys`, `openssl-sys`, or Python runtime dependencies (`pyproject.toml` `dependencies` MUST remain `[]`).

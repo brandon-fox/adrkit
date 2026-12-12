@@ -17,6 +17,7 @@
 - [0015 - Choose the GitHub home for adrkeep: keep, new org, or an existing org](0015-choose-the-github-home-for-adrkeep-keep-new-org-or-an-existing-org.md) (2026-12-12)
 - [0016 - Run a slim CI path for docs-only and ADR-only PRs](0016-run-a-slim-ci-path-for-docs-only-and-adr-only-prs.md) (2026-12-12)
 - [0018 - Authenticate SonarCloud analysis with OIDC instead of a stored token](0018-authenticate-sonarcloud-analysis-with-oidc-instead-of-a-stored-token.md) (2026-12-12)
+- [0019 - Prefer patch releases; minor only for supported-tier breaks](0019-prefer-patch-releases-minor-only-for-supported-tier-breaks.md) (2026-12-12)
 
 ## Superseded Records
 

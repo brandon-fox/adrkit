@@ -1,0 +1,3 @@
+- [x] Update the unit test and the REL004 gate scenario first
+- [x] `classify_commit`: `feat` is patch while major is 0
+- [x] Merge the delta into `openspec/specs/release-readiness-gates/spec.md`

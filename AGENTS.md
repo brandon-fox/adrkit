@@ -38,3 +38,12 @@ Sonar and review bots flag what hooks can catch first, so do not leave them to C
 * Push: `cargo fmt --check` and `cargo clippy -D warnings`.
 * Fix every finding rather than suppress it, including open Sonar findings on your PR before it merges.
 * Workflow jobs are tested by `tests/ci/` (see ADR-0012/0016): run `python3 -m unittest discover tests/ci` after changing `.github/workflows/`, `.github/rulesets/`, or `scripts/ci_changes.py`.
+
+## Commit Types and Versioning (ADR-0019)
+
+release-please reads commit types. While on 0.x, prefer patches:
+
+* `feat:` (new commands, flags, additive `--json` fields) and `fix:` release as a patch. `docs:`, `ci:`, `test:`, `chore:`, `refactor:`, `build:` do not release.
+* Use `type!:` or a `BREAKING CHANGE:` footer (minor bump) only for a breaking change to the supported tier in [ADR-0008](./docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md): removed or renamed command/flag, changed exit codes, changed or removed `--json` field, a config or ADR file format change needing user action, or a dropped platform.
+* Changes to experimental or deferred tiers are never breaking; use plain `feat:` or `fix:`.
+* Never hand-pick a version. A deliberate milestone minor or 1.0 uses a `Release-As: x.y.z` footer, only when Brandon asks.

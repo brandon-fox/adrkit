@@ -45,7 +45,7 @@ In every format both commands MUST exit `0` when every gate passes, `1` when any
 `REL003` (`pre-cut`) MUST fail when no `feat`/`fix`/`perf`/`revert`/breaking commit exists since the latest `v*` tag without `--allow-empty`. `REL004` MUST fail when the target is not above current and latest tag, lacks a PEP 440 form, or is below the required bump; in `verify-cut`/`tag`, when the manifest version is not above other tags or the bump from the previous tag is too small. Unreadable history fails both.
 
 #### Scenario: Under-bumped target is blocked
-- **WHEN** a `feat` commit exists since the latest tag and `--mode pre-cut --target patch` runs on `0.x`
+- **WHEN** a `feat!` commit exists since the latest tag and `--mode pre-cut --target patch` runs on `0.x`
 - **THEN** `REL004` fails because the commits require a minor bump
 
 ### Requirement: Governance and portability gates (REL005–REL007)
@@ -78,8 +78,12 @@ In `tag` mode, or `verify-cut` with `--verify-tag`, `REL010` MUST fail when the 
 
 ### Requirement: Bump recommendation mirrors release-please
 
-The recommended bump MUST follow release-please with `bump-minor-pre-major`: `feat` → minor; `fix`/`perf`/`revert` → patch; `!` or `BREAKING CHANGE:` → major (minor while `0.x`); others → none. `recommended_bump` SHALL be `none|patch|minor|major`, and `commit_summary` SHALL list commits analyzed since `latest_tag`.
+The recommended bump MUST follow release-please with `bump-minor-pre-major` and `bump-patch-for-minor-pre-major`: `feat` → patch while `0.x`, minor from 1.0; `fix`/`perf`/`revert` → patch; `!` or `BREAKING CHANGE:` → major (minor while `0.x`); others → none. `recommended_bump` SHALL be `none|patch|minor|major`, and `commit_summary` SHALL list commits analyzed since `latest_tag`.
 
 #### Scenario: Breaking change pre-1.0 recommends minor
 - **WHEN** `adrkeep release status` runs on `0.1.0` after a `feat!:` commit
 - **THEN** `recommended_bump` is `minor`
+
+#### Scenario: Feature pre-1.0 recommends patch
+- **WHEN** `adrkeep release status` runs on `0.1.0` after a `feat:` commit
+- **THEN** `recommended_bump` is `patch`
