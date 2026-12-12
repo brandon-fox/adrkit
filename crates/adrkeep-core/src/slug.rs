@@ -46,6 +46,7 @@ fn transliterate(title: &str) -> String {
             'ß' => out.push_str("ss"),
             'ø' | 'Ø' => out.push('o'),
             'ł' | 'Ł' => out.push('l'),
+            'ı' => out.push('i'),
             'æ' | 'Æ' => out.push_str("ae"),
             'œ' | 'Œ' => out.push_str("oe"),
             'đ' | 'Đ' | 'ð' | 'Ð' => out.push('d'),
@@ -78,6 +79,7 @@ mod tests {
         assert_eq!(slugify("Straße Øl"), "strasse-ol");
         assert_eq!(slugify("Łódź Æther Œuvre"), "lodz-aether-oeuvre");
         assert_eq!(slugify("Þing Ðoor đ"), "thing-door-d");
+        assert_eq!(slugify("Kırık"), "kirik");
         // Precomposed ǿ (U+01FF) and its decomposed form both reach `o`.
         assert_eq!(slugify("S\u{01FF}l"), "sol");
         assert_eq!(slugify("S\u{00F8}\u{0301}l"), "sol");
