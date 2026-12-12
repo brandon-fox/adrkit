@@ -1,14 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "ci"
-  - "coverage"
+- ci
+- coverage
 affects:
-  - "sonar-project.properties"
+- sonar-project.properties
 ---
 
 # Send coverage to both Codacy and SonarCloud from one CI run
@@ -19,7 +19,7 @@ PR 43 chose Codacy as the single coverage tracker and removed Codecov. SonarClou
 
 ## Decision
 
-**Upload the one LCOV from the existing `cargo-llvm-cov` job to both Codacy and SonarCloud.** Proposed; Brandon accepts.
+**Upload the one LCOV from the existing `cargo-llvm-cov` job to both Codacy and SonarCloud.** Accepted by Brandon, 2026-12-12.
 
 * SonarCloud moves from automatic analysis to CI-based analysis, run by `SonarSource/sonarqube-scan-action` as extra steps of the existing coverage job in `rust.yml`. Reusing that job means no second build and no second test run.
 * Project settings live in `sonar-project.properties` (sources, tests, exclusions, `sonar.rust.lcov.reportPaths=lcov.info`). `.sonarcloud.properties` is only read by automatic analysis and is deleted once the switch is done.

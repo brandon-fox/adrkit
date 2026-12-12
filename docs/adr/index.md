@@ -16,9 +16,6 @@
 - [0013 - Use mise as the pinned toolchain manager for local and CI](0013-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md) (2026-12-12)
 - [0014 - Run only fast CI checks on draft PRs and the full set on ready for review](0014-run-only-fast-ci-checks-on-draft-prs-and-the-full-set-on-ready-for-review.md) (2026-12-12)
 - [0015 - Choose the GitHub home for adrkeep: keep, new org, or an existing org](0015-choose-the-github-home-for-adrkeep-keep-new-org-or-an-existing-org.md) (2026-12-12)
-
-## Proposed Records
-
 - [0017 - Send coverage to both Codacy and SonarCloud from one CI run](0017-send-coverage-to-both-codacy-and-sonarcloud-from-one-ci-run.md) (2026-12-12)
 
 ## Superseded Records
