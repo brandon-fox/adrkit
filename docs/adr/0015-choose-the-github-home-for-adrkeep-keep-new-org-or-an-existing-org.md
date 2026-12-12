@@ -1,16 +1,16 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "hosting"
-  - "governance"
+- hosting
+- governance
 affects:
-  - "pyproject.toml"
-  - "mkdocs.yml"
-  - "README.md"
+- pyproject.toml
+- mkdocs.yml
+- README.md
 review_after: 2027-03-31
 ---
 
@@ -49,7 +49,7 @@ Today the repo has one maintainer, one star, and an adoption kill criterion of 2
 
 ## Decision
 
-**Keep adrkeep under `brandon-fox` for now (Option A), and make the future move cheap.** Status: proposed, not accepted. Brandon decides.
+**Keep adrkeep under `brandon-fox` for now (Option A), and make the future move cheap.** Accepted by Brandon, 2026-12-12.
 
 Why: one maintainer and one star do not justify an org yet (YAGNI), the adoption kill criterion is 2027-03-31, and a move today costs medium-effort work in PyPI, Pages and eight app installs for no user-visible gain. The risk of waiting is that #100, #101 and #102 bake `brandon-fox` into names that are permanent. So until this is revisited:
 
