@@ -50,7 +50,12 @@ def main() -> int:
             )
             return 1
 
-    # 2. Install into an isolated clean venv and verify all 3 CLI entrypoints
+    # 2. PyPI renders the METADATA description with no repo base: every link must be absolute
+    readme_check = Path(__file__).resolve().parent.parent / "scripts" / "check_pypi_readme.py"
+    if subprocess.run([sys.executable, str(readme_check), str(wheel_path)]).returncode != 0:
+        return 1
+
+    # 3. Install into an isolated clean venv and verify all 3 CLI entrypoints
     with tempfile.TemporaryDirectory() as tmp:
         venv_dir = Path(tmp) / "venv"
         venv.create(venv_dir, with_pip=True)

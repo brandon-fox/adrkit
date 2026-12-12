@@ -1,0 +1,38 @@
+name: Links
+
+# Every link a reader can follow must resolve: README.md (rendered on GitHub and as the PyPI
+# description), CHANGELOG.md (the GitHub Release notes source), CONTRIBUTING.md and docs/.
+# Runs on every PR (including the release-please Release PR) and is called by release.yml
+# before PyPI publish. Links to this repo's main branch are checked against the checked-out
+# files, so a PR that adds a doc and links it passes before merge.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: README, changelog and docs links resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: README links are absolute (PyPI renders README with no repo base)
+        run: python3 scripts/check_pypi_readme.py README.md
+      - name: All links resolve
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --no-progress
+            --max-retries 3
+            --root-dir "${{ github.workspace }}"
+            --remap "https://github\.com/brandon-fox/adrkeep/(?:blob|tree)/main/(.*) file://${{ github.workspace }}/$1"
+            README.md CHANGELOG.md CONTRIBUTING.md 'docs/**/*.md'
+          jobSummary: true

@@ -86,8 +86,15 @@ jobs:
           name: sdist
           path: dist/*.tar.gz
 
+  links:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/links.yml
+
   publish:
-    needs: [release-please, wheels, sdist]
+    needs: [release-please, links, wheels, sdist]
     runs-on: ubuntu-latest
     environment:
       name: pypi
