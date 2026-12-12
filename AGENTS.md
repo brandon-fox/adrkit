@@ -28,3 +28,12 @@ This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineer
    * Never introduce `unsafe` Rust, `libgit2-sys`, `openssl-sys`, or Python runtime dependencies (`pyproject.toml` `dependencies` MUST remain `[]`).
    * Keep CLI `--json` responses strictly aligned with `schemas/cli-envelope.schema.json`.
    * Keep architectural decisions documented under `docs/adr/` and living capability specs concise (`< 300` lines each) under `openspec/specs/`.
+
+## Commit Types and Versioning (ADR-0010)
+
+release-please reads commit types. While on 0.x, prefer patches:
+
+* `feat:` (new commands, flags, additive `--json` fields) and `fix:` release as a patch. `docs:`, `ci:`, `test:`, `chore:`, `refactor:`, `build:` do not release.
+* Use `type!:` or a `BREAKING CHANGE:` footer (minor bump) only for a breaking change to the supported tier in [ADR-0008](./docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md): removed or renamed command/flag, changed exit codes, changed or removed `--json` field, a config or ADR file format change needing user action, or a dropped platform.
+* Changes to experimental or deferred tiers are never breaking; use plain `feat:` or `fix:`.
+* Never hand-pick a version. A deliberate milestone minor or 1.0 uses a `Release-As: x.y.z` footer, only when Brandon asks.

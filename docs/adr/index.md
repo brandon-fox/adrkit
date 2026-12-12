@@ -24,3 +24,7 @@ flowchart LR
 - [0007 - Read-Only Release Readiness Gates Alongside release-please](0007-read-only-release-readiness-gates-alongside-release-please.md) (2026-12-11)
 - [0008 - Scope v0.1 to the pyadr replacement core](0008-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
 - [0009 - Choose the feature-test runner for Gherkin scenarios](0009-choose-the-feature-test-runner-for-gherkin-scenarios.md) (2026-12-12)
+
+## Proposed Records
+
+- [0010 - Prefer patch releases; minor only for supported-tier breaks](0010-prefer-patch-releases-minor-only-for-supported-tier-breaks.md) (2026-12-12)
