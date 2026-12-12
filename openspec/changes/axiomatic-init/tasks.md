@@ -1,6 +1,6 @@
 ## 1. SDD
 - [ ] 1.1 Validate delta; extend `schemas/lifecycle-result.schema.json` if `affected_files` shape changes (it should not).
-- [ ] 1.2 Brandon decides axiom numbering (0000/0001 recommended) before BDD.
+- [x] 1.2 Axiom numbering decided by Brandon 2026-12-12: 0000/0001.
 - [ ] 1.3 ADR via `adrkeep propose`: "Bootstrap every repo from two axiomatic ADRs".
 
 ## 2. BDD

@@ -13,4 +13,4 @@ A repo's ADR log should bootstrap from two accepted axioms and nothing unproven:
 ## Impact
 
 - Affected spec: `lifecycle-graph`. Depends on `configurable-adr-template`; enforcement is in `template-decision-audit`.
-- DECISION for Brandon: axiom numbers 0000/0001 (pyadr parity, current init) vs 0001/0002. Recommendation 0000/0001.
+- Decided (Brandon, 2026-12-12): axiom numbers 0000/0001 (pyadr parity, current init).
