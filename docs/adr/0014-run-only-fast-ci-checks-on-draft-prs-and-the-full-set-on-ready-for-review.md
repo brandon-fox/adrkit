@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-12
 archetype: default
 owners:
@@ -12,6 +12,7 @@ affects:
 - tests/ci/**
 supersedes:
 - '0011'
+superseded_by: '0016'
 ---
 
 # Run only fast CI checks on draft PRs and the full set on ready for review
