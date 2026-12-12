@@ -38,20 +38,20 @@ NO_RESPONSE = "_No response_"
 def form_sections(body: str) -> dict[str, str]:
     """Split an issue-form body into {heading: value}."""
     sections: dict[str, str] = {}
-    for chunk in re.split(r"^### ", body.replace("\r\n", "\n"), flags=re.M)[1:]:
+    for chunk in re.split(r"^### ", body.replace("\r\n", "\n"), flags=re.MULTILINE)[1:]:
         heading, _, value = chunk.partition("\n")
         sections[heading.strip()] = value.strip()
     return sections
 
 
 def scenario_text(raw: str) -> str:
-    fenced = re.search(r"```(?:gherkin)?\n(.*?)\n```", raw, flags=re.S)
+    fenced = re.search(r"```(?:gherkin)?\n(.*?)\n```", raw, flags=re.DOTALL)
     text = (fenced.group(1) if fenced else raw).strip("\n")
     if not text or text == NO_RESPONSE:
         raise SystemExit("issue has no scenario")
-    if re.search(r"^\s*Feature:", text, flags=re.M):
+    if re.search(r"^\s*Feature:", text, flags=re.MULTILINE):
         raise SystemExit("scenario must not contain a Feature: line")
-    if re.search(r"^\s*Rule:", text, flags=re.M):
+    if re.search(r"^\s*Rule:", text, flags=re.MULTILINE):
         raise SystemExit("scenario must not contain a Rule: line")
     return text
 
