@@ -1,0 +1,23 @@
+# Solo-maintained: CODEOWNERS routes bot/external PRs to the maintainer.
+# Do NOT enable "Require review from Code Owners" while solo (authors can't self-approve).
+
+*                         @brandon-fox
+
+# Crates
+/crates/adrkeep-core/     @brandon-fox
+/crates/adrkeep-mcp/      @brandon-fox
+/crates/adrkeep-cli/      @brandon-fox
+
+# Contracts & decisions (SDD)
+/specs/                   @brandon-fox
+/schemas/                 @brandon-fox
+/docs/adr/                @brandon-fox
+/tests/features/          @brandon-fox
+
+# Supply chain & automation
+/.github/                 @brandon-fox
+/Cargo.toml               @brandon-fox
+/Cargo.lock               @brandon-fox
+/pyproject.toml           @brandon-fox
+/deny.toml                @brandon-fox
+/.pre-commit-hooks.yaml   @brandon-fox

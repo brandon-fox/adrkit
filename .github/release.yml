@@ -1,0 +1,19 @@
+# Native GitHub auto-generated release notes, grouped by label.
+changelog:
+  exclude:
+    labels: ["autorelease: pending", "autorelease: tagged", "duplicate", "invalid", "wontfix"]
+  categories:
+    - title: Security
+      labels: ["type:security"]
+    - title: Features
+      labels: ["type:feat"]
+    - title: Bug Fixes
+      labels: ["type:bug"]
+    - title: Performance
+      labels: ["type:perf"]
+    - title: Documentation
+      labels: ["type:docs"]
+    - title: Dependencies
+      labels: ["dependencies"]
+    - title: Other Changes
+      labels: ["*"]

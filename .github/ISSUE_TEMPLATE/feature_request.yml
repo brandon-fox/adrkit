@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a new capability (starts the SDD -> BDD -> TDD flow)
+labels: ["type:feat"]
+assignees: ["brandon-fox"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who needs this and why?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Desired behavior
+      description: Optionally as a Gherkin scenario (Given / When / Then).
+    validations:
+      required: true
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: Likely impact
+      options:
+        - label: Needs a spec delta (openspec/ or specs/)
+        - label: Changes a JSON Schema contract (schemas/)
+        - label: Needs an architectural decision (docs/adr/)
