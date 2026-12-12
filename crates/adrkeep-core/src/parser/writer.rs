@@ -91,16 +91,30 @@ fn merge_v1_supersedes(existing_val: &str, added: &[String]) -> String {
 fn patch_v1(raw: &str, patch: &MutationPatch) -> String {
     let eol = line_ending_of(raw);
     let had_trailing_nl = raw.ends_with('\n');
-    let has_supersedes_bullet = raw.lines().any(|line| {
-        parse_v1_bullet(line.trim_start())
-            .map(|(_, k, _)| k == "supersedes")
-            .unwrap_or(false)
-    });
+    // Metadata bullets live only in the header region: everything before the first
+    // `##` section heading. Bullets in the body or in code fences are prose (Invariant I4).
+    let is_section_heading = |line: &str| line.trim_start().starts_with("##");
+    let has_supersedes_bullet = raw
+        .lines()
+        .take_while(|line| !is_section_heading(line))
+        .any(|line| {
+            parse_v1_bullet(line.trim_start())
+                .map(|(_, k, _)| k == "supersedes")
+                .unwrap_or(false)
+        });
     let mut updated_title = false;
+    let mut in_header = true;
     let mut out_lines = Vec::new();
 
     for line in raw.lines() {
         let trimmed = line.trim_start();
+        if in_header && is_section_heading(line) {
+            in_header = false;
+        }
+        if !in_header {
+            out_lines.push(line.to_string());
+            continue;
+        }
         if !updated_title && trimmed.starts_with("# ") {
             updated_title = true;
             if let Some(ref new_title) = patch.title {
@@ -174,17 +188,25 @@ fn replace_h1_title(body: &str, new_title: &str, eol: &str) -> String {
 
 fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
     let split = split_frontmatter(raw, "<memory>")?;
-    let mut fm: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(|err| {
+    let invalid_yaml = |err: serde_yaml::Error| {
         ParseError::adr003(
             "<memory>",
             split.yaml_start_line,
             format!("Invalid YAML frontmatter during write: {err}"),
             "Fix malformed YAML frontmatter before mutating.",
         )
-    })?;
+    };
+    // Validate against the typed model, but mutate the raw mapping so fields the
+    // model doesn't know about (archetype-specific keys) survive the write.
+    let _: AdrFrontmatter = serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
+    let mut fm: serde_yaml::Mapping =
+        serde_yaml::from_str(split.yaml_slice).map_err(invalid_yaml)?;
+    let set = |fm: &mut serde_yaml::Mapping, key: &str, value: &str| {
+        fm.insert(key.into(), value.into());
+    };
 
     if let Some(status) = patch.status {
-        fm.status = status;
+        set(&mut fm, "status", status.as_str());
     }
     if let Some(ref date) = patch.date {
         if !is_valid_iso_date(date) {
@@ -195,18 +217,29 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
                 "Provide a valid YYYY-MM-DD calendar date.",
             ));
         }
-        fm.date = date.clone();
+        set(&mut fm, "date", date);
     }
     if let Some(ref sup_by) = patch.superseded_by {
-        fm.superseded_by = Some(sup_by.clone());
+        set(&mut fm, "superseded_by", sup_by);
     }
-    for old_id in &patch.add_supersedes {
-        if !fm.supersedes.contains(old_id) {
-            fm.supersedes.push(old_id.clone());
+    if !patch.add_supersedes.is_empty() {
+        let entry = fm
+            .entry("supersedes".into())
+            .or_insert_with(|| serde_yaml::Value::Sequence(Vec::new()));
+        if !entry.is_sequence() {
+            *entry = serde_yaml::Value::Sequence(Vec::new());
+        }
+        if let serde_yaml::Value::Sequence(ids) = entry {
+            for old_id in &patch.add_supersedes {
+                let id = serde_yaml::Value::from(old_id.as_str());
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
         }
     }
     if let Some(ref reason) = patch.deprecation_reason {
-        fm.deprecation_reason = Some(reason.clone());
+        set(&mut fm, "deprecation_reason", reason);
     }
 
     let yaml = serde_yaml::to_string(&fm).map_err(|err| {
@@ -218,6 +251,11 @@ fn patch_v2(raw: &str, patch: &MutationPatch) -> Result<String, ParseError> {
         )
     })?;
     let eol = line_ending_of(raw);
+    let yaml = if eol == "\n" {
+        yaml
+    } else {
+        yaml.replace('\n', eol)
+    };
     let body = match patch.title {
         Some(ref new_title) => replace_h1_title(split.body, new_title, eol),
         None => split.body.to_string(),
@@ -347,6 +385,46 @@ mod tests {
         assert!(updated.contains("* Supersedes: ADR-0001"));
         let reparsed = parse_adr_str(&updated, "docs/adr/0002-new-store.md").expect("reparse");
         assert_eq!(reparsed.frontmatter.supersedes, vec!["0001"]);
+    }
+
+    // Issue #6.3: body bullets and fenced code must stay byte-identical.
+    #[test]
+    fn v1_patch_only_touches_header_bullets() {
+        let body = "## Context\n\n* Status: active in the old system\n- Date: 2024-01-01 was the cutover\n\n```\n* Status: example\n```\n";
+        let v1 = format!("# Use Foo\n\n* Status: proposed\n* Date: 2026-12-01\n\n{body}");
+        let patch = MutationPatch {
+            status: Some(AdrStatus::Accepted),
+            date: Some("2026-12-12".to_string()),
+            add_supersedes: vec!["0001".to_string()],
+            ..Default::default()
+        };
+        let updated = apply_patch(&v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        assert!(updated.starts_with(
+            "# Use Foo\n\n* Status: accepted\n* Supersedes: ADR-0001\n* Date: 2026-12-12\n\n"
+        ));
+        assert!(updated.ends_with(body), "body changed:\n{updated}");
+    }
+
+    // Issue #6.4: unknown frontmatter fields survive and CRLF stays CRLF.
+    #[test]
+    fn v2_patch_preserves_custom_fields_and_crlf() {
+        let v2 = "---\r\nstatus: proposed\r\ndate: 2026-12-01\r\ncustom_field: hello\r\nnested:\r\n  key: [1, 2]\r\n---\r\n\r\n# Use Bar\r\n\r\nBody.\r\n";
+        let patch = MutationPatch {
+            status: Some(AdrStatus::Accepted),
+            date: Some("2026-12-12".to_string()),
+            ..Default::default()
+        };
+        let updated = apply_patch(v2, FormatVersion::V2Frontmatter, &patch).expect("patch v2");
+        assert!(updated.contains("custom_field: hello"), "{updated}");
+        assert!(updated.contains("nested:"), "{updated}");
+        assert!(
+            !updated.replace("\r\n", "").contains('\n'),
+            "mixed EOL: {updated:?}"
+        );
+        let reparsed = parse_adr_str(&updated, "docs/adr/0001-use-bar.md").expect("reparse");
+        assert_eq!(reparsed.frontmatter.status, AdrStatus::Accepted);
+        assert_eq!(reparsed.frontmatter.date, "2026-12-12");
+        assert!(updated.ends_with("# Use Bar\r\n\r\nBody.\r\n"));
     }
 
     #[test]

@@ -909,16 +909,33 @@ pub fn sync_filenames_for(
 
     let mut plans = Vec::new();
     let mut destinations = BTreeSet::new();
+    let mut numeric_ids = BTreeSet::new();
     for path in paths {
         let rec = parse_adr_file(repo_root, &path)?;
         let prefix = if let Some(ref id) = rec.numeric_id {
+            if !numeric_ids.insert(id.clone()) {
+                return Err(LifecycleError::DuplicateId {
+                    numeric_id: id.clone(),
+                    path: rel_path(repo_root, &path),
+                });
+            }
             id.as_str()
         } else if rec.is_draft_xxxx {
             "XXXX"
         } else {
             continue;
         };
-        let target_name = format!("{prefix}-{}.md", slugify(&rec.title));
+        let slug = slugify(&rec.title);
+        if slug.is_empty() {
+            return Err(LifecycleError::InvalidInput {
+                message: format!(
+                    "title of '{}' has no characters usable in a filename",
+                    rel_path(repo_root, &path)
+                ),
+                hint: "Give the ADR a title with letters or digits.".to_string(),
+            });
+        }
+        let target_name = format!("{prefix}-{slug}.md");
         let dest = records_dir.join(target_name);
         if !destinations.insert(dest.clone()) {
             return Err(LifecycleError::DuplicateId {
@@ -939,14 +956,25 @@ pub fn sync_filenames_for(
 
     let mut affected = Vec::new();
     let mut removed = Vec::new();
-    for (src, dest) in plans {
-        let content = read_str(&src)?;
-        affected.push(atomic_write_rel(repo_root, &dest, &content)?);
-        fs::remove_file(&src).map_err(|source| LifecycleError::Io {
+    // Read every source before writing anything, so renames that swap or cycle
+    // between files cannot overwrite content that has not been read yet.
+    let staged = plans
+        .iter()
+        .map(|(src, dest)| Ok((src, dest, read_str(src)?)))
+        .collect::<Result<Vec<_>, LifecycleError>>()?;
+    let planned_dests: BTreeSet<&PathBuf> = plans.iter().map(|(_, dest)| dest).collect();
+    for (_, dest, content) in &staged {
+        affected.push(atomic_write_rel(repo_root, dest, content)?);
+    }
+    for (src, _, _) in &staged {
+        if planned_dests.contains(src) {
+            continue;
+        }
+        fs::remove_file(src).map_err(|source| LifecycleError::Io {
             path: src.display().to_string(),
             source,
         })?;
-        removed.push(rel_path(repo_root, &src));
+        removed.push(rel_path(repo_root, src));
     }
 
     let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
@@ -1068,6 +1096,53 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use tempfile::TempDir;
+
+    fn write_draft(dir: &Path, name: &str, title: &str, body: &str) {
+        let adr_dir = dir.join("docs/adr");
+        fs::create_dir_all(&adr_dir).expect("mkdir");
+        fs::write(
+            adr_dir.join(name),
+            format!("---\nstatus: proposed\ndate: 2026-12-01\n---\n\n# {title}\n\n{body}\n"),
+        )
+        .expect("write");
+    }
+
+    // Issue #6.2: swapping two drafts' titles must not destroy either file.
+    #[test]
+    fn sync_swap_preserves_both_files() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "B", "body-of-a");
+        write_draft(dir.path(), "XXXX-b.md", "A", "body-of-b");
+        sync_filenames(dir.path(), &cfg).expect("sync");
+        let a = fs::read_to_string(dir.path().join("docs/adr/XXXX-a.md")).expect("a");
+        let b = fs::read_to_string(dir.path().join("docs/adr/XXXX-b.md")).expect("b");
+        assert!(a.contains("# A") && a.contains("body-of-b"), "{a}");
+        assert!(b.contains("# B") && b.contains("body-of-a"), "{b}");
+    }
+
+    // Issue #6.2: duplicate numeric IDs with different titles fail with ADR001 and change nothing.
+    #[test]
+    fn sync_rejects_duplicate_numeric_ids() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "0001-foo.md", "Foo", "x");
+        write_draft(dir.path(), "0001-bar.md", "Bar renamed", "y");
+        let err = sync_filenames(dir.path(), &cfg).unwrap_err();
+        assert!(matches!(err, LifecycleError::DuplicateId { .. }), "{err:?}");
+        assert!(dir.path().join("docs/adr/0001-bar.md").exists());
+    }
+
+    // Issue #6.2: a title that slugifies to nothing must not produce `0001-.md`.
+    #[test]
+    fn sync_rejects_empty_slug() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        write_draft(dir.path(), "XXXX-a.md", "!!!", "x");
+        assert!(sync_filenames(dir.path(), &cfg).is_err());
+        assert!(dir.path().join("docs/adr/XXXX-a.md").exists());
+        assert!(!dir.path().join("docs/adr/XXXX-.md").exists());
+    }
 
     #[test]
     fn full_lifecycle_enforces_invariants_and_zero_mutation_on_cycle() {
