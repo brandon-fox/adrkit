@@ -86,10 +86,10 @@ jobs:
       # SonarCloud CI analysis reuses lcov.info and authenticates with the job's OIDC token
       # (secretless analysis: no stored token). Off until the repository variable SONAR_ENABLED
       # is "true", which is set after automatic analysis is switched off in SonarCloud.
-      # Fork PRs get no OIDC token, so they skip it. Not a required check.
+      # Fork PRs and Dependabot runs get no OIDC token, so they skip it. Not a required check.
       - name: Authenticate to SonarCloud
         id: sonar-auth
-        if: vars.SONAR_ENABLED == 'true' && github.event.pull_request.head.repo.fork != true
+        if: vars.SONAR_ENABLED == 'true' && github.event.pull_request.head.repo.fork != true && github.actor != 'dependabot[bot]'
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
       - name: Analyze with SonarCloud
         if: steps.sonar-auth.outcome == 'success'
