@@ -16,7 +16,7 @@ pub fn slugify(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     let mut prev_hyphen = true; // suppresses leading hyphens
 
-    for ch in transliterate(title).nfkd() {
+    for ch in transliterate(&title.nfkd().collect::<String>()).chars() {
         if ch.is_ascii_alphanumeric() {
             out.push(ch.to_ascii_lowercase());
             prev_hyphen = false;
@@ -78,6 +78,9 @@ mod tests {
         assert_eq!(slugify("Straße Øl"), "strasse-ol");
         assert_eq!(slugify("Łódź Æther Œuvre"), "lodz-aether-oeuvre");
         assert_eq!(slugify("Þing Ðoor đ"), "thing-door-d");
+        // Precomposed ǿ (U+01FF) and its decomposed form both reach `o`.
+        assert_eq!(slugify("S\u{01FF}l"), "sol");
+        assert_eq!(slugify("S\u{00F8}\u{0301}l"), "sol");
     }
 
     proptest! {
