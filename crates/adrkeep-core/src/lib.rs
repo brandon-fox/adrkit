@@ -62,6 +62,8 @@ pub mod lifecycle;
 pub mod models;
 /// Dual Format v1 (`MADR 2.1.2`) / Format v2 (`YAML` frontmatter) parser and atomic writer.
 pub mod parser;
+/// Changelog fragments, SemVer, and release-cut gates (REL001-REL010).
+pub mod release;
 /// Embedded Draft 2020-12 JSON Schemas served offline by `adr schema`.
 pub mod schemas;
 /// Deterministic Unicode NFKD-to-ASCII kebab-case slug generator.

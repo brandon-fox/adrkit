@@ -1158,6 +1158,74 @@ fn then_mcp_resp_contains_text(world: &mut AdrWorld, idx: usize, needle: String)
     );
 }
 
+#[given(expr = "I create git tag {string}")]
+#[when(expr = "I create git tag {string}")]
+fn when_create_git_tag(world: &mut AdrWorld, tag: String) {
+    let root = world.repo_path().to_path_buf();
+    run_git(&root, &["tag", "-a", &tag, "-m", &format!("Release {tag}")]);
+}
+
+#[when(expr = "I commit all files with message {string}")]
+fn when_commit_all_with_message(world: &mut AdrWorld, message: String) {
+    let root = world.repo_path().to_path_buf();
+    run_git(&root, &["add", "-A"]);
+    run_git(&root, &["commit", "--allow-empty", "-m", &message]);
+}
+
+#[then(expr = "the JSON envelope command is {string} and ok is false")]
+fn then_envelope_command_not_ok(world: &mut AdrWorld, expected_cmd: String) {
+    let val = world.json_output();
+    assert_eq!(val["command"], expected_cmd);
+    assert_eq!(val["ok"], false);
+}
+
+#[then(expr = "the JSON gate {string} has passed {word}")]
+fn then_json_gate_passed(world: &mut AdrWorld, gate_id: String, expected: String) {
+    let expected_bool: bool = expected.parse().expect("boolean literal");
+    let val = world.json_output();
+    let gates = val["data"]["gates"]
+        .as_array()
+        .expect("expected data.gates array");
+    let gate = gates
+        .iter()
+        .find(|g| g["gate_id"] == gate_id)
+        .unwrap_or_else(|| panic!("missing gate '{gate_id}' in {gates:?}"));
+    assert_eq!(
+        gate["passed"].as_bool(),
+        Some(expected_bool),
+        "unexpected state for gate {gate_id}: {gate}"
+    );
+}
+
+#[then(expr = "the JSON diagnostics contain code {string}")]
+fn then_json_diagnostics_contain(world: &mut AdrWorld, code: String) {
+    let val = world.json_output();
+    let diags = val["diagnostics"]
+        .as_array()
+        .expect("expected diagnostics array");
+    assert!(
+        diags.iter().any(|d| d["code"] == code),
+        "missing diagnostic code '{code}' in {diags:?}"
+    );
+}
+
+#[then(expr = "the file {string} does not contain {string}")]
+fn then_the_file_not_contains(world: &mut AdrWorld, rel: String, needle: String) {
+    let content = std::fs::read_to_string(world.repo_path().join(&rel)).expect("read file");
+    assert!(
+        !content.contains(&needle),
+        "did not expect '{needle}' in {rel}:\n{content}"
+    );
+}
+
+#[then(expr = "git tag {string} exists")]
+fn then_git_tag_exists(world: &mut AdrWorld, tag: String) {
+    let root = world.repo_path();
+    let rev = format!("refs/tags/{tag}");
+    let sha = run_git(root, &["rev-parse", "--verify", &rev]);
+    assert!(!sha.is_empty(), "expected git tag '{tag}' to exist");
+}
+
 #[tokio::main]
 async fn main() {
     let features_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/features");
@@ -1166,7 +1234,12 @@ async fn main() {
             let has_tag = |tag: &str| {
                 feature.tags.iter().any(|t| t == tag) || scenario.tags.iter().any(|t| t == tag)
             };
-            has_tag("m0") || has_tag("m1") || has_tag("m2") || has_tag("m3") || has_tag("m4")
+            has_tag("m0")
+                || has_tag("m1")
+                || has_tag("m2")
+                || has_tag("m3")
+                || has_tag("m4")
+                || has_tag("m5")
         })
         .await;
 }
