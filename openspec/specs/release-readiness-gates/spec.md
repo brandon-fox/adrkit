@@ -18,7 +18,7 @@ release-please (`release.yml`) owns the release PR, version bumps, `CHANGELOG.md
 
 ### Requirement: Release report envelope and exit codes
 
-Both commands MUST emit `CliEnvelope<ReleaseReport>` with `command: "release"`, exit `0` when every gate passes, `1` when any gate fails, and `2` on usage errors. On failure `ok` SHALL be `false` and `diagnostics[]` SHALL hold one entry per failed gate with `code` equal to the gate id.
+In every format both commands MUST exit `0` when every gate passes, `1` when any gate fails, and `2` on usage errors. JSON output MUST be `CliEnvelope<ReleaseReport>` with `command: "release"`; on failure `ok` SHALL be `false` and `diagnostics[]` SHALL hold one entry per failed gate with `code` equal to the gate id.
 
 #### Scenario: Failed gate is reported as a diagnostic
 - **WHEN** `Cargo.toml` and `pyproject.toml` versions differ and `adrkeep release gates --mode ci --format json` runs
@@ -42,7 +42,7 @@ Both commands MUST emit `CliEnvelope<ReleaseReport>` with `command: "release"`, 
 
 ### Requirement: Change delta and SemVer gates (REL003, REL004)
 
-`REL003` (`pre-cut`) MUST fail when no `feat`/`fix`/`perf`/breaking commit exists since the latest `v*` tag without `--allow-empty`. `REL004` MUST fail when the target is not above current and latest tag, lacks a PEP 440 form, or is below the required bump; in `verify-cut`/`tag`, when the manifest version is not above other tags or the bump from the previous tag is too small. Unreadable history fails both.
+`REL003` (`pre-cut`) MUST fail when no `feat`/`fix`/`perf`/`revert`/breaking commit exists since the latest `v*` tag without `--allow-empty`. `REL004` MUST fail when the target is not above current and latest tag, lacks a PEP 440 form, or is below the required bump; in `verify-cut`/`tag`, when the manifest version is not above other tags or the bump from the previous tag is too small. Unreadable history fails both.
 
 #### Scenario: Under-bumped target is blocked
 - **WHEN** a `feat` commit exists since the latest tag and `--mode pre-cut --target patch` runs on `0.x`
@@ -58,7 +58,11 @@ Both commands MUST emit `CliEnvelope<ReleaseReport>` with `command: "release"`, 
 
 ### Requirement: Commit and worktree hygiene gates (REL008, REL009)
 
-`REL008` (`--require-conventional`) MUST fail when a non-merge commit since the latest tag (or `--since-tag`) is not a Conventional Commit, or history is unreadable. `REL009` MUST fail on a dirty worktree, or in non-`ci` modes when the branch is neither the base branch nor `release/*`.
+`REL008` (`--require-conventional`) MUST fail when a non-merge commit since the latest tag (or `--since-tag`) is not a Conventional Commit, or history is unreadable. `REL009` MUST fail on a dirty worktree unless `--allow-dirty`, or in non-`ci` modes when the branch is neither the base branch nor `release/*` (detached `HEAD` allowed in `tag`) unless `--allow-branch`.
+
+#### Scenario: Preview from a feature branch with local edits
+- **WHEN** `--mode pre-cut --allow-dirty --allow-branch` runs on a dirty `feat/x` branch
+- **THEN** `REL009` passes
 
 #### Scenario: Non-conventional commit is rejected
 - **WHEN** `adrkeep release status --require-conventional` runs after a commit titled `update stuff`
