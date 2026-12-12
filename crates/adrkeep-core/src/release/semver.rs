@@ -222,41 +222,32 @@ impl SemVer {
         !self.pre.is_empty()
     }
 
-    pub fn to_pep440(&self) -> String {
+    /// Maps this SemVer to its PEP 440 spelling, or `None` when no valid PEP 440 form exists.
+    ///
+    /// Supported prerelease shapes are `<label>` and `<label>.<n>` where `<label>` is one of
+    /// `alpha`/`a`, `beta`/`b`, `rc`/`c`/`pre`/`preview` (PEP 440 rc spellings) or `dev`.
+    /// Anything else (e.g. `-foo.1`, `-alpha.beta`) has no PEP 440 equivalent and would fail
+    /// Python packaging, so it is rejected rather than mapped to an invalid string.
+    pub fn to_pep440(&self) -> Option<String> {
         let base = format!("{}.{}.{}", self.major, self.minor, self.patch);
-        if self.pre.is_empty() {
-            return base;
-        }
-        match self.pre.as_slice() {
-            [PreIdent::AlphaNum(tag), PreIdent::Numeric(n)] => {
-                match tag.to_ascii_lowercase().as_str() {
-                    "alpha" | "a" => format!("{base}a{n}"),
-                    "beta" | "b" => format!("{base}b{n}"),
-                    "rc" | "c" => format!("{base}rc{n}"),
-                    "dev" => format!("{base}.dev{n}"),
-                    _ => format!("{base}.{tag}.{n}"),
-                }
-            }
-            [PreIdent::AlphaNum(tag)] => match tag.to_ascii_lowercase().as_str() {
-                "alpha" | "a" => format!("{base}a0"),
-                "beta" | "b" => format!("{base}b0"),
-                "rc" | "c" => format!("{base}rc0"),
-                "dev" => format!("{base}.dev0"),
-                _ => format!("{base}.{tag}"),
-            },
-            other => {
-                let joined = other
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join(".");
-                format!("{base}.{joined}")
-            }
-        }
+        let (label, n) = match self.pre.as_slice() {
+            [] => return Some(base),
+            [PreIdent::AlphaNum(tag)] => (tag, 0),
+            [PreIdent::AlphaNum(tag), PreIdent::Numeric(n)] => (tag, *n),
+            _ => return None,
+        };
+        let mapped = match label.to_ascii_lowercase().as_str() {
+            "alpha" | "a" => format!("{base}a{n}"),
+            "beta" | "b" => format!("{base}b{n}"),
+            "rc" | "c" | "pre" | "preview" => format!("{base}rc{n}"),
+            "dev" => format!("{base}.dev{n}"),
+            _ => return None,
+        };
+        Some(mapped)
     }
 
     pub fn matches_pep440(&self, raw: &str) -> bool {
-        raw.trim() == self.to_pep440()
+        self.to_pep440().is_some_and(|v| raw.trim() == v)
     }
 
     pub fn next_for_bump(&self, bump: BumpLevel) -> Result<Self, String> {
@@ -350,15 +341,26 @@ mod tests {
         assert!(beta < rc1);
         assert!(rc1 < rel);
 
-        assert_eq!(a1.to_pep440(), "1.0.0a1");
-        assert_eq!(beta.to_pep440(), "1.0.0b0");
-        assert_eq!(rc1.to_pep440(), "1.0.0rc1");
-        assert_eq!(rel.to_pep440(), "1.0.0");
+        assert_eq!(a1.to_pep440().as_deref(), Some("1.0.0a1"));
+        assert_eq!(beta.to_pep440().as_deref(), Some("1.0.0b0"));
+        assert_eq!(rc1.to_pep440().as_deref(), Some("1.0.0rc1"));
+        assert_eq!(rel.to_pep440().as_deref(), Some("1.0.0"));
         assert!(rc1.matches_pep440("1.0.0rc1"));
 
         assert!(SemVer::parse("v0.1.0").is_err());
         assert_eq!(SemVer::parse_tag("v0.1.0").unwrap().to_string(), "0.1.0");
         assert!(SemVer::parse("01.0.0").is_err());
+    }
+
+    #[test]
+    fn prerelease_without_pep440_mapping_is_rejected() {
+        let preview = SemVer::parse("0.2.0-preview.1").unwrap();
+        assert_eq!(preview.to_pep440().as_deref(), Some("0.2.0rc1"));
+        for raw in ["0.2.0-foo.1", "1.0.0-alpha.beta", "1.0.0-x", "1.0.0-rc.1.2"] {
+            let sv = SemVer::parse(raw).unwrap();
+            assert_eq!(sv.to_pep440(), None, "{raw} must have no PEP 440 form");
+            assert!(!sv.matches_pep440(&format!("{}.{}.{}", sv.major, sv.minor, sv.patch)));
+        }
     }
 
     #[test]

@@ -169,3 +169,122 @@ Feature: Read-only release readiness gates alongside release-please
     And the JSON gate "REL005" has passed false
     And the JSON gate "REL006" has passed false
     And the JSON gate "REL008" has passed false
+
+  Scenario: Tag verification requires git, base-branch reachability, and the bump its commits require
+    When I run "adrkeep init --format v2 --json"
+    Then the command succeeds with exit code 0
+    When I commit all files on branch "main"
+    And I create git tag "v0.1.0"
+    And I run "adrkeep release gates --mode tag --verify-tag v0.1.0 --no-git --json"
+    Then the command succeeds with exit code 1
+    And the JSON gate "REL010" has passed false
+    When I create and checkout git branch "topic"
+    And I commit all files with message "feat!: drop legacy flag"
+    And a file "Cargo.toml" with contents:
+      """
+      [workspace]
+      members = ["crates/adrkeep-core"]
+      resolver = "2"
+
+      [workspace.package]
+      version = "0.1.1"
+      repository = "https://github.com/brandon-fox/adrkeep"
+
+      [workspace.lints.rust]
+      unsafe_code = "forbid"
+      """
+    And a file "Cargo.lock" with contents:
+      """
+      version = 3
+
+      [[package]]
+      name = "adrkeep-core"
+      version = "0.1.1"
+      """
+    And a file "pyproject.toml" with contents:
+      """
+      [project]
+      name = "adrkeep"
+      version = "0.1.1"
+      dependencies = []
+
+      [tool.maturin]
+      bindings = "bin"
+      """
+    And a file ".release-please-manifest.json" with contents:
+      """
+      {".": "0.1.1"}
+      """
+    And I commit all files with message "chore(main): release 0.1.1"
+    And I create git tag "v0.1.1"
+    And I run "adrkeep release gates --mode tag --verify-tag v0.1.1 --allow-branch --json"
+    Then the command succeeds with exit code 1
+    And the JSON gate "REL004" has passed false
+    And the JSON gate "REL010" has passed false
+
+  Scenario: A tagged release on the base branch that covers its required bump passes tag verification
+    When I run "adrkeep init --format v2 --json"
+    Then the command succeeds with exit code 0
+    When I commit all files on branch "main"
+    And I create git tag "v0.1.0"
+    And I commit all files with message "feat!: drop legacy flag"
+    And a file "Cargo.toml" with contents:
+      """
+      [workspace]
+      members = ["crates/adrkeep-core"]
+      resolver = "2"
+
+      [workspace.package]
+      version = "0.2.0"
+      repository = "https://github.com/brandon-fox/adrkeep"
+
+      [workspace.lints.rust]
+      unsafe_code = "forbid"
+      """
+    And a file "Cargo.lock" with contents:
+      """
+      version = 3
+
+      [[package]]
+      name = "adrkeep-core"
+      version = "0.2.0"
+      """
+    And a file "pyproject.toml" with contents:
+      """
+      [project]
+      name = "adrkeep"
+      version = "0.2.0"
+      dependencies = []
+
+      [tool.maturin]
+      bindings = "bin"
+      """
+    And a file ".release-please-manifest.json" with contents:
+      """
+      {".": "0.2.0"}
+      """
+    And I commit all files with message "chore(main): release 0.2.0"
+    And I create git tag "v0.2.0"
+    And I run "adrkeep release gates --mode tag --verify-tag v0.2.0 --json"
+    Then the command succeeds with exit code 0
+    And the JSON gate "REL004" has passed true
+    And the JSON gate "REL010" has passed true
+
+  Scenario: Release status evaluates commit hygiene over the requested --since-tag range and fails on unreadable history
+    When I run "adrkeep init --format v2 --json"
+    Then the command succeeds with exit code 0
+    When I commit all files on branch "main"
+    And I create git tag "v0.1.0"
+    And I commit all files with message "Fixed stuff"
+    And I create git tag "v0.1.1"
+    And I commit all files with message "feat: add answer"
+    And I run "adrkeep release status --require-conventional --json"
+    Then the command succeeds with exit code 0
+    And JSON path "data.latest_tag" equals string "v0.1.1"
+    When I run "adrkeep release status --since-tag v0.1.0 --require-conventional --json"
+    Then the command succeeds with exit code 1
+    And JSON path "data.latest_tag" equals string "v0.1.0"
+    And the JSON gate "REL008" has passed false
+    When I run "adrkeep release status --since-tag v9.9.9 --require-conventional --json"
+    Then the command succeeds with exit code 1
+    And the JSON gate "REL008" has passed false

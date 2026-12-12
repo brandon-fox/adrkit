@@ -261,14 +261,20 @@ impl ManifestSnapshot {
                 ));
             }
             if let Some(ref py_ver) = self.pyproject_version {
-                if !sv.matches_pep440(py_ver) {
-                    issues.push((
+                match sv.to_pep440() {
+                    None => issues.push((
+                        "Cargo.toml".to_string(),
+                        format!(
+                            "Cargo.toml version '{cargo_str}' has no valid PEP 440 equivalent; use a prerelease of the form alpha.N, beta.N, rc.N or dev.N."
+                        ),
+                    )),
+                    Some(expected) if py_ver.trim() != expected => issues.push((
                         "pyproject.toml".to_string(),
                         format!(
-                            "pyproject.toml version '{py_ver}' does not match Cargo.toml '{cargo_str}' (expected PEP 440 '{}').",
-                            sv.to_pep440()
+                            "pyproject.toml version '{py_ver}' does not match Cargo.toml '{cargo_str}' (expected PEP 440 '{expected}')."
                         ),
-                    ));
+                    )),
+                    Some(_) => {}
                 }
             }
         }
