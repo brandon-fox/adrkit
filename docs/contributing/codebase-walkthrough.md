@@ -68,7 +68,7 @@ flowchart TD
 ### Why Three Crates?
 
 * [`adrkeep-core`](https://github.com/brandon-fox/adrkeep/tree/main/crates/adrkeep-core) has **zero CLI or transport dependencies** (`clap` is absent here). Every parser, template loader, DAG check, lifecycle transition, audit rule, context resolver, and bootstrapper lives in `adrkeep-core` so both the CLI and MCP server share one source of truth.
-* [`adrkeep-mcp`](https://github.com/brandon-fox/adrkeep/tree/main/crates/adrkeep-mcp) wraps `adrkeep-core` in a blocking line-delimited JSON-RPC 2.0 loop over `stdin`/`stdout` with **zero async/HTTP frameworks** (`tokio` is only a dev-dependency of `adrkeep-cli` for `cucumber`).
+* [`adrkeep-mcp`](https://github.com/brandon-fox/adrkeep/tree/main/crates/adrkeep-mcp) wraps `adrkeep-core` in a blocking line-delimited JSON-RPC 2.0 loop over `stdin`/`stdout` with **zero async/HTTP frameworks**.
 * [`adrkeep-cli`](https://github.com/brandon-fox/adrkeep/tree/main/crates/adrkeep-cli) compiles three `[[bin]]` targets (`adrkeep`, `pyadr`, `git-adr`) matching `maturin` `bindings = "bin"`. The two companion binaries delegate immediately to `adrkeep`, so the domain logic lives in one executable.
 
 ---
@@ -138,7 +138,7 @@ When a user or CI runner invokes `pyadr accept --json` (or `adrkeep accept --jso
 | Layer | Where It Lives | How to Run |
 | :--- | :--- | :--- |
 | **SDD Contracts** | [`schemas/*.schema.json`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) + [`sdd_contracts.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/sdd_contracts.rs) | `cargo test --test sdd_contracts` |
-| **BDD Gherkin** | [`tests/features/*.feature`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) + [`bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs) | `cargo test --test bdd` |
+| **BDD Gherkin** | [`tests/features/*.feature`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) + [`tests/bdd/steps/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/bdd/steps) | `python -m pytest tests/bdd` |
 | **Unit & Proptests** | Inline `#[cfg(test)]` modules across `crates/*` | `cargo test --lib` |
 | **Rustdoc Check** | `//!` and `///` across all workspace crates | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` |
 | **Wheel Smoke Test** | [`tests/wheel_smoke.py`](https://github.com/brandon-fox/adrkeep/blob/main/tests/wheel_smoke.py) | `python3 tests/wheel_smoke.py ./dist/adrkeep-*.whl` |

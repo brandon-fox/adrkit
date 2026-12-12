@@ -1,0 +1,5 @@
+# Feature-test runner (ADR-0009). Regenerate requirements.txt with:
+#   uv pip compile --universal --generate-hashes --python-version 3.12 \
+#     tests/bdd/requirements.in -o tests/bdd/requirements.txt
+pytest==9.2.0
+pytest-bdd==9.0.1

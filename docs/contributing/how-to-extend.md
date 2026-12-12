@@ -12,7 +12,7 @@ Suppose you want to introduce `ADR012`:
    * Document `ADR012`, its default severity, grandfathering behavior, and remediation hint in [`openspec/specs/templates-and-audit/spec.md`](https://github.com/brandon-fox/adrkeep/blob/main/openspec/specs/templates-and-audit/spec.md) (via an `openspec/changes/` delta).
 2. **BDD Second:**
    * Add a scenario in [`tests/features/m3_templates_and_reporters.feature`](https://github.com/brandon-fox/adrkeep/blob/main/tests/features/m3_templates_and_reporters.feature) (or a dedicated `.feature` file) exercising `--format json` and `--format github`.
-   * Re-use or extend step definitions in [`crates/adrkeep-cli/tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
+   * Re-use or extend step definitions in [`tests/bdd/steps/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/bdd/steps).
 3. **TDD Third:**
    * Add a failing unit test in `crates/adrkeep-core/src/audit/mod.rs` (or `rules.rs`).
    * Register `ADR012` in `AUDIT_RULES` inside `crates/adrkeep-core/src/models.rs`—this automatically updates `adrkeep capabilities --json` (and the deferred SARIF reporter's `driver.rules`).
@@ -46,7 +46,7 @@ Suppose you want to introduce `ADR012`:
    * Update the relevant spec (`openspec/specs/<capability>/spec.md`, via an `openspec/changes/` delta) and JSON Schema (`schemas/*.schema.json`).
    * Ensure `models.rs` types serialize cleanly to that JSON Schema.
 2. **BDD Second:**
-   * Add executable scenarios under `tests/features/` and implement missing step handlers in `crates/adrkeep-cli/tests/bdd.rs`.
+   * Add executable scenarios under `tests/features/` and implement missing step definitions in `tests/bdd/steps/`.
 3. **TDD Third:**
    * Implement pure domain logic in `crates/adrkeep-core` with unit and `proptest` tests.
    * Wire the subcommand in `crates/adrkeep-cli/src/main.rs` and register its command entry in `READY_COMMANDS` inside `models.rs` (updating `capabilities` discovery).

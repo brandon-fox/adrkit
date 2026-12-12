@@ -22,10 +22,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 # 3. Verify Rustdoc builds cleanly without broken links or warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# 4. Run unit tests, proptest properties, SDD schema contracts, and Cucumber BDD scenarios
+# 4. Run unit tests, proptest properties and SDD schema contracts
 cargo test --workspace
 
-# 5. Dogfood self-audit against docs/adr/ and repository sources
+# 5. Run the Gherkin feature tests against the debug binary (Python 3.12+, ADR-0009)
+python -m pip install --require-hashes --no-deps -r tests/bdd/requirements.txt
+python -m pytest tests/bdd
+
+# 6. Dogfood self-audit against docs/adr/ and repository sources
 cargo run -q -p adrkeep-cli --bin adrkeep -- audit --pre-merge --deny-warnings
 ```
 
@@ -59,13 +63,13 @@ As required by [`AGENTS.md`](https://github.com/brandon-fox/adrkeep/blob/main/AG
 
 ```mermaid
 flowchart LR
-    SDD["1. SDD: Specs & Schemas<br/>openspec/specs + schemas/*.json"] --> BDD["2. BDD: Gherkin Scenarios<br/>tests/features/*.feature + bdd.rs"]
+    SDD["1. SDD: Specs & Schemas<br/>openspec/specs + schemas/*.json"] --> BDD["2. BDD: Gherkin Scenarios<br/>tests/features/*.feature + tests/bdd/steps"]
     BDD --> TDD["3. TDD: Safe Rust & Unit/Proptests<br/>crates/*/src/*.rs"]
     TDD --> Gate["4. CI Gate<br/>fmt + clippy + doc + test + audit"]
 ```
 
 1. **SDD First:** Update or add the relevant capability specification in [`openspec/specs/`](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs) (via an `openspec/changes/` delta) and Draft 2020-12 JSON Schema in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) before writing Rust implementation code.
-2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`crates/adrkeep-cli/tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
+2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and Python step definitions in [`tests/bdd/steps/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/bdd/steps).
 3. **TDD Third:** Write failing unit/property tests (`proptest`), implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
 ---

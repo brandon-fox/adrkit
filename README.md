@@ -112,7 +112,7 @@ Differences from pyadr worth knowing:
 | :--- | :--- | :--- |
 | **`adrkeep-core`** | [`crates/adrkeep-core/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-core/src/lib.rs) | Pure safe Rust domain engine: config layering, Format v1/v2 parser & writer, slugifier, lifecycle state machine & DAG, 3-tier `minijinja` templates, `ADR001`–`ADR011` audit & reporters, scoped context resolver & search (`I6`), agent bootstrapper, hardened `git` CLI wrapper. |
 | **`adrkeep-mcp`** | [`crates/adrkeep-mcp/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-mcp/src/lib.rs) | Blocking line-delimited JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, prompts) with zero HTTP/async dependencies. |
-| **`adrkeep-cli`** | [`crates/adrkeep-cli/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/src/main.rs) | `clap` multi-call `adrkeep` binary plus thin `pyadr` / `git-adr` sibling launchers, SDD contract tests, and Cucumber BDD harness. |
+| **`adrkeep-cli`** | [`crates/adrkeep-cli/`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/src/main.rs) | `clap` multi-call `adrkeep` binary plus thin `pyadr` / `git-adr` sibling launchers, and SDD contract tests. Gherkin features in `tests/features/` run from `tests/bdd/` (pytest-bdd, ADR-0009). |
 
 Explore [`CONTRIBUTING.md`](https://github.com/brandon-fox/adrkeep/blob/main/CONTRIBUTING.md) and the [Codebase Walkthrough](https://github.com/brandon-fox/adrkeep/blob/main/docs/contributing/codebase-walkthrough.md) for a detailed module-by-module tour.
 

@@ -14,15 +14,13 @@ Usage: adrkeep [OPTIONS] <COMMAND>
 
 Commands:
   capabilities      Discover CLI commands, audit rules, and resolved configuration
-  schema            Print embedded Draft 2020-12 JSON Schema
-                    (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
+  schema            Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
   config            Inspect or mutate repository configuration (list | get KEY | set KEY VALUE)
   inspect           Parse and inspect a single ADR record by numeric ID, slug, or file path
   list              Discover and list ADR records in the configured records directory
   templates         List and inspect 3-tier sandboxed ADR archetypes and schemas
   mcp               Run built-in JSON-RPC 2.0 MCP server over stdio
-  init              Initialize an ADR repository directory (Format v2 by default; v1 for
-                    pyadr/git-adr unless .adr.toml exists)
+  init              Initialize an ADR repository directory (Format v2 by default; v1 for pyadr/git-adr unless .adr.toml exists)
   propose           Propose a new ADR draft (XXXX-slug.md or sequential NNNN-slug.md) [alias: new]
   accept            Accept a proposed ADR and assign its sequential numeric ID
   reject            Reject a proposed ADR and assign its sequential numeric ID
@@ -31,14 +29,12 @@ Commands:
   index             Regenerate ADR index.md across all statuses [alias: toc]
   sync              Synchronize ADR filenames with their # Title heading slug
   migrate           Migrate legacy Format v1 MADR 2.1.2 ADRs to Format v2 YAML frontmatter
-  release           Read-only release readiness gates and bump recommendation (release-please owns
-                    the release)
+  release           Read-only release readiness gates and bump recommendation (release-please owns the release)
   audit             Audit repository ADRs against ADR001-ADR011 [alias: check-adr-repo]
   pre-merge-checks  Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
   context           Query active ADRs and do_not_follow guardrails for paths or git diff
   commit            Stage and commit ADR files with a standardized git-adr commit message
-  helper            Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase,
-                    sync-filename)
+  helper            Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filename)
   help              Print this message or the help of the given subcommand(s)
 
 Options:
@@ -64,8 +60,7 @@ Options:
 
 Exit codes:
   0  Success (or audit warnings without --deny-warnings)
-  1  Domain or governance failure: audit errors, invalid state transition, supersession cycle,
-  unparseable ADR, or warnings with --deny-warnings
+  1  Domain or governance failure: audit errors, invalid state transition, supersession cycle, unparseable ADR, or warnings with --deny-warnings
   2  Usage, configuration, I/O, or missing/ambiguous target error
 ```
 
@@ -77,22 +72,17 @@ Discover CLI commands, audit rules, and resolved configuration
 Usage: adrkeep capabilities [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
 ### `adrkeep schema`
 
 ```text
-Print embedded Draft 2020-12 JSON Schema
-(frontmatter|envelope|context|capabilities|record|lifecycle|audit)
+Print embedded Draft 2020-12 JSON Schema (frontmatter|envelope|context|capabilities|record|lifecycle|audit)
 
 Usage: adrkeep schema [OPTIONS] <NAME>
 
@@ -100,14 +90,10 @@ Arguments:
   <NAME>  Schema target name
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -122,14 +108,10 @@ Arguments:
   [ARGS]...  Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -144,14 +126,10 @@ Arguments:
   <TARGET>  Numeric ID (e.g. 0042 or 42), filename stem, or file path
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -163,16 +141,11 @@ Discover and list ADR records in the configured records directory
 Usage: adrkeep list [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --status <STATUS>            Optional status filter
-                                   (proposed|accepted|rejected|deprecated|superseded)
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --status <STATUS>            Optional status filter (proposed|accepted|rejected|deprecated|superseded)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -189,14 +162,10 @@ Commands:
   help  Print this message or the help of the given subcommand(s)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -208,14 +177,10 @@ List available archetypes across repo-local, org-pack, and built-in tiers
 Usage: adrkeep templates list [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -230,14 +195,10 @@ Arguments:
   <NAME>  Archetype name (e.g. default, security-waiver, data-contract)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -249,39 +210,28 @@ Run built-in JSON-RPC 2.0 MCP server over stdio
 Usage: adrkeep mcp [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
 ### `adrkeep init`
 
 ```text
-Initialize an ADR repository directory (Format v2 by default; v1 for pyadr/git-adr unless .adr.toml
-exists)
+Initialize an ADR repository directory (Format v2 by default; v1 for pyadr/git-adr unless .adr.toml exists)
 
 Usage: adrkeep init [OPTIONS]
 
 Options:
       --format <FORMAT>            Initial ADR format (v2 or v1)
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --agents                     Bootstrap .agents/skills/adr/SKILL.md, idempotent AGENTS.md
-                                   section, and .mcp.json
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-      --mcp                        Merge adrkeep stdio MCP entry into .mcp.json without overwriting
-                                   other servers
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --agents                     Bootstrap .agents/skills/adr/SKILL.md, idempotent AGENTS.md section, and .mcp.json
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+      --mcp                        Merge adrkeep stdio MCP entry into .mcp.json without overwriting other servers
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -296,20 +246,14 @@ Arguments:
   [TITLE]...  ADR title words (or supply `title` via --from-json)
 
 Options:
-      --from-json <FROM_JSON>        Optional JSON draft payload containing
-                                     title/context/decision/owners/affects
-      --repo-root <REPO_ROOT>        Repository root path (defaults to current working directory)
-                                     [default: .]
+      --from-json <FROM_JSON>        Optional JSON draft payload containing title/context/decision/owners/affects
+      --repo-root <REPO_ROOT>        Repository root path (defaults to current working directory) [default: .]
       --branch                       Create a new git branch `adr/propose-<slug>`
-      --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over
-                                     environment and config files)
-      --json                         Emit deterministic JSON conforming to
-                                     schemas/cli-envelope.schema.json
+      --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over environment and config files)
+      --json                         Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-branch                    Skip automatic branch creation (for git-adr persona)
-  -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                     --no-interaction)
-      --type <ARCHETYPE>             Archetype name (e.g. default, security-waiver, data-contract,
-                                     vendor-eval, rfc-lite) [alias: --archetype]
+  -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
+      --type <ARCHETYPE>             Archetype name (e.g. default, security-waiver, data-contract, vendor-eval, rfc-lite) [alias: --archetype]
       --review-after <REVIEW_AFTER>  ISO-8601 review_after expiry date (YYYY-MM-DD)
       --owner <OWNERS>               Owner team/handle (repeatable)
       --decider <DECIDERS>           Decider name/handle (repeatable)
@@ -332,17 +276,13 @@ Arguments:
   [TARGET]  Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
       --stage                      Stage changed/removed ADR files in git
       --no-stage                   Skip automatic git staging (for git-adr persona)
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --commit                     Create a standardized git commit for the ADR change
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -357,17 +297,13 @@ Arguments:
   [TARGET]  Numeric ID, stem, or path (auto-resolves sole proposed ADR if omitted)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
       --stage                      Stage changed/removed ADR files in git
       --no-stage                   Skip automatic git staging (for git-adr persona)
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --commit                     Create a standardized git commit for the ADR change
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -383,17 +319,13 @@ Arguments:
 
 Options:
       --reason <REASON>            Deprecation reason recorded in metadata
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --stage                      Stage changed/removed ADR files in git
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-stage                   Skip automatic git staging (for git-adr persona)
       --commit                     Create a standardized git commit for the ADR change
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -409,19 +341,14 @@ Arguments:
   <NEW_TARGET>  Replacement ADR ID or path (accepted, or proposed with --accept)
 
 Options:
-      --accept                     Promote a proposed replacement ADR to accepted in the same
-                                   transaction
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --accept                     Promote a proposed replacement ADR to accepted in the same transaction
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --stage                      Stage changed/removed ADR files in git
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-stage                   Skip automatic git staging (for git-adr persona)
       --commit                     Create a standardized git commit for the ADR change
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -434,14 +361,10 @@ Usage: adrkeep index [OPTIONS]
 
 Options:
       --mermaid                    Include a Mermaid flowchart lineage graph
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -453,14 +376,10 @@ Synchronize ADR filenames with their # Title heading slug
 Usage: adrkeep sync [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -476,16 +395,12 @@ Arguments:
 
 Options:
       --all                        Migrate all Format v1 ADRs in records_dir
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --to-v2                      Convert records to Format v2 YAML frontmatter (default)
       --dry-run                    Preview migration targets without modifying files on disk
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -502,14 +417,10 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -522,22 +433,17 @@ Usage: adrkeep release gates [OPTIONS]
 
 Options:
       --mode <MODE>                Gate mode (ci|pre-cut|verify-cut|tag) [default: ci]
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --target <TARGET>            Target version
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --verify-tag <VERIFY_TAG>    Tag that must match the manifest version
       --allow-empty
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
       --allow-dirty
       --allow-branch
       --no-git
-      --require-conventional       Require every commit since the latest tag to be a Conventional
-                                   Commit (REL008)
+      --require-conventional       Require every commit since the latest tag to be a Conventional Commit (REL008)
       --format <FORMAT>            Output format (text|json|github) [default: text]
   -h, --help                       Print help
 ```
@@ -550,17 +456,13 @@ Summarize Conventional Commits since the latest tag and the recommended bump
 Usage: adrkeep release status [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
       --since-tag <SINCE_TAG>      Analyze commits since this tag instead of the latest v* tag
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --require-conventional       Fail if any commit since the tag is not a Conventional Commit
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --no-git                     Skip git inspection
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -572,19 +474,14 @@ Audit repository ADRs against ADR001-ADR011
 Usage: adrkeep audit [OPTIONS]
 
 Options:
-      --compat-pyadr               Run in pyadr check-adr-repo compatibility mode (permits XXXX-
-                                   drafts)
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
+      --compat-pyadr               Run in pyadr check-adr-repo compatibility mode (permits XXXX- drafts)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
       --pre-merge                  Fail on proposed / XXXX- draft ADRs (ADR006)
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
       --fix                        Auto-fix ADR002 filename-slug drift before auditing
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
       --deny-warnings              Fail with exit code 1 if any non-grandfathered warnings exist
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
       --format <FORMAT>            Output format (text|json|sarif|github) [default: text]
   -h, --help                       Print help
 ```
@@ -597,14 +494,10 @@ Legacy git-adr pre-merge ADR gate (blocks proposed / XXXX- drafts with ADR006)
 Usage: adrkeep pre-merge-checks [OPTIONS]
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -619,18 +512,12 @@ Arguments:
   [PATHS]...  Repository-relative file paths or prefixes to scope ADRs
 
 Options:
-      --diff <DIFF>                  Collect changed paths since git base ref (combined with working
-                                     tree changes)
-      --repo-root <REPO_ROOT>        Repository root path (defaults to current working directory)
-                                     [default: .]
-      --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over
-                                     environment and config files)
-      --token-budget <TOKEN_BUDGET>  Maximum output token budget (minimum 100, default 2000)
-                                     [default: 2000]
-      --json                         Emit deterministic JSON conforming to
-                                     schemas/cli-envelope.schema.json
-  -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                     --no-interaction)
+      --diff <DIFF>                  Collect changed paths since git base ref (combined with working tree changes)
+      --repo-root <REPO_ROOT>        Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>    Override ADR records directory (takes precedence over environment and config files)
+      --token-budget <TOKEN_BUDGET>  Maximum output token budget (minimum 100, default 2000) [default: 2000]
+      --json                         Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive              Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                         Print help
 ```
 
@@ -647,14 +534,10 @@ Arguments:
 
 Options:
       --message <MESSAGE>          Override generated commit message
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```
 
@@ -666,17 +549,12 @@ Legacy pyadr/git-adr helper utilities (title-slug, title-lowercase, sync-filenam
 Usage: adrkeep helper [OPTIONS] [ARGS]...
 
 Arguments:
-  [ARGS]...  Helper name and its words; global options anywhere are parsed as options (put a
-             leading-hyphen word after `--`)
+  [ARGS]...  Helper name and its words; global options anywhere are parsed as options (put a leading-hyphen word after `--`)
 
 Options:
-      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory)
-                                   [default: .]
-      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment
-                                   and config files)
-      --json                       Emit deterministic JSON conforming to
-                                   schemas/cli-envelope.schema.json
-  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n,
-                                   --no-interaction)
+      --repo-root <REPO_ROOT>      Repository root path (defaults to current working directory) [default: .]
+      --records-dir <RECORDS_DIR>  Override ADR records directory (takes precedence over environment and config files)
+      --json                       Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
+  -n, --non-interactive            Disable interactive prompts and $EDITOR spawning (pyadr: -n, --no-interaction)
   -h, --help                       Print help
 ```

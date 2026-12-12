@@ -38,8 +38,16 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Check Rustdoc
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-      - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
+      - name: Run Workspace Tests (Unit + Proptest + SDD Contracts)
         run: cargo test --workspace
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install feature-test runner (pytest-bdd, hash-pinned)
+        run: |
+          python -m pip install --only-binary :all: --require-hashes --no-deps -r tests/bdd/requirements.txt
+      - name: Run feature tests (tests/features via pytest-bdd, ADR-0009)
+        run: python -m pytest tests/bdd
       - name: Dogfood ADR Pre-Merge Governance Audit
         run: cargo run --bin adrkeep -- audit --pre-merge --deny-warnings --format github
       - name: Release readiness gates (REL001-REL010)
@@ -58,8 +66,16 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
+      - name: Run Workspace Tests (Unit + Proptest + SDD Contracts)
         run: cargo test --workspace
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install feature-test runner (pytest-bdd, hash-pinned)
+        run: |
+          python -m pip install --only-binary :all: --require-hashes --no-deps -r tests/bdd/requirements.txt
+      - name: Run feature tests (tests/features via pytest-bdd, ADR-0009)
+        run: python -m pytest tests/bdd
 
   coverage:
     name: Coverage (cargo-llvm-cov -> Codacy)
@@ -75,8 +91,36 @@ jobs:
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-llvm-cov
-      - name: Generate LCOV report
-        run: cargo llvm-cov --workspace --lcov --output-path lcov.info
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install feature-test runner (pytest-bdd, hash-pinned)
+        run: |
+          python -m pip install --only-binary :all: --require-hashes --no-deps -r tests/bdd/requirements.txt
+      # Pass 1 measures the features alone against the shipped-shape binary.
+      # Pass 2 rebuilds with dev-dependency features (as `cargo test` does), reruns
+      # the features, then the unit/contract tests, for the combined LCOV that
+      # goes to Codacy (Codacy has no per-suite flags). Pass-1 profiles are
+      # deleted first because they belong to the binary pass 2 replaces.
+      - name: Measure feature and all-tests coverage
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/llvm-cov-target
+        run: |
+          set -euo pipefail
+          source <(cargo llvm-cov show-env --sh)
+          cargo llvm-cov clean --workspace
+          cargo build --workspace --bins --locked
+          python -m pytest tests/bdd -q
+          cargo llvm-cov report --json --summary-only --output-path features.json
+          find "$CARGO_LLVM_COV_TARGET_DIR" -maxdepth 1 -name '*.profraw' -delete
+          cargo test --workspace --no-run --locked
+          python -m pytest tests/bdd -q
+          cargo test --workspace --locked
+          cargo llvm-cov report --json --summary-only --output-path all.json
+          cargo llvm-cov report --lcov --output-path lcov.info
+      - name: Feature coverage summary and floor
+        run: python3 scripts/coverage_summary.py features.json all.json tests/bdd/coverage-floor.txt >> "$GITHUB_STEP_SUMMARY"
       # Upload is skipped when the secret is absent (fork PRs, or before it is
       # configured). The secret stays out of job env so test code never sees it.
       - name: Check for Codacy token
