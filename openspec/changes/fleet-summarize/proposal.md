@@ -8,7 +8,7 @@ Per [ADR-0008](../../../docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.m
 - Define a `fleet.toml` manifest format listing local repository paths (and optional display names).
 - Scan each listed repository directly using the existing `adrkeep` audit engine, aggregating per-repo and fleet-wide metrics (total ADRs, status breakdown, active vs. expired waivers, stale drafts, and audit error/warning counts).
 - Emit `text` (default), `json` (conforming to `schemas/cli-envelope.schema.json`), and `markdown` outputs.
-- Exit non-zero only when `fleet.toml` is missing/invalid or any listed repository path is missing/unreadable; repository-level ADR audit findings are reported in the summary with exit code `0`.
+- Exit non-zero when `fleet.toml` is missing/invalid, any listed repository path is missing/unreadable, or a scan-time I/O/access failure occurs; completed scans with repository-level ADR audit findings are reported in the summary with exit code `0`.
 
 ## Impact
 - **Specs:** Introduces new capability spec `openspec/specs/fleet-aggregation/spec.md`.

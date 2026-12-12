@@ -16,7 +16,7 @@ Relative `path` entries are resolved relative to the directory containing `fleet
 2. Verify every listed repository `path` exists and is a readable directory (fail with non-zero exit if any path is missing or unreadable).
 3. Run the existing `adrkeep` audit engine on each repository in-process (no subprocess spawning, preserving `< 10ms` per-repo overhead and zero external dependencies).
 4. Aggregate per-repo results into a `FleetSummary`:
-   - `repos`: per-repo name, path, total ADRs, counts by status (`proposed`, `accepted`, `deprecated`, `superseded`, `rejected`), expired waivers, and audit `errors` / `warnings`.
+   - `repos`: per-repo name, path, total ADRs, counts by status (`proposed`, `accepted`, `deprecated`, `superseded`, `rejected`), `active_waivers`, `expired_waivers`, `stale_drafts`, and audit `errors` / `warnings`.
    - `totals`: fleet-wide sums across all listed repositories.
 
 ## Output Formats
@@ -25,5 +25,5 @@ Relative `path` entries are resolved relative to the directory containing `fleet
 - `markdown`: GitHub-flavored Markdown table suitable for PR comments and governance dashboards.
 
 ## Exit Code Semantics
-- `0`: `fleet.toml` is valid and all listed repository paths were scanned, even if individual repositories contain ADR audit errors or warnings.
-- Non-zero: `fleet.toml` is missing/invalid, or any listed repository path is missing/unreadable.
+- `0`: `fleet.toml` is valid and all listed repositories were scanned without I/O/access errors, even if individual repositories contain ADR audit errors or warnings.
+- Non-zero: `fleet.toml` is missing/invalid, any listed repository path is missing/unreadable, or a scan-time I/O/access failure occurs (e.g., unreadable ADR files or subdirectories).
