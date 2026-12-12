@@ -1,6 +1,9 @@
 """Unit tests for scripts/issue_to_scenario.py (Gherkin issue -> pending test)."""
 
 import importlib.util
+import io
+import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -79,3 +82,23 @@ def test_rejects_repeat_conversion(features):
 def test_empty_scenario_rejected(features):
     with pytest.raises(SystemExit, match="no scenario"):
         its.build({"title": "t", "body": "### Scenario\n\n_No response_\n"}, 12)
+
+
+def test_tags_scenario_indented_past_a_comment(features):
+    _, text, added = its.build(issue("# Requested behavior\n  Scenario: deep\n    Given a"), 13)
+    assert added == 1
+    assert "  # Requested behavior\n    @pending @issue-13\n    Scenario: deep\n" in text
+
+
+def test_main_reads_stdin_and_checks_number(features, monkeypatch, capsys):
+    payload = dict(issue(TWO), number=14)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.setattr(sys, "argv", ["issue_to_scenario.py", "14"])
+    assert its.main() == 0
+    assert (features / "issue_14.feature").read_text(encoding="utf-8").count("@pending") == 2
+    assert "added 2 pending scenario(s)" in capsys.readouterr().out
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.setattr(sys, "argv", ["issue_to_scenario.py", "15"])
+    with pytest.raises(SystemExit, match="not #15"):
+        its.main()
