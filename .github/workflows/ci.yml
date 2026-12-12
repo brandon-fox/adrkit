@@ -75,6 +75,7 @@ jobs:
       ready: ${{ needs.changes.outputs.ready == 'true' }}
     secrets:
       CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   wheel:
     name: Wheel

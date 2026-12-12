@@ -18,6 +18,8 @@ on:
     secrets:
       CODACY_PROJECT_TOKEN:
         required: false
+      SONAR_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -108,13 +110,14 @@ jobs:
         run: cargo run --bin adrkeep -- release gates --mode ci --format github
 
   coverage:
-    name: Coverage (cargo-llvm-cov -> Codacy)
+    name: Coverage (cargo-llvm-cov -> Codacy, SonarCloud)
     if: inputs.full && inputs.ready
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # SonarCloud needs history for new-code detection and blame
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -170,3 +173,15 @@ jobs:
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
           coverage-reports: lcov.info
+      # SonarCloud CI analysis reuses lcov.info. Skipped without the secret (fork PRs, or
+      # before setup). Not a required check. Automatic analysis must be off in SonarCloud.
+      - name: Check for SonarCloud token
+        id: sonar
+        env:
+          TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: echo "enabled=$([[ -n "$TOKEN" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Analyze with SonarCloud
+        if: steps.sonar.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
