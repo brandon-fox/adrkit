@@ -82,7 +82,7 @@ enum Commands {
         name: String,
     },
 
-    /// Inspect or mutate repository configuration (list | get <key> | set <key> <value>)
+    /// Inspect or mutate repository configuration (list | get KEY | set KEY VALUE)
     Config {
         /// Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
         args: Vec<String>,
