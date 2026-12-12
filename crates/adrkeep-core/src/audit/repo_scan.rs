@@ -33,6 +33,7 @@ fn is_source_file_for_citations(rel: &str, records_dir: &str) -> bool {
         return false;
     }
     !(rel.starts_with("tests/")
+        || rel.starts_with("openspec/")
         || rel.starts_with("specs/")
         || rel.starts_with("schemas/")
         || rel == "README.md"
@@ -220,5 +221,35 @@ pub(crate) fn scan_repo_globs_and_citations(
     RepoScanResult {
         scanned_source_files,
         findings,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_source_file_for_citations;
+
+    #[test]
+    fn citation_scan_excludes_openspec_and_metadata_directories() {
+        assert!(!is_source_file_for_citations(
+            "openspec/specs/dual-parser/spec.md",
+            "docs/adr"
+        ));
+        assert!(!is_source_file_for_citations(
+            "openspec/changes/add-feature/specs/dual-parser/spec.md",
+            "docs/adr"
+        ));
+        assert!(!is_source_file_for_citations(
+            "docs/adr/0001-init.md",
+            "docs/adr"
+        ));
+        assert!(!is_source_file_for_citations(
+            "tests/features/m0.feature",
+            "docs/adr"
+        ));
+        assert!(is_source_file_for_citations(
+            "crates/adrkeep-core/src/lib.rs",
+            "docs/adr"
+        ));
+        assert!(is_source_file_for_citations("docs/SPEC.md", "docs/adr"));
     }
 }

@@ -13,7 +13,7 @@ affects:
   - "pyproject.toml"
   - "crates/**"
   - "schemas/**"
-  - "specs/**"
+  - "openspec/**"
   - "docs/**"
   - "tests/**"
   - "README.md"

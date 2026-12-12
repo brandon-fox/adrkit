@@ -6,6 +6,7 @@ flowchart LR
   ADR_0002["0002: Adopt SDD, BDD, and TDD Verification Pyramid From Commit Zero"]
   ADR_0003["0003: Agent-Native JSON Envelope, Scoped Guardrails, and Built-In Stdio MCP Server"]
   ADR_0004["0004: Rename to adrkeep and Drop Bare adr Binary"]
+  ADR_0005["0005: Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec"]
 ```
 
 ## Accepted Records
@@ -14,4 +15,5 @@ flowchart LR
 - [0002 - Adopt SDD, BDD, and TDD Verification Pyramid From Commit Zero](0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md) (2026-12-11)
 - [0003 - Agent-Native JSON Envelope, Scoped Guardrails, and Built-In Stdio MCP Server](0003-agent-native-json-envelope-scoped-guardrails-and-built-in-stdio-mcp-server.md) (2026-12-11)
 - [0004 - Rename to adrkeep and Drop Bare adr Binary](0004-rename-to-adrkeep-and-drop-bare-adr-binary.md) (2026-12-11)
+- [0005 - Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec](0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md) (2026-12-11)
 
