@@ -20,7 +20,7 @@ def pytest_sessionstart(session):
 
 
 def pytest_bdd_apply_tag(tag, function):
-    """`@pending` runs as strict xfail; `@issue-N` is traceability only."""
+    """`@pending` runs as strict xfail; `@issue-N` and `@req:` are traceability only."""
     if tag == "pending":
         marker = pytest.mark.xfail(
             strict=True,
@@ -28,7 +28,7 @@ def pytest_bdd_apply_tag(tag, function):
         )
         marker(function)
         return True
-    if tag.startswith("issue-"):
+    if tag.startswith(("issue-", "req:")):
         return True
     return None
 

@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Turn a "Behavior scenario (Gherkin)" issue into a pending feature test.
+"""Add a Gherkin issue's scenarios to tests/features/ as pending, traced tests.
 
-Usage (from the repo root):
-  gh api repos/brandon-fox/adrkeep/issues/N | python scripts/issue_to_scenario.py N
+Deterministic helper for the scenario-from-issue skill
+(.agents/skills/scenario-from-issue/SKILL.md). The skill chooses the
+capability, writes the OpenSpec change, and picks the feature file; this
+script only validates and writes:
 
-Reads the issue JSON on stdin, checks the scenario with
-the official Gherkin parser, tags every scenario `@pending @issue-N`, and
-appends it to the chosen file in tests/features/ (or creates
-tests/features/issue_N.feature). `@pending` scenarios run as strict xfail
-(tests/bdd/conftest.py): CI stays green while steps or behavior are missing,
-and fails once the scenario passes so the tag gets removed. Run it from the
-repo root with the tests/bdd requirements installed (ADR-0009).
+  gh api repos/brandon-fox/adrkeep/issues/N \
+    | python scripts/pending_scenario.py N --req CAPABILITY/REQUIREMENT-SLUG \
+        [--feature EXISTING.feature]
+
+It reads the issue JSON on stdin, checks the scenario with the official
+Gherkin parser, tags every scenario `@pending @issue-N @req:CAP/SLUG`, and
+appends to the named file in tests/features/ (or creates issue_N.feature).
+--req must name a `### Requirement:` in openspec/specs/ or in an open change
+under openspec/changes/. `@pending` runs as strict xfail
+(tests/bdd/conftest.py) until the steps and behavior exist (ADR-0009).
 """
 
 from __future__ import annotations
@@ -25,6 +30,8 @@ from gherkin.errors import CompositeParserException
 from gherkin.parser import Parser
 
 FEATURES = Path("tests/features")
+OPENSPEC = Path("openspec")
+REQ = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")
 NO_RESPONSE = "_No response_"
 
 
@@ -49,7 +56,22 @@ def scenario_text(raw: str) -> str:
     return text
 
 
-def tagged(text: str, number: int) -> str:
+def slug(heading: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")
+
+
+def known_requirements() -> set[str]:
+    """CAP/SLUG for every requirement in the main specs and open changes."""
+    specs = list(OPENSPEC.glob("specs/*/spec.md"))
+    specs += [p for p in OPENSPEC.glob("changes/*/specs/*/spec.md") if p.parts[2] != "archive"]
+    found = set()
+    for spec in specs:
+        for heading in re.findall(r"^### Requirement:\s*(.+?)\s*$", spec.read_text(encoding="utf-8"), flags=re.M):
+            found.add(f"{spec.parent.name}/{slug(heading)}")
+    return found
+
+
+def tagged(text: str, number: int, req: str) -> str:
     """Re-indent to two spaces under a Feature and tag each scenario."""
     lines = text.splitlines()
     indent = min(len(line) - len(line.lstrip()) for line in lines if line.strip())
@@ -58,7 +80,7 @@ def tagged(text: str, number: int) -> str:
         body = line[indent:] if line.strip() else ""
         header = re.match(r"(\s*)(Scenario|Scenario Outline|Example):", body)
         if header:
-            out.append(f"  {header.group(1)}@pending @issue-{number}")
+            out.append(f"  {header.group(1)}@pending @issue-{number} @req:{req}")
         out.append(f"  {body}".rstrip())
     return "\n".join(out) + "\n"
 
@@ -82,18 +104,19 @@ def check(feature_text: str, *, all_pending: bool = False) -> int:
     return len(scenarios)
 
 
-def build(issue: dict, number: int) -> tuple[Path, str, int]:
+def build(issue: dict, number: int, req: str, feature: str | None) -> tuple[Path, str, int]:
     """Return (target file, its new text, scenarios added); writes nothing."""
+    if not REQ.match(req) or req not in known_requirements():
+        raise SystemExit(f"--req {req}: no such requirement in openspec/specs or an open change")
     sections = form_sections(issue.get("body") or "")
-    block = tagged(scenario_text(sections.get("Scenario", "")), number)
+    block = tagged(scenario_text(sections.get("Scenario", "")), number, req)
 
-    name = sections.get("Feature file", "").strip().strip("`")
-    if name and name != NO_RESPONSE:
-        # Pick from the files on disk so issue text never becomes a path.
+    if feature:
+        # Pick from the files on disk so no argument becomes a path.
         known = {p.name: p for p in FEATURES.glob("*.feature")}
-        if name not in known:
-            raise SystemExit(f"not an existing file in {FEATURES}/: {name}")
-        target = known[name]
+        if feature not in known:
+            raise SystemExit(f"not an existing file in {FEATURES}/: {feature}")
+        target = known[feature]
         existing = target.read_text(encoding="utf-8")
         if f"@issue-{number}" in existing:
             raise SystemExit(f"issue #{number} is already in {target}")
@@ -113,12 +136,14 @@ def build(issue: dict, number: int) -> tuple[Path, str, int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("number", type=int, help="issue number; the issue JSON comes on stdin")
+    ap.add_argument("--req", required=True, help="CAPABILITY/REQUIREMENT-SLUG the scenario verifies")
+    ap.add_argument("--feature", help="existing file name in tests/features/; default issue_N.feature")
     args = ap.parse_args()
     issue = json.load(sys.stdin)
     if issue.get("number") != args.number:
         raise SystemExit(f"stdin holds issue #{issue.get('number')}, not #{args.number}")
 
-    target, new_text, added = build(issue, args.number)
+    target, new_text, added = build(issue, args.number, args.req, args.feature)
     target.write_text(new_text, encoding="utf-8")
     print(f"added {added} pending scenario(s) to {target}")
     print("Next: see what each pending scenario still needs (first missing step or failing check):")

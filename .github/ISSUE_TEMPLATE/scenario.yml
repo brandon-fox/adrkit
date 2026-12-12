@@ -7,7 +7,7 @@ body:
       value: |
         Write what `adrkeep` should do, as one or more Gherkin scenarios. Reuse step wording from
         [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) where you can.
-        A maintainer runs `scripts/issue_to_scenario.py` to add it as a pending test (ADR-0009).
+        A maintainer turns it into an OpenSpec change and a pending feature test (the `scenario-from-issue` skill, ADR-0009).
   - type: textarea
     id: scenario
     attributes:
@@ -26,7 +26,7 @@ body:
     id: feature_file
     attributes:
       label: Feature file
-      description: Existing file in tests/features/ (for example `pyadr_compat.feature`). Leave blank for a new file for this issue.
+      description: Optional hint, an existing file in tests/features/ (for example `pyadr_compat.feature`).
   - type: textarea
     id: why
     attributes:
