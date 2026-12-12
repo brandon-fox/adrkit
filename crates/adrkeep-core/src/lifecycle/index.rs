@@ -108,6 +108,9 @@ pub fn render_index_markdown(records: &[AdrRecord], include_mermaid: bool) -> St
         }
     }
 
+    // Each section ends with a blank separator line; the file itself ends with exactly one newline.
+    out.truncate(out.trim_end_matches('\n').len());
+    out.push('\n');
     out
 }
 
@@ -211,5 +214,16 @@ mod tests {
         assert!(md.contains("## Proposed Records"));
         assert!(md.contains("## Superseded Records"));
         assert!(md.contains("[0001 - Old Retry]"));
+    }
+
+    #[test]
+    fn ends_with_exactly_one_newline() {
+        let recs = vec![make_rec(Some("0001"), AdrStatus::Accepted, "Only", None)];
+        for include_mermaid in [false, true] {
+            let md = render_index_markdown(&recs, include_mermaid);
+            assert!(md.ends_with('\n') && !md.ends_with("\n\n"), "{md:?}");
+        }
+        let empty = render_index_markdown(&[], false);
+        assert!(empty.ends_with("- _None._\n") && !empty.ends_with("\n\n"));
     }
 }

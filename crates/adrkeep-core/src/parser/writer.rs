@@ -15,6 +15,7 @@ use crate::models::{AdrFrontmatter, AdrStatus, FormatVersion};
 
 use super::frontmatter_v2::{has_frontmatter_prefix, split_frontmatter};
 use super::lines::is_valid_iso_date;
+use super::markdown::parse_markdown_body;
 use super::{parse_adr_str, ParseError};
 
 /// Declarative metadata/title patch applied by lifecycle transitions (`accept`,
@@ -88,27 +89,34 @@ fn merge_v1_supersedes(existing_val: &str, added: &[String]) -> String {
     format_adr_id_list(&ids)
 }
 
+/// Number of leading lines that form the v1 header (title and metadata bullets):
+/// everything before the first `##`-level section the Markdown reader recognises.
+fn v1_header_end_line(raw: &str) -> usize {
+    parse_markdown_body(raw, "", 0)
+        .ok()
+        .and_then(|md| md.sections.first().map(|s| s.line_start.saturating_sub(1)))
+        .unwrap_or(usize::MAX)
+}
+
 fn patch_v1(raw: &str, patch: &MutationPatch) -> String {
     let eol = line_ending_of(raw);
     let had_trailing_nl = raw.ends_with('\n');
-    // Metadata bullets live only in the header region: everything before the first
-    // `##` section heading. Bullets in the body or in code fences are prose (Invariant I4).
-    let is_section_heading = |line: &str| line.trim_start().starts_with("##");
-    let has_supersedes_bullet = raw
-        .lines()
-        .take_while(|line| !is_section_heading(line))
-        .any(|line| {
-            parse_v1_bullet(line.trim_start())
-                .map(|(_, k, _)| k == "supersedes")
-                .unwrap_or(false)
-        });
+    // Metadata bullets live only in the header region: every line before the first
+    // section heading, as the reader sees it (ATX or Setext, never inside a fence).
+    // Bullets in the body are prose (Invariant I4, #52).
+    let header_end = v1_header_end_line(raw);
+    let has_supersedes_bullet = raw.lines().take(header_end).any(|line| {
+        parse_v1_bullet(line.trim_start())
+            .map(|(_, k, _)| k == "supersedes")
+            .unwrap_or(false)
+    });
     let mut updated_title = false;
     let mut in_header = true;
     let mut out_lines = Vec::new();
 
-    for line in raw.lines() {
+    for (idx, line) in raw.lines().enumerate() {
         let trimmed = line.trim_start();
-        if in_header && is_section_heading(line) {
+        if in_header && idx >= header_end {
             in_header = false;
         }
         if !in_header {
@@ -403,6 +411,46 @@ mod tests {
             "# Use Foo\n\n* Status: accepted\n* Supersedes: ADR-0001\n* Date: 2026-12-12\n\n"
         ));
         assert!(updated.ends_with(body), "body changed:\n{updated}");
+    }
+
+    /// Applies an accept-style patch to a v1 record and returns (header, body) split
+    /// at `body`, asserting the body came through byte-identical.
+    fn accept_v1_keeps_body(header: &str, body: &str) -> String {
+        let v1 = format!("{header}{body}");
+        let patch = MutationPatch {
+            status: Some(AdrStatus::Accepted),
+            date: Some("2026-12-12".to_string()),
+            ..Default::default()
+        };
+        let updated = apply_patch(&v1, FormatVersion::V1Madr2, &patch).expect("patch v1");
+        assert!(updated.ends_with(body), "body changed:\n{updated}");
+        updated[..updated.len() - body.len()].to_string()
+    }
+
+    // Issue #52: a Setext section heading ends the header region like `##` does.
+    #[test]
+    fn v1_patch_leaves_body_under_setext_heading_untouched() {
+        let header = accept_v1_keeps_body(
+            "# Use Foo\n\n* Status: proposed\n* Date: 2026-12-01\n\n",
+            "Context\n-------\n\n* Status: example in body\n* Date: 2024-01-01\n",
+        );
+        assert_eq!(
+            header,
+            "# Use Foo\n\n* Status: accepted\n* Date: 2026-12-12\n\n"
+        );
+    }
+
+    // Issue #52: a `##` line inside a fence in the header is not a section boundary.
+    #[test]
+    fn v1_patch_ignores_heading_lookalike_inside_fence() {
+        let header = accept_v1_keeps_body(
+            "# Use Foo\n\n```\n## not a heading\n```\n\n* Status: proposed\n* Date: 2026-12-01\n\n",
+            "## Context\n\n* Status: example\n",
+        );
+        assert!(
+            header.contains("* Status: accepted\n* Date: 2026-12-12"),
+            "{header}"
+        );
     }
 
     // Issue #6.4: unknown frontmatter fields survive and CRLF stays CRLF.

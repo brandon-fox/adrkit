@@ -71,7 +71,7 @@ adrkeep/
 
 ### 1.2 Supply-Chain & Binary Security Posture
 
-Every workspace crate enforces `#![forbid(unsafe_code)]` and bans C `-sys` crates (`libgit2-sys`, `openssl-sys`), executing `git` safely via `std::process::Command` with validated refs (`validate_git_ref`) and `--` delimiters. Companion binaries (`pyadr`, `git-adr`) invoke `adrkeep` via Unix `CommandExt::arg0` without leaking `ADRKEEP_INVOKED_AS` into child git hooks, and file reads enforce canonical `records_dir` containment (`PATH_TRAVERSAL`). Core dependencies stay minimal (`clap`, `serde`, `serde_json`, `serde_yaml`, `toml`, `toml_edit`, `minijinja`, `pulldown-cmark`, `ignore`, `globset`, `chrono`, `sha2`, `tempfile`, `thiserror`) and gated by `cargo deny check`.
+Every workspace crate enforces `#![forbid(unsafe_code)]` and bans C `-sys` crates (`libgit2-sys`, `openssl-sys`), executing `git` safely via `std::process::Command` with validated refs (`validate_git_ref`) and `--` delimiters. Companion binaries (`pyadr`, `git-adr`) invoke `adrkeep` via Unix `CommandExt::arg0` without leaking `ADRKEEP_INVOKED_AS` into child git hooks, and file reads enforce canonical `records_dir` containment (`PATH_TRAVERSAL`). Core dependencies stay minimal (`clap`, `serde`, `serde_json`, `serde_yaml` (replacement tracked in #8), `toml`, `toml_edit`, `minijinja`, `pulldown-cmark`, `ignore`, `globset`, `jiff`, `sha2`, `tempfile`, `thiserror`) and gated by `cargo deny check`.
 
 ---
 

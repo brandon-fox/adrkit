@@ -27,17 +27,15 @@ configure_bashrc() {
   # Allow non-interactive BASH_ENV shells to load PATH updates.
   sed -i '/case \$- in/,/esac/d' "$bashrc" 2>/dev/null || true
 
-  # shellcheck disable=SC2016
-  local opt_cargo_line='[[ -d /opt/cargo/bin ]] && export CARGO_HOME="${CARGO_HOME:-/opt/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"'
-  # shellcheck disable=SC2016
-  local local_cargo_line='[[ -d /usr/local/cargo/bin ]] && export CARGO_HOME="${CARGO_HOME:-/usr/local/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"'
-  # shellcheck disable=SC2016
-  local path_line='export PATH="$HOME/.local/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"'
-
+  # Quoted heredoc: these lines are written literally and expand when .bashrc runs.
   local line
-  for line in "$opt_cargo_line" "$local_cargo_line" "$path_line"; do
+  while IFS= read -r line; do
     grep -qxF "$line" "$bashrc" || printf '%s\n' "$line" >> "$bashrc"
-  done
+  done <<'EOF'
+[[ -d /opt/cargo/bin ]] && export CARGO_HOME="${CARGO_HOME:-/opt/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"
+[[ -d /usr/local/cargo/bin ]] && export CARGO_HOME="${CARGO_HOME:-/usr/local/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-/usr/local/rustup}"
+export PATH="$HOME/.local/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+EOF
 }
 
 install_missing_apt_packages() {
