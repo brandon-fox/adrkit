@@ -5,7 +5,7 @@ test build from 25s to 20s and halved the target dir (and so the CI cache).
 Run: python3 -m unittest discover tests/ci
 """
 
-import tomllib
+import re
 import unittest
 from pathlib import Path
 
@@ -14,13 +14,19 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class DevProfileTest(unittest.TestCase):
     def setUp(self):
-        self.profile = tomllib.loads((ROOT / "Cargo.toml").read_text())["profile"]["dev"]
+        self.manifest = (ROOT / "Cargo.toml").read_text()
+
+    def section(self, header):
+        """Body of one `[header]` table (python 3.10 has no tomllib, so no full parse)."""
+        match = re.search(rf"^\[{re.escape(header)}\]\n((?:(?!\[).*\n?)*)", self.manifest, re.MULTILINE)
+        self.assertIsNotNone(match, f"Cargo.toml has no [{header}]")
+        return match.group(1)
 
     def test_workspace_crates_keep_line_tables_only(self):
-        self.assertEqual(self.profile["debug"], "line-tables-only")
+        self.assertRegex(self.section("profile.dev"), r'(?m)^debug = "line-tables-only"$')
 
     def test_dependencies_carry_no_debuginfo(self):
-        self.assertIs(self.profile["package"]["*"]["debug"], False)
+        self.assertRegex(self.section('profile.dev.package."*"'), r"(?m)^debug = false$")
 
 
 if __name__ == "__main__":
