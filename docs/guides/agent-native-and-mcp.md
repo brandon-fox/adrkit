@@ -2,6 +2,9 @@
 
 Coding agents are a first-class persona in `adrkeep` (`ADR-0003`). Every command supports machine-readable output, automatic non-interactive safeguards, and zero-network stdio MCP tooling.
 
+!!! warning "Experimental"
+    The `--json` envelope (section 1) and non-interactive mode (section 2) are part of the v0.1 contract. Everything else on this page (`capabilities`, `schema`, `context`, `init --agents` / `--mcp`, and `mcp`) is experimental: shipped, but outside semver and may change between releases ([ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
+
 ## 1. Universal `--json` Envelope
 
 Passing `--json` wraps every response—including errors—in [`cli-envelope.schema.json`](https://github.com/brandon-fox/adrkeep/blob/main/schemas/cli-envelope.schema.json):
@@ -24,9 +27,9 @@ When a command fails, `ok` is `false`, `exit_code` is non-zero (`1` or `2`), and
 Non-interactive mode activates automatically when **any** of these is true:
 
 * `--non-interactive` is passed
-* `stdin` is not a terminal (`!std::io::stdin().is_terminal()`)
-* `CI=1|true|yes` is set
-* `ADR_AGENT=1|true|yes` is set
+* `stdin` is not a terminal
+* `CI` is `1`, `true`, or `yes`
+* `ADR_AGENT` is `1`, `true`, or `yes`
 
 `adrkeep` never spawns `$EDITOR` or stalls waiting on interactive prompts.
 
@@ -114,7 +117,7 @@ adrkeep init --mcp
 {
   "mcpServers": {
     "adrkeep": {
-      "command": "adr",
+      "command": "adrkeep",
       "args": ["mcp"]
     }
   }

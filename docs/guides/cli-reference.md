@@ -1,14 +1,15 @@
 # CLI Reference
 
-`adrkeep` ships three command personas backed by a single binary: `adr` (primary), `pyadr`, and `git-adr`.
+`adrkeep` ships three command personas backed by a single binary: `adrkeep` (primary), `pyadr`, and `git-adr`. Commands marked *Experimental* are outside the v0.1 semver contract ([ADR-0008](../adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)). Run `adrkeep <command> --help` for the authoritative flag list.
 
 ## Global Flags
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--repo-root <PATH>` | `.` | Repository root used for config discovery and relative paths |
+| `--records-dir <PATH>` | config | Override the ADR records directory (beats environment and config files) |
 | `--json` | `false` | Emit machine-readable JSON matching `schemas/cli-envelope.schema.json` |
-| `--non-interactive` | auto | Disable interactive prompts and `$EDITOR` (auto-enabled when `!stdin.is_terminal()`, `CI=true`, or `ADR_AGENT=1`) |
+| `-n`, `--non-interactive` | auto | Disable interactive prompts and `$EDITOR` (auto-enabled when `stdin` is not a terminal, or `CI` / `ADR_AGENT` is `1`, `true`, or `yes`). `pyadr` spelling: `--no-interaction` |
 
 ## Exit Codes
 
@@ -20,17 +21,17 @@
 
 ---
 
-## Discovery & Inspection (M0–M1)
+## Discovery & Inspection
 
-### `adrkeep capabilities`
+### `adrkeep capabilities` (Experimental)
 Prints supported personas, output formats, command readiness statuses, `ADR001`–`ADR011` definitions, and `ResolvedConfig`.
 
-### `adrkeep schema <NAME>`
+### `adrkeep schema <NAME>` (Experimental)
 Prints an embedded Draft 2020-12 JSON Schema offline:
-`frontmatter` | `envelope` | `context` | `capabilities` | `record` | `lifecycle` | `audit`.
+`frontmatter` | `envelope` | `context` | `capabilities` | `record` | `lifecycle` | `audit` (the full file names, such as `cli-envelope`, also work).
 
-### `adrkeep config`
-Prints resolved repository configuration (`records_dir`, `config_source`, `id_strategy`, `default_archetype`, `base_branch`).
+### `adrkeep config [list | get <KEY> | set <KEY> <VALUE>]`
+Prints resolved repository configuration (`records_dir`, `config_source`, `id_strategy`, `default_archetype`, `base_branch`, audit settings), or reads and writes a single key. The legacy `pyadr config <key> [<value>]` form also works.
 
 ### `adrkeep inspect <TARGET>`
 Resolves and parses a single ADR by numeric ID (`42` or `0042`), filename stem, slug, or file path.
@@ -40,21 +41,21 @@ Discovers and parses all ADR files in `records_dir`, optionally filtering by `pr
 
 ---
 
-## Lifecycle Commands (M2, M4)
+## Lifecycle Commands
 
 ### `adrkeep init [--format v2|v1] [--agents] [--mcp]`
 Creates `records_dir`, `0000-record-architecture-decisions.md` (when absent), `index.md`, and `.adr.toml` (`v2`) or `template.md` (`v1`). Under `git-adr`, initializes git if not inside a work tree.
 
-* `--agents`: Writes `.agents/skills/adr/SKILL.md`, idempotently inserts a managed `adrkeep` block into `AGENTS.md`, and implies `--mcp`.
-* `--mcp`: Merges `"mcpServers": { "adrkeep": { "command": "adr", "args": ["mcp"] } }` into `.mcp.json` while preserving unrelated server entries.
+* `--agents` (Experimental): Writes `.agents/skills/adr/SKILL.md`, idempotently inserts a managed `adrkeep` block into `AGENTS.md`, and implies `--mcp`.
+* `--mcp` (Experimental): Merges `"mcpServers": { "adrkeep": { "command": "adrkeep", "args": ["mcp"] } }` into `.mcp.json` while preserving unrelated server entries.
 
 ### `adrkeep propose <TITLE...> [OPTIONS]` (alias: `new`)
 Creates `XXXX-<slug>.md` (or `NNNN-<slug>.md` under `sequential`).
 
-* `--type <ARCHETYPE>` (alias `--archetype`): Choose archetype (`default`, `security-waiver`, `data-contract`, etc.).
+* `--type <ARCHETYPE>` (alias `--archetype`): Choose archetype. v0.1 supports `default` and `legacy-madr2`.
 * `--from-json <PATH>`: Load `title`, `archetype`, `review_after`, `context`, `decision`, `consequences`, `owners`, `deciders`, `tags`, `affects`.
 * `--owner`, `--decider`, `--tag`, `--affects`, `--review-after <YYYY-MM-DD>`: Supply metadata directly on CLI.
-* `--branch` / `--no-branch`, `--stage` / `--no-stage`, `--commit`: Git workflow automation.
+* `--branch` / `--no-branch`, `--stage` / `--no-stage`, `--commit`: Git workflow automation (`--branch` creates `adr/propose-<slug>`).
 
 ### `adrkeep accept [<TARGET>] [--stage|--no-stage] [--commit]`
 ### `adrkeep reject [<TARGET>] [--stage|--no-stage] [--commit]`
@@ -72,9 +73,6 @@ Regenerates `<records_dir>/index.md` grouped by status (`Accepted`, `Proposed`, 
 ### `adrkeep sync`
 Renames ADR files whose filenames drifted from `# <Title>` (`slug::slugify`).
 
-### `adrkeep migrate [<TARGET>] [--all] [--to-v2] [--dry-run]`
-Converts legacy Format v1 (`MADR 2.1.2`) files into Format v2 YAML frontmatter. Pass `--dry-run` to preview affected records and target sizes without writing files or refreshing `index.md`.
-
 ### `adrkeep commit <ACTION> <PATHS...> [--message <TEXT>]`
 Stages paths and creates a standardized `docs(adr): <action>` git commit.
 
@@ -83,11 +81,11 @@ Legacy compatibility helpers: `title-slug <text>`, `title-lowercase <text>`, `sy
 
 ---
 
-## Templates & Audit (M3)
+## Templates & Audit
 
 ### `adrkeep templates list`
 ### `adrkeep templates show <NAME>`
-Inspect resolved 3-tier archetypes, TTL bounds, required frontmatter keys, required headings, and template contents.
+Inspect resolved archetypes, required frontmatter keys, required headings, and template contents. See [Templates & Archetypes](templates-and-archetypes.md).
 
 ### `adrkeep audit [OPTIONS]` (alias: `check-adr-repo`)
 Runs the `ADR001`–`ADR011` audit suite.
@@ -96,14 +94,16 @@ Runs the `ADR001`–`ADR011` audit suite.
 * `--pre-merge`: Fails on `proposed` / `XXXX-` drafts (`ADR006`).
 * `--fix`: Repairs `ADR002` filename/slug drift before auditing.
 * `--deny-warnings`: Returns exit code `1` if any non-grandfathered warnings exist.
-* `--format <text|json|sarif|github>`: Output format (`text` default).
+* `--format <text|json|github>`: Output format (`text` default). See [Auditing & CI](auditing-and-ci.md).
 
 ### `adrkeep pre-merge-checks`
 Shortcut for `adrkeep audit --pre-merge` used by `git-adr`.
 
 ---
 
-## Agent Context & MCP (M0, M4)
+## Agent Context & MCP (Experimental)
+
+See [Agent-Native & MCP](agent-native-and-mcp.md) for details.
 
 ### `adrkeep context [PATHS...] [--diff <BASE>] [--token-budget <N>]`
 Resolves token-budgeted active `accepted` decisions and `do_not_follow` guardrails (`rejected`, `deprecated`, `superseded`) matching queried file paths, `--diff <BASE>` changed/untracked files, or in-code `ADR-NNNN` citations (`Invariant I6`).
@@ -114,3 +114,11 @@ Resolves token-budgeted active `accepted` decisions and `do_not_follow` guardrai
 
 ### `adrkeep mcp`
 Starts the built-in stdio JSON-RPC 2.0 MCP server (12 tools, `adr://` resources/templates, and prompts).
+
+---
+
+## Release Readiness (Experimental, Maintainers)
+
+### `adrkeep release status`
+### `adrkeep release gates --mode <MODE>`
+Read-only release readiness gates (`REL001`–`REL010`) and a bump recommendation, used by this repository's own release workflow ([ADR-0007](../adr/0007-read-only-release-readiness-gates-alongside-release-please.md)). release-please owns cutting releases; these commands never write.
