@@ -2,7 +2,7 @@
 
 ## Purpose
 
-> **v0.1 tiers:** the universal CLI JSON envelope and non-interactive safety requirement is supported. Capability/schema discovery, scoped context, MCP and agent workspace bootstrap are experimental: shipped but outside the semver contract (`docs/adr/XXXX-scope-v0-1-to-the-pyadr-replacement-core.md`).
+> **v0.1 tiers:** the universal CLI JSON envelope and non-interactive safety requirement is supported. Capability/schema discovery, scoped context, MCP and agent workspace bootstrap are experimental: shipped but outside the semver contract (`docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md`).
 
 Defines `adrkeep`'s deterministic agent-native CLI contract, offline schema/capability discovery, token-budgeted scoped context with negative guardrails, full built-in stdio MCP server, and workspace agent bootstrapper.
 

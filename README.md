@@ -8,9 +8,9 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 
 ---
 
-## v0.1 Scope (proposed)
+## v0.1 Scope
 
-v0.1 is the drop-in `pyadr` replacement (see [the scope ADR](./docs/adr/XXXX-scope-v0-1-to-the-pyadr-replacement-core.md)).
+v0.1 is the drop-in `pyadr` replacement (see [ADR-0008](./docs/adr/0008-scope-v0-1-to-the-pyadr-replacement-core.md)).
 
 * **Supported (v0.1 contract):** `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, `supersede`, `index`/`toc`, `sync`, `list`, `inspect`, `audit`/`check-adr-repo`, `pre-merge-checks`, `helper`, `commit`, `config`, the `pyadr` and `git-adr` personas, the `default` and `legacy-madr2` archetypes, and the pre-commit hooks.
 * **Experimental (outside semver):** `mcp`, `context`, `capabilities`, `schema`, `init --agents`.

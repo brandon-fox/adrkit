@@ -1,16 +1,16 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "scope"
-  - "release"
+- scope
+- release
 affects:
-  - "docs/PRD.md"
-  - "openspec/specs/**"
-  - "README.md"
+- docs/PRD.md
+- openspec/specs/**
+- README.md
 ---
 
 # Scope v0.1 to the pyadr replacement core

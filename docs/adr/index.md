@@ -9,6 +9,7 @@ flowchart LR
   ADR_0005["0005: Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec"]
   ADR_0006["0006: MkDocs Material and Rustdoc Documentation Site"]
   ADR_0007["0007: Read-Only Release Readiness Gates Alongside release-please"]
+  ADR_0008["0008: Scope v0.1 to the pyadr replacement core"]
 ```
 
 ## Accepted Records
@@ -20,8 +21,5 @@ flowchart LR
 - [0005 - Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec](0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md) (2026-12-11)
 - [0006 - MkDocs Material and Rustdoc Documentation Site](0006-mkdocs-material-and-rustdoc-documentation-site.md) (2026-12-11)
 - [0007 - Read-Only Release Readiness Gates Alongside release-please](0007-read-only-release-readiness-gates-alongside-release-please.md) (2026-12-11)
-
-## Proposed Records
-
-- [XXXX - Scope v0.1 to the pyadr replacement core](XXXX-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
+- [0008 - Scope v0.1 to the pyadr replacement core](0008-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
 
