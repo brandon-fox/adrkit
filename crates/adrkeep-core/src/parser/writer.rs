@@ -500,3 +500,110 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod patch_tests {
+    use super::*;
+
+    const V1: &str = "# Old Title\n\n* Status: accepted\n* Date: 2024-01-01\n* Supersedes: ADR-0001\n\n## Context\n\nBody.\n";
+    const V2: &str = "---\nstatus: accepted\ndate: 2024-01-01\nsupersedes:\n  - \"0004\"\ncustom_key: keep\n---\n\n# Old Title\n\nBody.\n";
+
+    #[test]
+    fn v1_deprecation_supersession_and_titles() {
+        let out = apply_patch(
+            V1,
+            FormatVersion::V1Madr2,
+            &MutationPatch {
+                status: Some(AdrStatus::Deprecated),
+                deprecation_reason: Some(" obsolete ".into()),
+                add_supersedes: vec!["0001".into(), "0002".into()],
+                title: Some("New Title".into()),
+                ..MutationPatch::default()
+            },
+        )
+        .expect("patch");
+        assert!(out.contains("deprecated: obsolete"), "{out}");
+        assert!(
+            out.contains("ADR-0001") && out.contains("ADR-0002"),
+            "{out}"
+        );
+        assert!(
+            out.contains("# New Title") && out.ends_with("Body.\n"),
+            "{out}"
+        );
+
+        let out = apply_patch(
+            V1,
+            FormatVersion::V1Madr2,
+            &MutationPatch {
+                status: Some(AdrStatus::Superseded),
+                superseded_by: Some("0009".into()),
+                ..MutationPatch::default()
+            },
+        )
+        .expect("patch");
+        assert!(out.contains("superseded by ADR-0009"), "{out}");
+
+        let crlf = V1.replace('\n', "\r\n");
+        let out = apply_patch(
+            &crlf,
+            FormatVersion::V1Madr2,
+            &MutationPatch {
+                date: Some("2025-02-02".into()),
+                ..MutationPatch::default()
+            },
+        )
+        .expect("patch");
+        assert!(out.contains("\r\n") && out.contains("accepted"), "{out}");
+    }
+
+    #[test]
+    fn v2_patch_keeps_unknown_keys_and_dedupes_supersedes() {
+        let out = apply_patch(
+            V2,
+            FormatVersion::V2Frontmatter,
+            &MutationPatch {
+                status: Some(AdrStatus::Deprecated),
+                date: Some("2025-03-03".into()),
+                add_supersedes: vec!["0004".into(), "0004".into()],
+                deprecation_reason: Some("why".into()),
+                superseded_by: Some("0005".into()),
+                title: Some("Renamed".into()),
+            },
+        )
+        .expect("patch");
+        assert!(out.contains("custom_key: keep"), "{out}");
+        assert_eq!(
+            out.matches("'0004'").count()
+                + out.matches("\"0004\"").count()
+                + out.matches("- 0004").count(),
+            1,
+            "{out}"
+        );
+        assert!(
+            out.contains("deprecation_reason: why") && out.contains("# Renamed"),
+            "{out}"
+        );
+
+        let err = apply_patch(
+            V2,
+            FormatVersion::V2Frontmatter,
+            &MutationPatch {
+                date: Some("2025-13-40".into()),
+                ..MutationPatch::default()
+            },
+        );
+        assert!(err.is_err());
+        let bad = "---\nstatus: [unclosed\n---\n# T\n";
+        assert!(apply_patch(bad, FormatVersion::V2Frontmatter, &MutationPatch::default()).is_err());
+
+        let crlf = V2.replace('\n', "\r\n");
+        let out = apply_patch(
+            &crlf,
+            FormatVersion::V2Frontmatter,
+            &MutationPatch::default(),
+        )
+        .expect("patch");
+        assert!(!out.replace("\r\n", "").contains('\n'), "{out:?}");
+    }
+}
