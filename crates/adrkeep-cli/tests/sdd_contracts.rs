@@ -104,10 +104,10 @@ fn validate_against_schema(val: &Value, schema: &Value, path: &str) {
 }
 
 fn run_adr_json(args: &[&str]) -> (bool, Value) {
-    let output = Command::new(env!("CARGO_BIN_EXE_adr"))
+    let output = Command::new(env!("CARGO_BIN_EXE_adrkeep"))
         .args(args)
         .output()
-        .expect("run adr binary");
+        .expect("run adrkeep binary");
     let json: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| {
         panic!(
             "invalid JSON stdout for {args:?}: {e}\nstderr: {}",
@@ -173,7 +173,7 @@ fn inspect_and_list_conform_to_envelope_and_adr_record_schemas() {
     assert!(ok_list);
     validate_against_schema(&list_env, &envelope_schema, "$");
     let records = list_env["data"].as_array().expect("records array");
-    assert_eq!(records.len(), 3);
+    assert_eq!(records.len(), 4);
     for (idx, rec) in records.iter().enumerate() {
         validate_against_schema(rec, &record_schema, &format!("$.data[{idx}]"));
     }
@@ -234,5 +234,100 @@ fn lifecycle_commands_conform_to_envelope_and_lifecycle_result_schemas() {
                 "$.data.secondary_record",
             );
         }
+    }
+}
+
+#[test]
+fn companion_binaries_dispatch_and_cli_usage_envelope_conform() {
+    let envelope_schema = load_schema("cli-envelope.schema.json");
+    let capabilities_schema = load_schema("capabilities.schema.json");
+    let root = workspace_root().to_str().unwrap();
+
+    for (bin_path, expected_persona) in [
+        (env!("CARGO_BIN_EXE_adrkeep"), "adrkeep"),
+        (env!("CARGO_BIN_EXE_pyadr"), "pyadr"),
+        (env!("CARGO_BIN_EXE_git-adr"), "git-adr"),
+    ] {
+        let output = Command::new(bin_path)
+            .env_remove("ADRKEEP_INVOKED_AS")
+            .args(["--repo-root", root, "capabilities", "--json"])
+            .output()
+            .unwrap_or_else(|e| panic!("failed to run {expected_persona}: {e}"));
+        assert!(
+            output.status.success(),
+            "{expected_persona} capabilities failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let env: Value = serde_json::from_slice(&output.stdout).expect("valid JSON envelope");
+        validate_against_schema(&env, &envelope_schema, "$");
+        assert_eq!(env["ok"], true);
+        assert_eq!(env["data"]["binary_name"], "adrkeep");
+        assert_eq!(env["data"]["invoked_as"], expected_persona);
+        validate_against_schema(&env["data"], &capabilities_schema, "$.data");
+    }
+
+    let usage_out = Command::new(env!("CARGO_BIN_EXE_adrkeep"))
+        .args(["--json", "nonexistent-subcmd"])
+        .output()
+        .expect("run adrkeep invalid usage");
+    assert_eq!(usage_out.status.code(), Some(2));
+    let usage_env: Value = serde_json::from_slice(&usage_out.stdout).expect("valid usage JSON");
+    validate_against_schema(&usage_env, &envelope_schema, "$");
+    assert_eq!(usage_env["ok"], false);
+    assert_eq!(usage_env["exit_code"], 2);
+    assert_eq!(usage_env["diagnostics"][0]["code"], "CLI_USAGE_ERROR");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let run_git = |args: &[&str]| {
+            let out = Command::new("git")
+                .current_dir(tmp.path())
+                .args(args)
+                .output()
+                .expect("git");
+            assert!(
+                out.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        run_git(&["init"]);
+        run_git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
+        run_git(&["config", "user.name", "ADR Test"]);
+        run_git(&["config", "user.email", "adr@example.com"]);
+        run_git(&["config", "commit.gpgsign", "false"]);
+        run_git(&["commit", "--allow-empty", "-m", "init"]);
+
+        let sentinel = tmp.path().join("hook-env-sentinel.txt");
+        let hook = tmp.path().join(".git/hooks/post-checkout");
+        std::fs::write(
+            &hook,
+            format!(
+                "#!/bin/sh\nprintf '%s' \"${{ADRKEEP_INVOKED_AS:-UNSET}}\" > '{}'\n",
+                sentinel.display()
+            ),
+        )
+        .expect("write hook");
+        let mut perms = std::fs::metadata(&hook).expect("meta").permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&hook, perms).expect("chmod");
+
+        let out = Command::new(env!("CARGO_BIN_EXE_git-adr"))
+            .current_dir(tmp.path())
+            .env_remove("ADRKEEP_INVOKED_AS")
+            .args(["new", "Check Hook Env"])
+            .output()
+            .expect("run git-adr new");
+        assert!(
+            out.status.success(),
+            "git-adr new failed:\nstdout: {}\nstderr: {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let captured = std::fs::read_to_string(&sentinel).expect("sentinel read");
+        assert_eq!(captured, "UNSET");
     }
 }

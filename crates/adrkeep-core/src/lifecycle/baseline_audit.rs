@@ -63,7 +63,7 @@ fn check_prefix_status_and_pre_merge(
                     "Draft XXXX filename has non-proposed status '{}'.",
                     rec.frontmatter.status.as_str()
                 ),
-                "Run `adr accept` or `adr reject` to promote this ADR to a numbered ID.",
+                "Run `adrkeep accept` or `adrkeep reject` to promote this ADR to a numbered ID.",
             ));
         }
         if pre_merge && (rec.is_draft_xxxx || rec.frontmatter.status == AdrStatus::Proposed) {
@@ -72,7 +72,7 @@ fn check_prefix_status_and_pre_merge(
                 Some(rec.file_path.clone()),
                 Some(1),
                 "Proposed or XXXX draft ADR cannot be merged onto a protected branch.",
-                "Run `adr accept` or `adr reject` before merging.",
+                "Run `adrkeep accept` or `adrkeep reject` before merging.",
             ));
         }
     }
@@ -104,7 +104,7 @@ fn check_supersession_links(records: &[AdrRecord], out: &mut Vec<Diagnostic>) {
                                 format!(
                                     "Asymmetric supersession: ADR '{cur_id}' lists superseded_by '{sup_by}', but '{sup_by}' omits '{cur_id}' in supersedes."
                                 ),
-                                "Run `adr supersede` to repair reciprocal links.",
+                                "Run `adrkeep supersede` to repair reciprocal links.",
                             ));
                         }
                     }

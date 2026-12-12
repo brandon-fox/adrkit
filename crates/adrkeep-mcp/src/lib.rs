@@ -4,14 +4,14 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
-use adrkit_core::config::ResolvedConfig;
-use adrkit_core::lifecycle::{
+use adrkeep_core::config::ResolvedConfig;
+use adrkeep_core::lifecycle::{
     deprecate_adr, propose_adr, supersede_adr, transition_proposed, DraftInput,
 };
-use adrkit_core::models::{
+use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, CapabilitiesReport, InvocationPersona,
 };
-use adrkit_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
+use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
@@ -136,7 +136,7 @@ impl McpServer {
                     "protocolVersion": "2024-11-05",
                     "capabilities": { "tools": {} },
                     "serverInfo": {
-                        "name": "adrkit",
+                        "name": "adrkeep",
                         "version": env!("CARGO_PKG_VERSION")
                     }
                 }),
@@ -162,12 +162,12 @@ impl McpServer {
             Err(msg) => return tool_text(id, msg, true),
         };
         let report = CapabilitiesReport {
-            binary_name: "adrkit".to_string(),
-            invoked_as: InvocationPersona::Adr,
+            binary_name: "adrkeep".to_string(),
+            invoked_as: InvocationPersona::Adrkeep,
             version: env!("CARGO_PKG_VERSION").to_string(),
             non_interactive: true,
             supported_personas: vec![
-                InvocationPersona::Adr,
+                InvocationPersona::Adrkeep,
                 InvocationPersona::Pyadr,
                 InvocationPersona::GitAdr,
             ],
@@ -350,7 +350,7 @@ fn tools_manifest() -> Value {
         "tools": [
             tool_entry(
                 "adr_capabilities",
-                "Discover active adrkit commands, audit rules, and resolved repo config.",
+                "Discover active adrkeep commands, audit rules, and resolved repo config.",
                 &[],
                 json!({}),
             ),
@@ -508,7 +508,7 @@ mod tests {
             .expect("initialize reply");
         assert_eq!(
             serde_json::from_str::<Value>(&init_reply).unwrap()["result"]["serverInfo"]["name"],
-            "adrkit"
+            "adrkeep"
         );
         assert!(server
             .handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
@@ -587,5 +587,28 @@ mod tests {
             serde_json::from_str::<Value>(&err_reply).unwrap()["error"]["code"],
             -32601
         );
+
+        std::fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"dummy\"\n",
+        )
+        .expect("write dummy Cargo.toml");
+        for bad_target in ["/etc/hostname", "../../Cargo.toml", "Cargo.toml"] {
+            let trav = call_tool(
+                &server,
+                10,
+                "adr_get",
+                serde_json::json!({"id_or_path": bad_target}),
+            );
+            assert_eq!(trav["result"]["isError"], true);
+            let text = trav["result"]["content"][0]["text"]
+                .as_str()
+                .expect("error payload string");
+            assert!(
+                text.contains("outside configured ADR directory")
+                    || text.contains("PATH_TRAVERSAL"),
+                "unexpected error text for '{bad_target}': {text}"
+            );
+        }
     }
 }

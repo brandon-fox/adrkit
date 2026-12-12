@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use adrkit_core::config::ResolvedConfig;
-use adrkit_core::models::AdrRecord;
-use adrkit_core::parser::{parse_adr_file, resolve_adr_target};
-use adrkit_core::slug::slugify;
+use adrkeep_core::config::ResolvedConfig;
+use adrkeep_core::models::AdrRecord;
+use adrkeep_core::parser::{parse_adr_file, resolve_adr_target};
+use adrkeep_core::slug::slugify;
 use cucumber::{given, then, when, World};
 use serde_json::Value;
 use tempfile::TempDir;
@@ -43,7 +43,7 @@ impl AdrWorld {
 }
 
 fn adr_bin_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_adr"))
+    PathBuf::from(env!("CARGO_BIN_EXE_adrkeep"))
 }
 
 fn split_cli_args(raw: &str) -> Vec<String> {
@@ -125,10 +125,10 @@ fn run_git(root: &Path, args: &[&str]) -> String {
 fn run_adr_env(world: &mut AdrWorld, persona: &str, args: &[String]) {
     let out = Command::new(adr_bin_path())
         .current_dir(world.repo_path())
-        .env("ADRKIT_INVOKED_AS", persona)
+        .env("ADRKEEP_INVOKED_AS", persona)
         .args(args)
         .output()
-        .expect("execute adr binary");
+        .expect("execute adrkeep binary");
     world.last_exit_code = out.status.code();
     world.last_stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     world.last_stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -146,7 +146,7 @@ fn run_via_symlink(world: &mut AdrWorld, symlink_name: &str, args: &[String]) {
 
     let out = Command::new(&link_path)
         .current_dir(world.repo_path())
-        .env_remove("ADRKIT_INVOKED_AS")
+        .env_remove("ADRKEEP_INVOKED_AS")
         .args(args)
         .output()
         .expect("execute symlinked binary");
@@ -226,6 +226,15 @@ fn given_initialized_git_repo(world: &mut AdrWorld, branch: String) {
     world.repo = Some(dir);
 }
 
+#[given(expr = "committed git repository state on {string}")]
+fn given_committed_git_state(world: &mut AdrWorld, expected_branch: String) {
+    let root = world.repo_path();
+    run_git(root, &["add", "-A"]);
+    run_git(root, &["commit", "-m", "chore: baseline"]);
+    let actual = run_git(root, &["rev-parse", "--abbrev-ref", "HEAD"]);
+    assert_eq!(actual, expected_branch);
+}
+
 #[given(expr = r#"a legacy ".adr" INI file configuring {string}"#)]
 fn given_legacy_adr_ini(world: &mut AdrWorld, setting: String) {
     let root = world.ensure_repo_path();
@@ -263,7 +272,7 @@ fn given_repo_with_proposed_v2_adr(world: &mut AdrWorld, path: String) {
 fn given_initialized_v2_repo(world: &mut AdrWorld) {
     world.repo = Some(TempDir::new().expect("tempdir"));
     let args = split_cli_args("init --format v2 --json");
-    run_adr_env(world, "adr", &args);
+    run_adr_env(world, "adrkeep", &args);
     assert_eq!(
         world.last_exit_code,
         Some(0),
@@ -325,10 +334,10 @@ fn when_i_run(world: &mut AdrWorld, cmdline: String) {
     let tokens = split_cli_args(&cmdline);
     assert!(!tokens.is_empty(), "empty command line");
     let persona = match tokens[0].as_str() {
-        "adr" | "pyadr" | "git-adr" => tokens[0].as_str(),
-        _ => "adr",
+        "adrkeep" | "pyadr" | "git-adr" => tokens[0].as_str(),
+        _ => "adrkeep",
     };
-    let args = if matches!(tokens[0].as_str(), "adr" | "pyadr" | "git-adr") {
+    let args = if matches!(tokens[0].as_str(), "adrkeep" | "pyadr" | "git-adr") {
         &tokens[1..]
     } else {
         &tokens[..]
@@ -392,7 +401,7 @@ fn then_preserves_madr1_with_status(
     let rec = parse_adr_file(world.repo_path(), &full).expect("valid Format v1 ADR");
     assert_eq!(
         rec.format_version,
-        adrkit_core::models::FormatVersion::V1Madr2
+        adrkeep_core::models::FormatVersion::V1Madr2
     );
     assert_eq!(rec.frontmatter.status.as_str(), expected_status);
 }

@@ -1,5 +1,5 @@
 [package]
-name = "adrkit-core"
+name = "adrkeep-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,6 +20,7 @@ sha2 = "0.10"
 tempfile = "3.10"
 thiserror = "1.0"
 toml = "0.8"
+toml_edit = "0.22"
 unicode-normalization = "0.1"
 
 [dev-dependencies]

@@ -38,4 +38,4 @@ jobs:
           python3 -m pip install --only-binary :all: --require-hashes --no-deps -r .github/requirements-ci.txt
           maturin build --release --out dist
       - name: Verify zero-dependency py3-none wheel
-        run: python3 tests/wheel_smoke.py ./dist/adrkit-*.whl
+        run: python3 tests/wheel_smoke.py ./dist/adrkeep-*.whl

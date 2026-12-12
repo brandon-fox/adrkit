@@ -5,7 +5,7 @@ pub mod markdown;
 pub mod writer;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use thiserror::Error;
 
@@ -27,6 +27,8 @@ pub enum ParseError {
     NotFound { query: String, records_dir: String },
     #[error("query '{query}' matched multiple ADRs: {}", matches.join(", "))]
     AmbiguousTarget { query: String, matches: Vec<String> },
+    #[error("refusing path '{query}' outside configured ADR directory '{records_dir}'")]
+    PathTraversal { query: String, records_dir: String },
     #[error("ADR003 in '{file_path}' at line {line_start}: {message}")]
     Adr003 {
         file_path: String,
@@ -57,7 +59,10 @@ impl ParseError {
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Adr003 { .. } => 1,
-            Self::Io { .. } | Self::NotFound { .. } | Self::AmbiguousTarget { .. } => 2,
+            Self::Io { .. }
+            | Self::NotFound { .. }
+            | Self::AmbiguousTarget { .. }
+            | Self::PathTraversal { .. } => 2,
         }
     }
 
@@ -86,7 +91,7 @@ impl ParseError {
                 line_end: None,
                 message: self.to_string(),
                 remediation_hint: Some(format!(
-                    "Run `adr list --json` to inspect valid ADR IDs and filenames instead of '{query}'."
+                    "Run `adrkeep list --json` to inspect valid ADR IDs and filenames instead of '{query}'."
                 )),
             },
             Self::AmbiguousTarget { .. } => Diagnostic {
@@ -98,6 +103,18 @@ impl ParseError {
                 message: self.to_string(),
                 remediation_hint: Some(
                     "Provide a full 4-digit ID, filename stem, or file path.".to_string(),
+                ),
+            },
+            Self::PathTraversal { .. } => Diagnostic {
+                code: "PATH_TRAVERSAL".to_string(),
+                severity: AuditSeverity::Error,
+                file_path: None,
+                line_start: None,
+                line_end: None,
+                message: self.to_string(),
+                remediation_hint: Some(
+                    "Specify an ADR numeric ID, filename stem, or relative path within the configured records_dir."
+                        .to_string(),
                 ),
             },
             Self::Io { path, .. } => Diagnostic {
@@ -126,11 +143,14 @@ pub fn parse_adr_file(repo_root: &Path, path: &Path) -> Result<AdrRecord, ParseE
         path: path.display().to_string(),
         source,
     })?;
-    let rel = path
+    let canon_root = repo_root
+        .canonicalize()
+        .unwrap_or_else(|_| repo_root.to_path_buf());
+    let rel_path = path
         .strip_prefix(repo_root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/");
+        .or_else(|_| path.strip_prefix(&canon_root))
+        .unwrap_or(path);
+    let rel = rel_path.to_string_lossy().replace('\\', "/");
     parse_adr_str(&raw, &rel)
 }
 
@@ -138,20 +158,24 @@ pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::E
     if !records_dir.exists() {
         return Ok(Vec::new());
     }
+    let canonical_records = records_dir.canonicalize()?;
     let mut files = Vec::new();
-    for entry in fs::read_dir(records_dir)? {
+    for entry in fs::read_dir(&canonical_records)? {
         let entry = entry?;
         let path = entry.path();
-        if !path.is_file() {
+        let Ok(canonical_entry) = path.canonicalize() else {
+            continue;
+        };
+        if !canonical_entry.starts_with(&canonical_records) || !canonical_entry.is_file() {
             continue;
         }
-        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        let Some(ext) = canonical_entry.extension().and_then(|e| e.to_str()) else {
             continue;
         };
         if !ext.eq_ignore_ascii_case("md") {
             continue;
         }
-        let name = path
+        let name = canonical_entry
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("")
@@ -159,7 +183,7 @@ pub fn discover_adr_files(records_dir: &Path) -> Result<Vec<PathBuf>, std::io::E
         if matches!(name.as_str(), "index.md" | "readme.md" | "template.md") {
             continue;
         }
-        files.push(path);
+        files.push(canonical_entry);
     }
     files.sort();
     Ok(files)
@@ -177,23 +201,80 @@ fn normalize_numeric_query(query: &str) -> Option<String> {
     Some(format!("{num:04}"))
 }
 
+fn has_traversal_syntax(raw: &str) -> bool {
+    let p = Path::new(raw);
+    if p.is_absolute()
+        || p.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return true;
+    }
+    raw.split(['/', '\\']).any(|seg| seg == "..")
+}
+
 pub fn resolve_adr_target(
     repo_root: &Path,
     records_dir: &Path,
     query: &str,
 ) -> Result<PathBuf, ParseError> {
     let trimmed = query.trim();
-    let direct_repo = repo_root.join(trimmed);
-    if direct_repo.is_file() {
-        return Ok(direct_repo);
+    let records_display = records_dir.display().to_string();
+    if trimmed.is_empty() {
+        return Err(ParseError::NotFound {
+            query: trimmed.to_string(),
+            records_dir: records_display,
+        });
     }
-    let direct_records = records_dir.join(trimmed);
-    if direct_records.is_file() {
-        return Ok(direct_records);
+
+    let canonical_records = if records_dir.exists() {
+        Some(
+            records_dir
+                .canonicalize()
+                .map_err(|source| ParseError::Io {
+                    path: records_display.clone(),
+                    source,
+                })?,
+        )
+    } else {
+        None
+    };
+
+    let candidate_paths: Vec<PathBuf> = if Path::new(trimmed).is_absolute() {
+        vec![PathBuf::from(trimmed)]
+    } else {
+        vec![repo_root.join(trimmed), records_dir.join(trimmed)]
+    };
+
+    for candidate in &candidate_paths {
+        if let Ok(canon) = candidate.canonicalize() {
+            if let Some(ref canon_records) = canonical_records {
+                if canon.starts_with(canon_records) {
+                    if canon.is_file() {
+                        return Ok(canon);
+                    }
+                    continue;
+                }
+            }
+            return Err(ParseError::PathTraversal {
+                query: trimmed.to_string(),
+                records_dir: records_display,
+            });
+        }
+    }
+
+    if has_traversal_syntax(trimmed) {
+        return Err(ParseError::PathTraversal {
+            query: trimmed.to_string(),
+            records_dir: records_display,
+        });
     }
 
     let candidates = discover_adr_files(records_dir).map_err(|source| ParseError::Io {
-        path: records_dir.display().to_string(),
+        path: records_display.clone(),
         source,
     })?;
 
@@ -213,7 +294,7 @@ pub fn resolve_adr_target(
     match matches.len() {
         0 => Err(ParseError::NotFound {
             query: trimmed.to_string(),
-            records_dir: records_dir.display().to_string(),
+            records_dir: records_display,
         }),
         1 => Ok(matches.remove(0)),
         _ => Err(ParseError::AmbiguousTarget {
@@ -249,6 +330,44 @@ mod tests {
 
         let discovered = discover_adr_files(&adr_dir).expect("discover");
         assert_eq!(discovered.len(), 2);
+    }
+
+    #[test]
+    fn resolve_target_and_discover_block_cwe22_path_traversal_and_escape_symlinks() {
+        let dir = TempDir::new().expect("tempdir");
+        let adr_dir = dir.path().join("docs/adr");
+        fs::create_dir_all(&adr_dir).expect("mkdir");
+        let secret = dir.path().join("secret.md");
+        fs::write(&secret, "# Secret\n").expect("write secret");
+        fs::write(adr_dir.join("0001-safe.md"), "# Safe\n").expect("write safe");
+
+        for traversal in [
+            "/etc/hostname",
+            "../../secret.md",
+            "secret.md",
+            "../secret.md",
+        ] {
+            let err = resolve_adr_target(dir.path(), &adr_dir, traversal)
+                .expect_err("traversal must fail");
+            assert!(
+                matches!(err, ParseError::PathTraversal { .. }),
+                "expected PathTraversal for '{traversal}', got {err:?}"
+            );
+            assert_eq!(err.exit_code(), 2);
+            assert_eq!(err.to_diagnostic().code, "PATH_TRAVERSAL");
+        }
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&secret, adr_dir.join("0002-escape.md")).expect("symlink");
+            let discovered = discover_adr_files(&adr_dir).expect("discover");
+            assert_eq!(discovered.len(), 1);
+            assert!(discovered[0].ends_with("0001-safe.md"));
+
+            let err = resolve_adr_target(dir.path(), &adr_dir, "0002-escape.md")
+                .expect_err("symlink escape must fail");
+            assert!(matches!(err, ParseError::PathTraversal { .. }));
+        }
     }
 
     proptest! {

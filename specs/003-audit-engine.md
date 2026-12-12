@@ -9,7 +9,7 @@
 Templates always render inside `minijinja`'s sandboxed environment (`template.md.j2`) paired with an optional `schema.yaml`:
 
 1. **Repo-local overrides:** `<records_dir>/.templates/<archetype>/` (falling back to `<records_dir>/template.md` for `pyadr` compatibility).
-2. **Organization template pack:** Configured via `template_pack_dir` or synced explicitly via `adr templates sync` into `$XDG_CACHE_HOME/adrkit/packs` (no implicit network I/O during `propose`, `audit`, or `mcp`).
+2. **Organization template pack:** Configured via `template_pack_dir` or synced explicitly via `adrkeep templates sync` into `$XDG_CACHE_HOME/adrkeep/packs` (no implicit network I/O during `propose`, `audit`, or `mcp`).
 3. **Built-in compiled archetypes:** `default`, `legacy-madr2`, `security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`.
 
 ## 2. Audit Rule Catalog (`ADR001`–`ADR011`)

@@ -7,13 +7,13 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use adrkit_core::config::ResolvedConfig;
-use adrkit_core::models::{
+use adrkeep_core::config::ResolvedConfig;
+use adrkeep_core::models::{
     builtin_command_catalog, builtin_rule_catalog, AdrStatus, AuditSeverity, CapabilitiesReport,
     CliEnvelope, Diagnostic, InvocationPersona,
 };
-use adrkit_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
-use adrkit_core::schemas::SchemaKind;
+use adrkeep_core::parser::{discover_adr_files, parse_adr_file, resolve_adr_target};
+use adrkeep_core::schemas::SchemaKind;
 use clap::{Parser, Subcommand};
 
 use commands_lifecycle::{
@@ -24,14 +24,18 @@ use commands_lifecycle::{
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "adr",
+    name = "adrkeep",
     version,
-    about = "Fast, portable, agent-native ADR lifecycle and governance CLI (adr / pyadr / git-adr)"
+    about = "Fast, portable, agent-native ADR lifecycle and governance CLI (adrkeep / pyadr / git-adr)"
 )]
 struct Cli {
     /// Repository root path (defaults to current working directory)
     #[arg(long, global = true, default_value = ".")]
     repo_root: PathBuf,
+
+    /// Override ADR records directory (takes precedence over environment and config files)
+    #[arg(long, global = true)]
+    records_dir: Option<String>,
 
     /// Emit deterministic JSON conforming to schemas/cli-envelope.schema.json
     #[arg(long, global = true)]
@@ -56,8 +60,11 @@ enum Commands {
         name: String,
     },
 
-    /// Display resolved repository configuration and precedence source
-    Config,
+    /// Inspect or mutate repository configuration (list | get <key> | set <key> <value>)
+    Config {
+        /// Optional subcommand (list|get|set) or legacy pyadr `<key> [<value>]`
+        args: Vec<String>,
+    },
 
     /// Parse and inspect a single ADR record by numeric ID, slug, or file path
     Inspect {
@@ -210,7 +217,7 @@ impl Commands {
         match self {
             Self::Capabilities => "capabilities",
             Self::Schema { .. } => "schema",
-            Self::Config => "config",
+            Self::Config { .. } => "config",
             Self::Inspect { .. } => "inspect",
             Self::List { .. } => "list",
             Self::Mcp => "mcp",
@@ -233,17 +240,23 @@ impl Commands {
 }
 
 fn detect_persona() -> InvocationPersona {
-    if let Ok(env_persona) = std::env::var("ADRKIT_INVOKED_AS") {
+    if let Some(arg0) = std::env::args_os().next() {
+        if let Some(stem) = Path::new(&arg0).file_stem().and_then(|s| s.to_str()) {
+            let from_arg0 = InvocationPersona::from_name(stem);
+            if matches!(
+                from_arg0,
+                InvocationPersona::Pyadr | InvocationPersona::GitAdr
+            ) {
+                return from_arg0;
+            }
+        }
+    }
+    if let Ok(env_persona) = std::env::var("ADRKEEP_INVOKED_AS") {
         if !env_persona.trim().is_empty() {
             return InvocationPersona::from_name(&env_persona);
         }
     }
-    if let Some(arg0) = std::env::args_os().next() {
-        if let Some(stem) = Path::new(&arg0).file_stem().and_then(|s| s.to_str()) {
-            return InvocationPersona::from_name(stem);
-        }
-    }
-    InvocationPersona::Adr
+    InvocationPersona::Adrkeep
 }
 
 fn is_truthy_env(key: &str) -> bool {
@@ -261,7 +274,7 @@ fn emit_planned_stub(command: &str, milestone: &str, json_mode: bool) -> ExitCod
         "Command '{command}' is scheduled for Milestone {milestone} and is not yet implemented."
     );
     let hint = format!(
-        "Run `adr capabilities --json` to inspect ready commands; implement {milestone} next."
+        "Run `adrkeep capabilities --json` to inspect ready commands; implement {milestone} next."
     );
     emit_diagnostics(
         command,
@@ -286,12 +299,12 @@ fn run_capabilities(
     json_mode: bool,
 ) -> ExitCode {
     let report = CapabilitiesReport {
-        binary_name: "adrkit".to_string(),
+        binary_name: "adrkeep".to_string(),
         invoked_as: persona,
         version: env!("CARGO_PKG_VERSION").to_string(),
         non_interactive,
         supported_personas: vec![
-            InvocationPersona::Adr,
+            InvocationPersona::Adrkeep,
             InvocationPersona::Pyadr,
             InvocationPersona::GitAdr,
         ],
@@ -309,7 +322,7 @@ fn run_capabilities(
         print_json_envelope(&CliEnvelope::success("capabilities", report));
     } else {
         println!(
-            "adrkit {} (invoked as '{}', records_dir='{}', source={:?})",
+            "adrkeep {} (invoked as '{}', records_dir='{}', source={:?})",
             report.version,
             report.invoked_as.as_str(),
             report.resolved_config.records_dir,
@@ -353,7 +366,7 @@ fn run_schema(name: &str, json_mode: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run_config(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
+fn print_config_summary(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
     let summary = cfg.to_summary();
     if json_mode {
         print_json_envelope(&CliEnvelope::success("config", summary));
@@ -369,6 +382,108 @@ fn run_config(cfg: &ResolvedConfig, json_mode: bool) -> ExitCode {
         );
     }
     ExitCode::SUCCESS
+}
+
+fn emit_config_get(cfg: &ResolvedConfig, key: &str, json_mode: bool) -> ExitCode {
+    match cfg.get_value(key) {
+        Ok(val) => {
+            if json_mode {
+                print_json_envelope(&CliEnvelope::success(
+                    "config",
+                    serde_json::json!({ "key": key, "value": val }),
+                ));
+            } else {
+                println!("{}", val.unwrap_or_default());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => emit_config_error("config", json_mode, &err),
+    }
+}
+
+fn emit_config_usage(message: &str, json_mode: bool) -> ExitCode {
+    emit_diagnostics(
+        "config",
+        2,
+        json_mode,
+        vec![Diagnostic {
+            code: "INVALID_INPUT".to_string(),
+            severity: AuditSeverity::Error,
+            file_path: None,
+            line_start: None,
+            line_end: None,
+            message: message.to_string(),
+            remediation_hint: Some(
+                "Use `adrkeep config [list | get <key> | set <key> <value>]` or `pyadr config [<key> [<value>]]`."
+                    .to_string(),
+            ),
+        }],
+    )
+}
+
+fn run_config_cmd(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    records_dir_cli: Option<&str>,
+    persona: InvocationPersona,
+    args: &[String],
+    json_mode: bool,
+) -> ExitCode {
+    if args.is_empty() || (args.len() == 1 && args[0] == "list") {
+        return print_config_summary(cfg, json_mode);
+    }
+
+    match args[0].as_str() {
+        "get" => {
+            if args.len() != 2 {
+                return emit_config_usage("Usage: `adrkeep config get <key>`.", json_mode);
+            }
+            return emit_config_get(cfg, &args[1], json_mode);
+        }
+        "set" => {
+            if args.len() != 3 {
+                return emit_config_usage("Usage: `adrkeep config set <key> <value>`.", json_mode);
+            }
+            match ResolvedConfig::set_config_value(repo_root, &args[1], &args[2], false) {
+                Ok(mut updated) => {
+                    if let Err(err) = updated.apply_cli_overrides(records_dir_cli) {
+                        return emit_config_error("config", json_mode, &err);
+                    }
+                    return print_config_summary(&updated, json_mode);
+                }
+                Err(err) => return emit_config_error("config", json_mode, &err),
+            }
+        }
+        "list" => {
+            return emit_config_usage("Usage: `adrkeep config list`.", json_mode);
+        }
+        _ => {}
+    }
+
+    if persona == InvocationPersona::Pyadr {
+        if args.len() == 1 {
+            return emit_config_get(cfg, &args[0], json_mode);
+        }
+        if args.len() == 2 {
+            match ResolvedConfig::set_config_value(repo_root, &args[0], &args[1], true) {
+                Ok(mut updated) => {
+                    if let Err(err) = updated.apply_cli_overrides(records_dir_cli) {
+                        return emit_config_error("config", json_mode, &err);
+                    }
+                    return print_config_summary(&updated, json_mode);
+                }
+                Err(err) => return emit_config_error("config", json_mode, &err),
+            }
+        }
+    }
+
+    emit_config_usage(
+        &format!(
+            "Unknown config subcommand or arguments: '{}'.",
+            args.join(" ")
+        ),
+        json_mode,
+    )
 }
 
 fn run_inspect(repo_root: &Path, cfg: &ResolvedConfig, target: &str, json_mode: bool) -> ExitCode {
@@ -503,16 +618,54 @@ fn run_list(
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            if matches!(
+                err.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) {
+                let _ = err.print();
+                return ExitCode::SUCCESS;
+            }
+            let json_requested = std::env::args_os()
+                .skip(1)
+                .take_while(|a| a != "--")
+                .any(|a| a == "--json");
+            if json_requested {
+                return emit_diagnostics(
+                    "cli",
+                    2,
+                    true,
+                    vec![Diagnostic {
+                        code: "CLI_USAGE_ERROR".to_string(),
+                        severity: AuditSeverity::Error,
+                        file_path: None,
+                        line_start: None,
+                        line_end: None,
+                        message: err.to_string().trim().to_string(),
+                        remediation_hint: Some(
+                            "Run `adrkeep --help` or `adrkeep capabilities --json` to inspect valid commands and flags."
+                                .to_string(),
+                        ),
+                    }],
+                );
+            }
+            let _ = err.print();
+            return ExitCode::from(err.exit_code().clamp(1, 255) as u8);
+        }
+    };
+
     let persona = detect_persona();
     let non_interactive = detect_non_interactive(cli.non_interactive);
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
+    let repo_root = cli.repo_root.canonicalize().unwrap_or(cli.repo_root);
 
     if let Commands::Schema { ref name } = cli.command {
         return run_schema(name, cli.json);
     }
     if let Commands::Mcp = cli.command {
-        return match adrkit_mcp::run_stdio(cli.repo_root) {
+        return match adrkeep_mcp::run_stdio(repo_root) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("mcp server error: {err}");
@@ -525,12 +678,16 @@ fn main() -> ExitCode {
     }
 
     let cmd_name = cli.command.name_for_errors();
-    let cfg = match ResolvedConfig::load(&cli.repo_root, &env_map) {
+    let mut cfg = match ResolvedConfig::load(&repo_root, &env_map) {
         Ok(c) => c,
         Err(err) => return emit_config_error(cmd_name, cli.json, &err),
     };
+    if let Err(err) = cfg.apply_cli_overrides(cli.records_dir.as_deref()) {
+        return emit_config_error(cmd_name, cli.json, &err);
+    }
+
     let ctx = CmdContext {
-        repo_root: &cli.repo_root,
+        repo_root: &repo_root,
         cfg: &cfg,
         persona,
         json_mode: cli.json,
@@ -538,9 +695,16 @@ fn main() -> ExitCode {
 
     match cli.command {
         Commands::Capabilities => run_capabilities(&cfg, persona, non_interactive, cli.json),
-        Commands::Config => run_config(&cfg, cli.json),
-        Commands::Inspect { target } => run_inspect(&cli.repo_root, &cfg, &target, cli.json),
-        Commands::List { status } => run_list(&cli.repo_root, &cfg, status.as_deref(), cli.json),
+        Commands::Config { args } => run_config_cmd(
+            &repo_root,
+            &cfg,
+            cli.records_dir.as_deref(),
+            persona,
+            &args,
+            cli.json,
+        ),
+        Commands::Inspect { target } => run_inspect(&repo_root, &cfg, &target, cli.json),
+        Commands::List { status } => run_list(&repo_root, &cfg, status.as_deref(), cli.json),
         Commands::Init { format } => run_init(ctx, format.as_deref()),
         Commands::Propose {
             title,
@@ -581,9 +745,50 @@ fn main() -> ExitCode {
             pre_merge,
             format,
         } => {
-            let json_out = cli.json || format.eq_ignore_ascii_case("json");
-            let pre = pre_merge && !compat_pyadr && persona != InvocationPersona::Pyadr;
-            run_baseline_audit_cmd(ctx, "audit", pre, json_out)
+            let fmt = format.trim().to_ascii_lowercase();
+            match fmt.as_str() {
+                "text" | "json" => {
+                    let json_out = cli.json || fmt == "json";
+                    let pre = pre_merge && !compat_pyadr;
+                    run_baseline_audit_cmd(ctx, "audit", pre, json_out)
+                }
+                "sarif" | "github" => emit_diagnostics(
+                    "audit",
+                    2,
+                    cli.json,
+                    vec![Diagnostic {
+                        code: "NOT_IMPLEMENTED_YET".to_string(),
+                        severity: AuditSeverity::Error,
+                        file_path: None,
+                        line_start: None,
+                        line_end: None,
+                        message: format!(
+                            "Audit format '{fmt}' is scheduled for Milestone M3 and is not yet implemented."
+                        ),
+                        remediation_hint: Some(
+                            "Use `--format text` or `--format json` for M2 baseline audits."
+                                .to_string(),
+                        ),
+                    }],
+                ),
+                _ => emit_diagnostics(
+                    "audit",
+                    2,
+                    cli.json,
+                    vec![Diagnostic {
+                        code: "INVALID_FORMAT".to_string(),
+                        severity: AuditSeverity::Error,
+                        file_path: None,
+                        line_start: None,
+                        line_end: None,
+                        message: format!("Unsupported audit format '{format}'."),
+                        remediation_hint: Some(
+                            "Pass `--format text` or `--format json` (sarif/github arrive in M3)."
+                                .to_string(),
+                        ),
+                    }],
+                ),
+            }
         }
         Commands::PreMergeChecks => run_baseline_audit_cmd(ctx, "pre-merge-checks", true, cli.json),
         Commands::Commit {

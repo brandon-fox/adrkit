@@ -101,7 +101,7 @@ impl LifecycleError {
                 "NO_PROPOSED_ADR",
                 None,
                 self.to_string(),
-                "Create a draft first with `adr propose <title>` or specify an explicit ADR ID.",
+                "Create a draft first with `adrkeep propose <title>` or specify an explicit ADR ID.",
             ),
             Self::AmbiguousProposedAdr { .. } => simple_diag(
                 "AMBIGUOUS_PROPOSED_ADR",
@@ -163,7 +163,11 @@ pub(crate) fn today_iso() -> String {
 }
 
 pub(crate) fn rel_path(repo_root: &Path, path: &Path) -> String {
+    let canon_root = repo_root
+        .canonicalize()
+        .unwrap_or_else(|_| repo_root.to_path_buf());
     path.strip_prefix(repo_root)
+        .or_else(|_| path.strip_prefix(&canon_root))
         .unwrap_or(path)
         .to_string_lossy()
         .replace('\\', "/")
@@ -314,10 +318,11 @@ pub fn init_repo(
         && !repo_root.join(".adr.toml").exists()
         && !repo_root.join(".adr").exists()
     {
-        let toml_body = format!(
-            "records_dir = \"{}\"\ndefault_archetype = \"{}\"\nid_strategy = \"draft-xxxx\"\n",
-            cfg.records_dir, cfg.default_archetype
-        );
+        let mut doc = toml_edit::DocumentMut::new();
+        doc["records_dir"] = toml_edit::value(cfg.records_dir.as_str());
+        doc["default_archetype"] = toml_edit::value(cfg.default_archetype.as_str());
+        doc["id_strategy"] = toml_edit::value("draft-xxxx");
+        let toml_body = doc.to_string();
         affected.push(atomic_write_rel(
             repo_root,
             &repo_root.join(".adr.toml"),
@@ -349,7 +354,7 @@ pub fn init_repo(
                     .to_string(),
             ),
             decision: Some(
-                "Adopt Lightweight Architecture Decision Records managed with adrkit.".to_string(),
+                "Adopt Lightweight Architecture Decision Records managed with adrkeep.".to_string(),
             ),
             consequences: Some(
                 "Architectural history remains searchable, auditable, and scoped for humans and agents."
@@ -812,7 +817,19 @@ pub fn sync_filenames(
     repo_root: &Path,
     cfg: &ResolvedConfig,
 ) -> Result<LifecycleReport, LifecycleError> {
+    sync_filenames_for(repo_root, cfg, None)
+}
+
+pub fn sync_filenames_for(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    target: Option<&str>,
+) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
+    let target_canon = match target {
+        Some(q) => Some(resolve_adr_target(repo_root, &records_dir, q)?),
+        None => None,
+    };
     let paths = discover_adr_files(&records_dir).map_err(|source| LifecycleError::Io {
         path: records_dir.display().to_string(),
         source,
@@ -837,7 +854,13 @@ pub fn sync_filenames(
                 path: rel_path(repo_root, &dest),
             });
         }
-        if dest != path {
+        let is_selected = match &target_canon {
+            Some(sel) => sel == &path,
+            None => true,
+        };
+        let dest_cmp = dest.canonicalize().unwrap_or_else(|_| dest.clone());
+        let path_cmp = path.canonicalize().unwrap_or_else(|_| path.clone());
+        if is_selected && dest_cmp != path_cmp {
             plans.push((path, dest));
         }
     }
@@ -891,7 +914,8 @@ pub fn migrate_records(
         return Err(LifecycleError::InvalidInput {
             message: "Specify an ADR target or pass --all to migrate Format v1 records."
                 .to_string(),
-            hint: "Run `adr migrate --all --json` or `adr migrate <id_or_path>`.".to_string(),
+            hint: "Run `adrkeep migrate --all --json` or `adrkeep migrate <id_or_path>`."
+                .to_string(),
         });
     };
 
@@ -1048,5 +1072,37 @@ mod tests {
             err_reaccept.to_diagnostic().code,
             "INVALID_STATE_TRANSITION"
         );
+    }
+
+    #[test]
+    fn init_repo_escapes_backslashes_and_sync_filenames_for_targets_single_adr() {
+        let dir = TempDir::new().expect("tempdir");
+        let mut cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        cfg.records_dir = r"docs\adr".to_string();
+
+        init_repo(dir.path(), &cfg, FormatVersion::V2Frontmatter, true).expect("init with \\");
+        let reloaded = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("reload toml");
+        assert_eq!(reloaded.records_dir, r"docs\adr");
+
+        let dir2 = TempDir::new().expect("tempdir 2");
+        let mut cfg2 = ResolvedConfig::load(dir2.path(), &BTreeMap::new()).expect("cfg2");
+        cfg2.records_dir = "docs/adr".to_string();
+        let records = dir2.path().join("docs/adr");
+        fs::create_dir_all(&records).expect("mkdir");
+        fs::write(
+            records.join("0001-wrong-slug.md"),
+            "---\nstatus: accepted\ndate: 2026-01-01\n---\n\n# First Decision\n",
+        )
+        .expect("write 1");
+        fs::write(
+            records.join("0002-also-wrong.md"),
+            "---\nstatus: accepted\ndate: 2026-01-02\n---\n\n# Second Decision\n",
+        )
+        .expect("write 2");
+
+        let rep = sync_filenames_for(dir2.path(), &cfg2, Some("1")).expect("sync single");
+        assert_eq!(rep.affected_files, vec!["docs/adr/0001-first-decision.md"]);
+        assert_eq!(rep.removed_files, vec!["docs/adr/0001-wrong-slug.md"]);
+        assert!(records.join("0002-also-wrong.md").is_file());
     }
 }

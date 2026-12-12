@@ -2,18 +2,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use adrkit_core::config::ResolvedConfig;
-use adrkit_core::git::GitClient;
-use adrkit_core::lifecycle::baseline_audit::run_baseline_audit;
-use adrkit_core::lifecycle::{
+use adrkeep_core::config::ResolvedConfig;
+use adrkeep_core::git::{GitClient, GitError};
+use adrkeep_core::lifecycle::baseline_audit::run_baseline_audit;
+use adrkeep_core::lifecycle::{
     build_index_report, deprecate_adr, init_repo, migrate_records, propose_adr, supersede_adr,
-    sync_filenames, transition_proposed, DraftInput, LifecycleError,
+    sync_filenames, sync_filenames_for, transition_proposed, DraftInput, LifecycleError,
 };
-use adrkit_core::models::{
+use adrkeep_core::models::{
     AdrStatus, AuditSeverity, CliEnvelope, Diagnostic, FormatVersion, InvocationPersona,
     LifecycleReport,
 };
-use adrkit_core::slug::slugify;
+use adrkeep_core::slug::slugify;
 use clap::Args;
 
 #[derive(Debug, Clone, Copy)]
@@ -94,7 +94,7 @@ pub(crate) fn emit_diagnostics(
 pub(crate) fn emit_config_error(
     command: &str,
     json_mode: bool,
-    err: &adrkit_core::config::ConfigError,
+    err: &adrkeep_core::config::ConfigError,
 ) -> ExitCode {
     emit_diagnostics(
         command,
@@ -152,15 +152,31 @@ fn emit_lifecycle_result(
     }
 }
 
+fn ensure_explicit_git_repo(ctx: CmdContext<'_>, opts: GitOpts) -> Result<bool, LifecycleError> {
+    let git = GitClient::new(ctx.repo_root);
+    let inside = git.is_inside_work_tree();
+    if (opts.branch || opts.stage || opts.commit) && !inside {
+        return Err(LifecycleError::Git(GitError::CommandFailed {
+            command: "git rev-parse --is-inside-work-tree".to_string(),
+            stderr: "not inside a git repository; pass --no-branch/--no-stage or initialize git"
+                .to_string(),
+        }));
+    }
+    Ok(inside)
+}
+
 fn finish_git_lifecycle(
     ctx: CmdContext<'_>,
     command: &str,
     opts: GitOpts,
-    is_propose: bool,
+    prechecked_branch: Option<String>,
     mut result: Result<LifecycleReport, LifecycleError>,
 ) -> ExitCode {
     if let Ok(ref mut rep) = result {
-        if let Err(err) = apply_git_workflow(ctx, opts, is_propose, rep) {
+        if let Some(branch) = prechecked_branch {
+            rep.git_branch = Some(branch);
+        }
+        if let Err(err) = apply_git_workflow(ctx, opts, rep) {
             result = Err(err);
         }
     }
@@ -170,22 +186,17 @@ fn finish_git_lifecycle(
 fn apply_git_workflow(
     ctx: CmdContext<'_>,
     opts: GitOpts,
-    is_propose: bool,
     report: &mut LifecycleReport,
 ) -> Result<(), LifecycleError> {
     let git = GitClient::new(ctx.repo_root);
     if !git.is_inside_work_tree() {
-        return Ok(());
-    }
-
-    let should_branch =
-        is_propose && (ctx.persona == InvocationPersona::GitAdr || opts.branch) && !opts.no_branch;
-    if should_branch {
-        if let Some(ref rec) = report.primary_record {
-            let branch = format!("adr/propose-{}", rec.slug);
-            git.checkout_new_branch(&branch, Some(&ctx.cfg.base_branch))?;
-            report.git_branch = Some(branch);
+        if opts.branch || opts.stage || opts.commit {
+            return Err(LifecycleError::Git(GitError::CommandFailed {
+                command: "git rev-parse --is-inside-work-tree".to_string(),
+                stderr: "not inside a git repository".to_string(),
+            }));
         }
+        return Ok(());
     }
 
     let should_stage =
@@ -320,13 +331,42 @@ pub(crate) fn run_propose(
             ctx.json_mode,
             Err(LifecycleError::InvalidInput {
                 message: "Missing ADR title for `propose`.".to_string(),
-                hint: "Run `adr propose \"<Title>\"` or pass `title` in `--from-json`.".to_string(),
+                hint: "Run `adrkeep propose \"<Title>\"` or pass `title` in `--from-json`."
+                    .to_string(),
             }),
         );
     };
 
+    let inside_git = match ensure_explicit_git_repo(ctx, opts) {
+        Ok(v) => v,
+        Err(err) => return emit_lifecycle_result("propose", ctx.json_mode, Err(err)),
+    };
+
+    let should_branch = !opts.no_branch
+        && (opts.branch || (ctx.persona == InvocationPersona::GitAdr && inside_git));
+    let mut prechecked_branch = None;
+    if should_branch {
+        let slug = slugify(&title);
+        if slug.is_empty() {
+            return emit_lifecycle_result(
+                "propose",
+                ctx.json_mode,
+                Err(LifecycleError::InvalidInput {
+                    message: "ADR title must produce a non-empty kebab-case slug.".to_string(),
+                    hint: "Provide an ASCII/Unicode alphanumeric title.".to_string(),
+                }),
+            );
+        }
+        let branch = format!("adr/propose-{slug}");
+        let git = GitClient::new(ctx.repo_root);
+        if let Err(err) = git.checkout_new_branch(&branch, Some(&ctx.cfg.base_branch)) {
+            return emit_lifecycle_result("propose", ctx.json_mode, Err(LifecycleError::Git(err)));
+        }
+        prechecked_branch = Some(branch);
+    }
+
     let result = propose_adr(ctx.repo_root, ctx.cfg, &title, &loaded.draft, None);
-    finish_git_lifecycle(ctx, "propose", opts, true, result)
+    finish_git_lifecycle(ctx, "propose", opts, prechecked_branch, result)
 }
 
 pub(crate) fn run_transition(
@@ -340,8 +380,11 @@ pub(crate) fn run_transition(
     } else {
         "reject"
     };
+    if let Err(err) = ensure_explicit_git_repo(ctx, opts) {
+        return emit_lifecycle_result(cmd, ctx.json_mode, Err(err));
+    }
     let result = transition_proposed(ctx.repo_root, ctx.cfg, target, status);
-    finish_git_lifecycle(ctx, cmd, opts, false, result)
+    finish_git_lifecycle(ctx, cmd, opts, None, result)
 }
 
 pub(crate) fn run_deprecate(
@@ -350,8 +393,11 @@ pub(crate) fn run_deprecate(
     reason: Option<&str>,
     opts: GitOpts,
 ) -> ExitCode {
+    if let Err(err) = ensure_explicit_git_repo(ctx, opts) {
+        return emit_lifecycle_result("deprecate", ctx.json_mode, Err(err));
+    }
     let result = deprecate_adr(ctx.repo_root, ctx.cfg, target, reason);
-    finish_git_lifecycle(ctx, "deprecate", opts, false, result)
+    finish_git_lifecycle(ctx, "deprecate", opts, None, result)
 }
 
 pub(crate) fn run_supersede(
@@ -361,8 +407,11 @@ pub(crate) fn run_supersede(
     accept_new: bool,
     opts: GitOpts,
 ) -> ExitCode {
+    if let Err(err) = ensure_explicit_git_repo(ctx, opts) {
+        return emit_lifecycle_result("supersede", ctx.json_mode, Err(err));
+    }
     let result = supersede_adr(ctx.repo_root, ctx.cfg, old_target, new_target, accept_new);
-    finish_git_lifecycle(ctx, "supersede", opts, false, result)
+    finish_git_lifecycle(ctx, "supersede", opts, None, result)
 }
 
 pub(crate) fn run_commit(
@@ -371,6 +420,17 @@ pub(crate) fn run_commit(
     paths: &[PathBuf],
     message: Option<&str>,
 ) -> ExitCode {
+    if paths.is_empty() {
+        return emit_lifecycle_result(
+            "commit",
+            ctx.json_mode,
+            Err(LifecycleError::InvalidInput {
+                message: "Missing file paths for `commit`.".to_string(),
+                hint: "Provide one or more ADR file paths: `adrkeep commit <action> <path>...`."
+                    .to_string(),
+            }),
+        );
+    }
     let git = GitClient::new(ctx.repo_root);
     let refs: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
     let result = (|| -> Result<LifecycleReport, LifecycleError> {
@@ -408,14 +468,27 @@ pub(crate) fn run_helper(ctx: CmdContext<'_>, args: &[String]) -> ExitCode {
     };
 
     if sub == "sync-filename" {
-        let res = sync_filenames(ctx.repo_root, ctx.cfg);
-        return emit_lifecycle_result("helper", ctx.json_mode, res);
+        let target = args.get(1).map(String::as_str);
+        let res = sync_filenames_for(ctx.repo_root, ctx.cfg, target);
+        return finish_git_lifecycle(
+            ctx,
+            "helper",
+            GitOpts {
+                branch: false,
+                no_branch: true,
+                stage: false,
+                no_stage: false,
+                commit: false,
+            },
+            None,
+            res,
+        );
     }
 
     let text = args[1..].join(" ");
     let out = match sub {
         "title-slug" => slugify(&text),
-        "title-lowercase" => text.trim().to_ascii_lowercase(),
+        "title-lowercase" => text.trim().to_lowercase(),
         other => {
             return emit_lifecycle_result(
                 "helper",

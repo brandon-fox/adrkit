@@ -65,6 +65,7 @@ impl IdStrategy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigSource {
+    Cli,
     Env,
     Toml,
     Pyproject,
@@ -74,8 +75,8 @@ pub enum ConfigSource {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum InvocationPersona {
-    #[serde(rename = "adr")]
-    Adr,
+    #[serde(rename = "adrkeep")]
+    Adrkeep,
     #[serde(rename = "pyadr")]
     Pyadr,
     #[serde(rename = "git-adr")]
@@ -85,7 +86,7 @@ pub enum InvocationPersona {
 impl InvocationPersona {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Adr => "adr",
+            Self::Adrkeep => "adrkeep",
             Self::Pyadr => "pyadr",
             Self::GitAdr => "git-adr",
         }
@@ -97,7 +98,7 @@ impl InvocationPersona {
         match stem {
             "pyadr" => Self::Pyadr,
             "git-adr" => Self::GitAdr,
-            _ => Self::Adr,
+            _ => Self::Adrkeep,
         }
     }
 }
@@ -350,7 +351,7 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
     (
         "config",
         "M0",
-        "Inspect resolved repository configuration and source tier",
+        "Inspect or mutate repository configuration and source tier",
     ),
     (
         "mcp",
@@ -557,7 +558,14 @@ mod tests {
 
     #[test]
     fn invocation_persona_handles_windows_suffix_and_aliases() {
-        assert_eq!(InvocationPersona::from_name("adr"), InvocationPersona::Adr);
+        assert_eq!(
+            InvocationPersona::from_name("adrkeep"),
+            InvocationPersona::Adrkeep
+        );
+        assert_eq!(
+            InvocationPersona::from_name("adrkeep.exe"),
+            InvocationPersona::Adrkeep
+        );
         assert_eq!(
             InvocationPersona::from_name("pyadr.exe"),
             InvocationPersona::Pyadr

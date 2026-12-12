@@ -12,7 +12,7 @@ Support both legacy `pyadr` MADR 2.1.2 records (**Format v1**) and modern YAML-f
 
 Configuration resolves from highest to lowest precedence:
 
-1. CLI flags (`--repo-root`, `--records-dir`, `--non-interactive`, `--json`)
+1. CLI flags (`--repo-root`, `--records-dir`, `--non-interactive`, `--json`; sets `config_source = "cli"`)
 2. Environment variables (`ADR_RECORDS_DIR`, `ADR_TEMPLATE_PACK_DIR`, `ADR_ID_STRATEGY`, `ADR_DEFAULT_ARCHETYPE`, `ADR_AGENT`, `ADR_BASE_BRANCH`)
 3. `.adr.toml` at repository root (`[tool.adr]` or top-level `[adr]` / root keys)
 4. `pyproject.toml` under `[tool.adr]`
@@ -40,12 +40,13 @@ Configuration resolves from highest to lowest precedence:
 
 * Mutating a Format v1 record (`accept`, `reject`, `deprecate`, `supersede`) updates `# <Title>`, `* Status:`, and `* Date:` in-place without reformatting the rest of the Markdown file (`Invariant I4`).
 * Mutating a Format v2 record updates YAML frontmatter fields while preserving the Markdown body below `# <Title>` verbatim.
-* Conversion from Format v1 to Format v2 occurs only via `migrate_v1_to_v2` (`adr migrate --to-v2`).
+* Conversion from Format v1 to Format v2 occurs only via `migrate_v1_to_v2` (`adrkeep migrate --to-v2`).
 * File writes stage into a same-directory `NamedTempFile` and atomically persist over the target path.
 
-## 5. CLI & MCP Surface Exposed in M1
+## 5. Path Containment & CLI/MCP Surface Exposed in M1
 
-* `adr inspect <id_or_path> [--json]`: Resolves direct file path, 4-digit numeric ID / integer (e.g. `42` -> `0042-*`), or filename stem/slug and emits `AdrRecord` conforming to `schemas/adr-record.schema.json`.
-* `adr list [--status <status>] [--json]`: Discovers `*.md` records under `records_dir` (excluding `index.md`, `README.md`, `template.md`), parses all files, optionally filters by status, and emits `Vec<AdrRecord>` (or aggregated `ADR003` diagnostics with exit code `1`).
+* `resolve_adr_target` enforces strict canonical path containment inside `records_dir`: absolute paths, `..` parent traversal, files elsewhere in `repo_root` outside `records_dir`, and escaping symlinks are rejected with diagnostic `PATH_TRAVERSAL` (exit code `2`) before reading file contents. `discover_adr_files` similarly skips symlinks whose canonical target escapes `records_dir`.
+* `adrkeep inspect <id_or_path> [--json]`: Resolves direct file path inside `records_dir`, 4-digit numeric ID / integer (e.g. `42` -> `0042-*`), or filename stem/slug and emits `AdrRecord` conforming to `schemas/adr-record.schema.json`.
+* `adrkeep list [--status <status>] [--json]`: Discovers `*.md` records under `records_dir` (excluding `index.md`, `README.md`, `template.md`), parses all files, optionally filters by status, and emits `Vec<AdrRecord>` (or aggregated `ADR003` diagnostics with exit code `1`).
 * MCP stdio tools: `adr_get(id_or_path)` and `adr_list(status?)`.
 

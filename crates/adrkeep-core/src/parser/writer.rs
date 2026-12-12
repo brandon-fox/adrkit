@@ -344,10 +344,10 @@ mod tests {
     fn atomic_write_persists_cleanly_in_directory() {
         let dir = TempDir::new().expect("tempdir");
         let file = dir.path().join("0001-test.md");
-        atomic_write_str(&file, "hello adrkit\n").expect("atomic write");
+        atomic_write_str(&file, "hello adrkeep\n").expect("atomic write");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
-            "hello adrkit\n"
+            "hello adrkeep\n"
         );
     }
 }

@@ -15,14 +15,17 @@ pub enum GitError {
 
 pub fn validate_git_ref(name: &str) -> Result<(), GitError> {
     let bad = name.is_empty()
+        || name == "@"
         || name.starts_with('-')
         || name.starts_with('/')
         || name.ends_with('/')
         || name.ends_with('.')
-        || name.ends_with(".lock")
         || name.contains("..")
         || name.contains("@{")
         || name.contains("//")
+        || name
+            .split('/')
+            .any(|seg| seg.is_empty() || seg.starts_with('.') || seg.ends_with(".lock"))
         || name.chars().any(|c| {
             c.is_control()
                 || c.is_whitespace()
@@ -57,6 +60,7 @@ impl GitClient {
             args.into_iter().map(|s| s.as_ref().to_owned()).collect();
         let output = Command::new("git")
             .current_dir(&self.workdir)
+            .env_remove("ADRKEEP_INVOKED_AS")
             .args(&argv)
             .output()?;
         if !output.status.success() {
@@ -84,6 +88,11 @@ impl GitClient {
                 .is_ok()
     }
 
+    pub fn has_commits(&self) -> bool {
+        self.run_args(["rev-parse", "--verify", "--quiet", "HEAD"])
+            .is_ok()
+    }
+
     pub fn init(&self, initial_branch: &str) -> Result<(), GitError> {
         validate_git_ref(initial_branch)?;
         self.run_args(["init"])?;
@@ -99,9 +108,16 @@ impl GitClient {
     pub fn checkout_new_branch(&self, branch: &str, base: Option<&str>) -> Result<(), GitError> {
         validate_git_ref(branch)?;
         if let Some(base_rev) = base {
+            validate_git_ref(base_rev)?;
             if self.rev_exists(base_rev) {
                 self.run_args(["checkout", "-b", branch, base_rev])?;
                 return Ok(());
+            }
+            if self.has_commits() {
+                return Err(GitError::CommandFailed {
+                    command: format!("git checkout -b {branch} {base_rev}"),
+                    stderr: format!("base branch or revision '{base_rev}' does not exist"),
+                });
             }
         }
         self.run_args(["checkout", "-b", branch])?;
@@ -137,12 +153,16 @@ mod tests {
     fn validate_git_ref_rejects_option_injection_and_traversal() {
         for bad in [
             "",
+            "@",
             "-f",
             "--upload-pack=evil",
             "feat..main",
             "feat/@{1}",
             "feat branch",
             "feat.lock",
+            "feat.lock/sub",
+            ".hidden",
+            "feat/.hidden",
         ] {
             assert!(validate_git_ref(bad).is_err(), "expected '{bad}' to fail");
         }
@@ -164,6 +184,16 @@ mod tests {
             .expect("gpgsign");
         git.run_args(["commit", "--allow-empty", "-m", "init"])
             .expect("empty commit");
+
+        let missing_err = git
+            .checkout_new_branch("adr/missing-base", Some("does-not-exist"))
+            .expect_err("missing base_rev should fail on non-unborn repo");
+        assert!(matches!(missing_err, GitError::CommandFailed { .. }));
+
+        let unsafe_err = git
+            .checkout_new_branch("adr/unsafe-base", Some("--upload-pack=evil"))
+            .expect_err("unsafe base_rev should fail");
+        assert!(matches!(unsafe_err, GitError::UnsafeRef { .. }));
 
         git.checkout_new_branch("adr/propose-test", Some("main"))
             .expect("checkout branch");

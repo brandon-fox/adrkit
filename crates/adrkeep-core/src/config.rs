@@ -140,6 +140,298 @@ impl ResolvedConfig {
 
         Ok(cfg)
     }
+
+    pub fn apply_cli_overrides(&mut self, records_dir: Option<&str>) -> Result<(), ConfigError> {
+        if let Some(dir) = records_dir {
+            let trimmed = dir.trim();
+            if trimmed.is_empty() {
+                return Err(ConfigError::InvalidValue {
+                    key: "records_dir".to_string(),
+                    value: dir.to_string(),
+                });
+            }
+            self.records_dir = trimmed.to_string();
+            self.config_source = ConfigSource::Cli;
+        }
+        Ok(())
+    }
+
+    pub fn get_value(&self, key: &str) -> Result<Option<String>, ConfigError> {
+        let norm = key.trim().to_ascii_lowercase().replace('-', "_");
+        match norm.as_str() {
+            "records_dir" => Ok(Some(self.records_dir.clone())),
+            "id_strategy" => Ok(Some(
+                match self.id_strategy {
+                    IdStrategy::DraftXxxx => "draft-xxxx",
+                    IdStrategy::Sequential => "sequential",
+                }
+                .to_string(),
+            )),
+            "default_archetype" => Ok(Some(self.default_archetype.clone())),
+            "template_pack_dir" => Ok(self.template_pack_dir.clone()),
+            "base_branch" | "target_branch" => Ok(Some(self.base_branch.clone())),
+            "enforce_strict_after_id" | "strict_after_id" => {
+                Ok(self.strict_after_id.map(|v| v.to_string()))
+            }
+            "enforce_strict_after_date" | "strict_after_date" => Ok(self.strict_after_date.clone()),
+            "max_proposed_age_days" => Ok(Some(self.max_proposed_age_days.to_string())),
+            "scan_code_refs" => Ok(Some(self.scan_code_refs.to_string())),
+            _ => Err(ConfigError::InvalidValue {
+                key: key.to_string(),
+                value: "unknown configuration key".to_string(),
+            }),
+        }
+    }
+
+    pub fn set_config_value(
+        repo_root: &Path,
+        key: &str,
+        value: &str,
+        legacy_ini: bool,
+    ) -> Result<Self, ConfigError> {
+        let trimmed_key = key.trim();
+        let trimmed_val = value.trim();
+        let norm = trimmed_key.to_ascii_lowercase().replace('-', "_");
+
+        if legacy_ini {
+            let ini_path = repo_root.join(".adr");
+            let ini_key = match norm.as_str() {
+                "records_dir" => {
+                    if trimmed_val.is_empty() {
+                        return Err(ConfigError::InvalidValue {
+                            key: trimmed_key.to_string(),
+                            value: value.to_string(),
+                        });
+                    }
+                    "records-dir"
+                }
+                "base_branch" | "target_branch" => {
+                    if trimmed_val.is_empty() {
+                        return Err(ConfigError::InvalidValue {
+                            key: trimmed_key.to_string(),
+                            value: value.to_string(),
+                        });
+                    }
+                    "base-branch"
+                }
+                "id_strategy" => {
+                    if IdStrategy::parse(trimmed_val).is_none() {
+                        return Err(ConfigError::InvalidValue {
+                            key: trimmed_key.to_string(),
+                            value: value.to_string(),
+                        });
+                    }
+                    "id-strategy"
+                }
+                _ => {
+                    return Err(ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    })
+                }
+            };
+            let existing = if ini_path.is_file() {
+                fs::read_to_string(&ini_path).map_err(|source| ConfigError::Io {
+                    path: ini_path.display().to_string(),
+                    source,
+                })?
+            } else {
+                String::new()
+            };
+            let updated = update_legacy_ini_text(&existing, ini_key, trimmed_val);
+            crate::parser::writer::atomic_write_str(&ini_path, &updated).map_err(|source| {
+                ConfigError::Io {
+                    path: ini_path.display().to_string(),
+                    source,
+                }
+            })?;
+            return Self::load(repo_root, &BTreeMap::new());
+        }
+
+        let toml_path = repo_root.join(".adr.toml");
+        let existing = if toml_path.is_file() {
+            fs::read_to_string(&toml_path).map_err(|source| ConfigError::Io {
+                path: toml_path.display().to_string(),
+                source,
+            })?
+        } else {
+            String::new()
+        };
+        let mut doc =
+            existing
+                .parse::<toml_edit::DocumentMut>()
+                .map_err(|e| ConfigError::InvalidValue {
+                    key: toml_path.display().to_string(),
+                    value: e.to_string(),
+                })?;
+
+        let typed_item: toml_edit::Item = match norm.as_str() {
+            "records_dir" | "default_archetype" | "base_branch" | "template_pack_dir" => {
+                if trimmed_val.is_empty() {
+                    return Err(ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    });
+                }
+                toml_edit::value(trimmed_val)
+            }
+            "target_branch" => {
+                if trimmed_val.is_empty() {
+                    return Err(ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    });
+                }
+                toml_edit::value(trimmed_val)
+            }
+            "id_strategy" => {
+                let parsed =
+                    IdStrategy::parse(trimmed_val).ok_or_else(|| ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    })?;
+                let canon = match parsed {
+                    IdStrategy::DraftXxxx => "draft-xxxx",
+                    IdStrategy::Sequential => "sequential",
+                };
+                toml_edit::value(canon)
+            }
+            "enforce_strict_after_id" | "strict_after_id" => {
+                let n: i64 = trimmed_val.parse().map_err(|_| ConfigError::InvalidValue {
+                    key: trimmed_key.to_string(),
+                    value: value.to_string(),
+                })?;
+                if n < 0 {
+                    return Err(ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    });
+                }
+                toml_edit::value(n)
+            }
+            "max_proposed_age_days" => {
+                let n: i64 = trimmed_val.parse().map_err(|_| ConfigError::InvalidValue {
+                    key: trimmed_key.to_string(),
+                    value: value.to_string(),
+                })?;
+                if n < 1 {
+                    return Err(ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    });
+                }
+                toml_edit::value(n)
+            }
+            "scan_code_refs" => {
+                let b: bool = trimmed_val.parse().map_err(|_| ConfigError::InvalidValue {
+                    key: trimmed_key.to_string(),
+                    value: value.to_string(),
+                })?;
+                toml_edit::value(b)
+            }
+            "enforce_strict_after_date" | "strict_after_date" => {
+                if trimmed_val.is_empty() {
+                    return Err(ConfigError::InvalidValue {
+                        key: trimmed_key.to_string(),
+                        value: value.to_string(),
+                    });
+                }
+                toml_edit::value(trimmed_val)
+            }
+            _ => {
+                return Err(ConfigError::InvalidValue {
+                    key: trimmed_key.to_string(),
+                    value: value.to_string(),
+                });
+            }
+        };
+
+        let target_key = match norm.as_str() {
+            "target_branch" => "base_branch",
+            "strict_after_id" => "enforce_strict_after_id",
+            "strict_after_date" => "enforce_strict_after_date",
+            other => other,
+        };
+
+        if matches!(
+            target_key,
+            "enforce_strict_after_id"
+                | "enforce_strict_after_date"
+                | "max_proposed_age_days"
+                | "scan_code_refs"
+        ) {
+            if !doc.contains_key("audit") || !doc["audit"].is_table_like() {
+                doc["audit"] = toml_edit::Item::Table(toml_edit::Table::new());
+            }
+            doc["audit"][target_key] = typed_item;
+        } else if doc.get("adr").is_some_and(toml_edit::Item::is_table_like) {
+            doc["adr"][target_key] = typed_item;
+        } else {
+            doc[target_key] = typed_item;
+        }
+
+        crate::parser::writer::atomic_write_str(&toml_path, &doc.to_string()).map_err(
+            |source| ConfigError::Io {
+                path: toml_path.display().to_string(),
+                source,
+            },
+        )?;
+        Self::load(repo_root, &BTreeMap::new())
+    }
+}
+
+fn update_legacy_ini_text(existing: &str, key: &str, value: &str) -> String {
+    let mut lines: Vec<String> = existing.lines().map(ToString::to_string).collect();
+    let mut in_adr = false;
+    let mut adr_header_idx = None;
+    let mut adr_end_idx = None;
+    let mut replaced = false;
+
+    for (idx, line) in lines.iter_mut().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            if in_adr && adr_end_idx.is_none() {
+                adr_end_idx = Some(idx);
+            }
+            let sec = trimmed[1..trimmed.len() - 1].trim().to_ascii_lowercase();
+            in_adr = sec == "adr";
+            if in_adr {
+                adr_header_idx = Some(idx);
+            }
+            continue;
+        }
+        if in_adr {
+            if let Some((k, _)) = trimmed.split_once('=') {
+                let k_norm = k.trim().to_ascii_lowercase().replace('_', "-");
+                if k_norm == key {
+                    *line = format!("{key} = {value}");
+                    replaced = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if !replaced {
+        let entry = format!("{key} = {value}");
+        if let Some(hdr) = adr_header_idx {
+            let insert_at = adr_end_idx.unwrap_or(lines.len());
+            let pos = if insert_at <= hdr { hdr + 1 } else { insert_at };
+            lines.insert(pos, entry);
+        } else {
+            if !lines.is_empty() && !lines.last().unwrap_or(&String::new()).is_empty() {
+                lines.push(String::new());
+            }
+            lines.push("[adr]".to_string());
+            lines.push(entry);
+        }
+    }
+
+    let mut out = lines.join("\n");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -391,5 +683,37 @@ mod tests {
         let cfg_dot_adr = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("load .adr");
         assert_eq!(cfg_dot_adr.records_dir, "dot-adr-wins");
         assert_eq!(cfg_dot_adr.base_branch, "trunk");
+    }
+
+    #[test]
+    fn cli_override_and_toml_edit_get_set_roundtrip() {
+        let dir = TempDir::new().expect("tempdir");
+        let mut cfg = ResolvedConfig::set_config_value(dir.path(), "base_branch", "trunk", false)
+            .expect("set base_branch");
+        assert_eq!(cfg.base_branch, "trunk");
+        assert_eq!(cfg.config_source, ConfigSource::Toml);
+        assert_eq!(
+            cfg.get_value("base_branch").expect("get base_branch"),
+            Some("trunk".to_string())
+        );
+
+        let cfg2 =
+            ResolvedConfig::set_config_value(dir.path(), "max_proposed_age_days", "45", false)
+                .expect("set audit key");
+        assert_eq!(cfg2.max_proposed_age_days, 45);
+
+        cfg.apply_cli_overrides(Some("custom/decisions"))
+            .expect("cli override");
+        assert_eq!(cfg.records_dir, "custom/decisions");
+        assert_eq!(cfg.config_source, ConfigSource::Cli);
+
+        assert!(ResolvedConfig::set_config_value(dir.path(), "unknown_key", "x", false).is_err());
+
+        let legacy_dir = TempDir::new().expect("tempdir");
+        let cfg_ini =
+            ResolvedConfig::set_config_value(legacy_dir.path(), "records-dir", "doc/adrs", true)
+                .expect("set legacy .adr");
+        assert_eq!(cfg_ini.records_dir, "doc/adrs");
+        assert_eq!(cfg_ini.config_source, ConfigSource::LegacyIni);
     }
 }

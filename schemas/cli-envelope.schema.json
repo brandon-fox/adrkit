@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/cli-envelope.schema.json",
+  "$id": "urn:adrkeep:schema:v1:cli-envelope",
   "title": "AdrCliJsonEnvelope",
   "type": "object",
-  "required": ["schema_version", "ok", "command", "data", "diagnostics"],
+  "required": ["schema_version", "ok", "command", "exit_code", "data", "diagnostics"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {

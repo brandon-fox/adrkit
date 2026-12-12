@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency Python 3.12+ wheel verification smoke test for adrkit."""
+"""Zero-dependency Python 3.12+ wheel verification smoke test for adrkeep."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def main() -> int:
             check=True,
         )
 
-        adr_bin = bin_dir / ("adr.exe" if sys.platform == "win32" else "adr")
+        adr_bin = bin_dir / ("adrkeep.exe" if sys.platform == "win32" else "adrkeep")
         size_bytes = adr_bin.stat().st_size
         size_mb = size_bytes / (1024 * 1024)
         print(f"Installed native binary size: {size_bytes} bytes ({size_mb:.2f} MiB)")
@@ -73,7 +73,7 @@ def main() -> int:
         repo_dir.mkdir()
         (repo_dir / ".adr.toml").write_text('records_dir = "docs/decisions"\n', encoding="utf-8")
 
-        for persona in ("adr", "pyadr", "git-adr"):
+        for persona in ("adrkeep", "pyadr", "git-adr"):
             exe = bin_dir / (f"{persona}.exe" if sys.platform == "win32" else persona)
             start = time.perf_counter()
             proc = subprocess.run(
