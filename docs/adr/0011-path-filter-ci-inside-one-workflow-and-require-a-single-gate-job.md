@@ -1,14 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "ci"
-  - "branch-protection"
+- ci
+- branch-protection
 affects:
-  - "scripts/ci-changes.sh"
+- scripts/ci-changes.sh
 ---
 
 # Path-filter CI inside one workflow and require a single gate job
@@ -25,7 +25,7 @@ Most PRs do not need every check: a docs edit does not need macOS and Windows bu
 
 ## Decision
 
-**Option C.** Proposed, awaiting Brandon's decision.
+**Option C.** Accepted by Brandon, 2026-12-12.
 
 * Groups: `code` (Rust suite on three OSes, coverage), `docs` (Linux tests, spec validation, governance audit, links), `wheel`, `deny`. Unknown paths run everything, so a new file can never skip a check by accident. Main pushes and manual runs always run everything. Changes to the CI definition itself run everything.
 * zizmor always runs on PRs.

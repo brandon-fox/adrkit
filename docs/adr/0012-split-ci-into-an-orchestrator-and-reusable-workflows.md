@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "ci"
-  - "github-actions"
+- ci
+- github-actions
 ---
 
 # Split CI into an orchestrator and reusable workflows
@@ -25,7 +25,7 @@ Facts: required checks are matched by job name, not workflow name; a job in a re
 
 ## Decision
 
-**Option C.** Proposed, awaiting Brandon's decision. `ci.yml` only decides what runs (`changes`), calls the reusable workflows and ends in `CI gate`. Each reusable workflow owns one concern and has no `pull_request` trigger of its own. Scheduled housekeeping (weekly cargo-deny, label sync) lives in `maintenance.yml`; `scorecard.yml` stays separate because Scorecard's publish step requires a minimal workflow.
+**Option C.** Accepted by Brandon, 2026-12-12. `ci.yml` only decides what runs (`changes`), calls the reusable workflows and ends in `CI gate`. Each reusable workflow owns one concern and has no `pull_request` trigger of its own. Scheduled housekeeping (weekly cargo-deny, label sync) lives in `maintenance.yml`; `scorecard.yml` stays separate because Scorecard's publish step requires a minimal workflow.
 
 ## Consequences
 

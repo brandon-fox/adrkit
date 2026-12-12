@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "ci"
-  - "caching"
+- ci
+- caching
 ---
 
 # Cache dependencies and build artifacts in CI, saved from main only
@@ -23,7 +23,7 @@ Release-profile wheel builds on macOS and Windows had no cache and were the slow
 
 ## Decision
 
-**Option B.** Proposed, awaiting Brandon's decision. `Swatinem/rust-cache` with `save-if: github.ref == 'refs/heads/main'` in every job that compiles (lint, test, coverage, wheel, docs, autofix); `setup-python` `cache: pip` keyed on the hash-pinned requirements files. Debug and release profiles get separate caches because jobs differ. Cancel superseded PR runs (`cancel-in-progress`) so stale builds do not hold runners.
+**Option B.** Accepted by Brandon, 2026-12-12. `Swatinem/rust-cache` with `save-if: github.ref == 'refs/heads/main'` in every job that compiles (lint, test, coverage, wheel, docs, autofix); `setup-python` `cache: pip` keyed on the hash-pinned requirements files. Debug and release profiles get separate caches because jobs differ. Cancel superseded PR runs (`cancel-in-progress`) so stale builds do not hold runners.
 
 ## Consequences
 

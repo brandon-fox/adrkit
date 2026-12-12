@@ -11,10 +11,7 @@
 - [0007 - Read-Only Release Readiness Gates Alongside release-please](0007-read-only-release-readiness-gates-alongside-release-please.md) (2026-12-11)
 - [0008 - Scope v0.1 to the pyadr replacement core](0008-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
 - [0009 - Choose the feature-test runner for Gherkin scenarios](0009-choose-the-feature-test-runner-for-gherkin-scenarios.md) (2026-12-12)
-
-## Proposed Records
-
-- [XXXX - Cache dependencies and build artifacts in CI, saved from main only](XXXX-cache-dependencies-and-build-artifacts-in-ci-saved-from-main-only.md) (2026-12-12)
-- [XXXX - Path-filter CI inside one workflow and require a single gate job](XXXX-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12)
-- [XXXX - Split CI into an orchestrator and reusable workflows](XXXX-split-ci-into-an-orchestrator-and-reusable-workflows.md) (2026-12-12)
-- [XXXX - Use mise as the pinned toolchain manager for local and CI](XXXX-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md) (2026-12-12)
+- [0010 - Cache dependencies and build artifacts in CI, saved from main only](0010-cache-dependencies-and-build-artifacts-in-ci-saved-from-main-only.md) (2026-12-12)
+- [0011 - Path-filter CI inside one workflow and require a single gate job](0011-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12)
+- [0012 - Split CI into an orchestrator and reusable workflows](0012-split-ci-into-an-orchestrator-and-reusable-workflows.md) (2026-12-12)
+- [0013 - Use mise as the pinned toolchain manager for local and CI](0013-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md) (2026-12-12)

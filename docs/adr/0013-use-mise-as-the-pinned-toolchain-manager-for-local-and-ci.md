@@ -1,14 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "tooling"
-  - "ci"
+- tooling
+- ci
 affects:
-  - "CONTRIBUTING.md"
+- CONTRIBUTING.md
 ---
 
 # Use mise as the pinned toolchain manager for local and CI
@@ -35,7 +35,7 @@ Facts checked 2026-12-12 against the mise docs: `mise.toml` pins tools per proje
 
 ## Decision
 
-**Option B: mise, adopted in two steps.** Proposed, awaiting Brandon's decision.
+**Option B: mise, adopted in two steps.** Accepted by Brandon, 2026-12-12.
 
 1. Add `mise.toml` and a committed `mise.lock` pinning Python 3.12, OpenSpec, lychee, cargo-llvm-cov and maturin. Contributors run `mise install` to get the exact CI toolset; `mise lock --check` runs in CI so the lockfile cannot drift.
 2. CI uses `jdx/mise-action` (pinned by SHA) for those tools, replacing the inline OpenSpec and lychee curl blocks and the `setup-python` and `install-action` steps where they overlap. Rust stays on `rustup` through `dtolnay/rust-toolchain` for now: the toolchain is `stable`, rust-cache already keys on it, and moving it adds risk for no new reproducibility until we pin a Rust version.
