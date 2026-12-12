@@ -60,7 +60,7 @@ Lifecycle mutations MUST preserve Format v1 bullet layout or Format v2 Markdown 
 
 ### Requirement: records_dir stays inside the repository root
 
-`ResolvedConfig` MUST reject a `records_dir` from any tier (CLI, env, config files, `config set`) that is absolute, contains `..`, or resolves through a symlink outside the canonical repository root, failing with `CONFIG_ERROR` (exit `2`) before any read or write.
+`ResolvedConfig` MUST reject an effective `records_dir` (after CLI overrides, and any value given to `config set`) that is absolute, contains `..`, is a dangling symlink, or resolves through a symlink outside the canonical repository root, failing with `CONFIG_ERROR` (exit `2`) before any read or write. `--records-dir` and `config set` SHALL still work when the stored value is invalid, so it can be overridden or repaired.
 
 #### Scenario: Config pointing records_dir outside the repository is refused
 - **WHEN** `.adr.toml` sets `records_dir = "../victim"` and `adrkeep index --json` runs
