@@ -42,6 +42,15 @@ maturin build --release --out dist
 python3 tests/wheel_smoke.py ./dist/adrkeep-*.whl
 ```
 
+### Docs That Derive From Code
+
+Each fact in the docs has one owner, and `cargo test --workspace` fails when the docs drift from it:
+
+* **CLI reference** ([`docs/reference/cli.md`](../reference/cli.md)) is generated from `adrkeep --help`. After changing a command or flag, regenerate it with `UPDATE_DOCS=1 cargo test -p adrkeep-cli --test cli_reference`.
+* **Command examples:** every `console` block under `docs/` is executed by `crates/adrkeep-cli/tests/docs_examples.rs` (trycmd), page by page in a fresh directory. Use `[..]` for values that change between runs. Fence purely illustrative commands as `bash` instead.
+* **Schemas and pre-commit hooks** are included from `schemas/` and `.pre-commit-hooks.yaml` with `--8<--` snippets at site build time, never copied.
+* **Version pins** in docs carry `# x-release-please-version` and are bumped by release-please.
+
 ---
 
 ## Mandatory SDD -> BDD -> TDD Workflow

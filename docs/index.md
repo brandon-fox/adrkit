@@ -42,19 +42,27 @@
 
 ## Quickstart
 
+Install the wheel. It has no Python dependencies and works through an internal PyPI mirror:
+
 ```bash
-# Install the wheel (no Python dependencies; works through an internal PyPI mirror)
 pip install adrkeep
+```
 
-# Create .adr.toml, docs/adr/0000-record-architecture-decisions.md, and docs/adr/index.md
-adrkeep init
+Then create `.adr.toml`, `docs/adr/0000-record-architecture-decisions.md`, and `docs/adr/index.md`, propose a draft, accept it, and audit the repository (this block runs in CI against the current binary):
 
-# Propose a draft (docs/adr/XXXX-use-postgresql-for-primary-storage.md), then accept it (0001-...)
-adrkeep propose "Use PostgreSQL for Primary Storage"
-adrkeep accept
+```console
+$ adrkeep init
+init: 0000 (accepted) -> docs/adr/0000-record-architecture-decisions.md
 
-# Audit formatting, metadata, links, and in-code citations
-adrkeep audit
+$ adrkeep propose "Use PostgreSQL for Primary Storage"
+propose: XXXX (proposed) -> docs/adr/XXXX-use-postgresql-for-primary-storage.md
+
+$ adrkeep accept
+accept: 0001 (accepted) -> docs/adr/0001-use-postgresql-for-primary-storage.md
+
+$ adrkeep audit
+OK: audited 2 ADR record(s) and 0 source file(s) with 0 errors and 0 warnings (0 grandfathered).
+
 ```
 
 !!! info "v0.1 Scope"
