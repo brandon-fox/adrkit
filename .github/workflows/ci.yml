@@ -20,7 +20,7 @@ jobs:
           DO_NOT_TRACK: "1"
         run: |
           set -euo pipefail
-          curl -fsSL https://github.com/Fission-AI/OpenSpec/releases/download/v2.4.0/openspec-linux-x64.tar.gz -o /tmp/openspec.tar.gz
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL https://github.com/Fission-AI/OpenSpec/releases/download/v2.4.0/openspec-linux-x64.tar.gz -o /tmp/openspec.tar.gz
           echo "58e114f2ac3117d682fb275c12859bb238151dfaf8bd74af680002f01e04267f  /tmp/openspec.tar.gz" | sha256sum -c -
           tar -xzf /tmp/openspec.tar.gz -C /tmp openspec
           chmod +x /tmp/openspec

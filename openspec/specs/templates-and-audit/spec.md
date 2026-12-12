@@ -40,7 +40,7 @@ Template resolution MUST run in an isolated `minijinja::Environment` with `set_f
 
 ### Requirement: Grandfathering watermarks and multi-format reporters
 
-`enforce_strict_after_id` and `enforce_strict_after_date` MUST mark `ADR002` slug drift, `ADR004`, `ADR005`, and `ADR010` on older records as `is_grandfathered = true`; `adrkeep audit` SHALL support `--compat-pyadr`, `--deny-warnings`, and `--format text|json|sarif|github`.
+`enforce_strict_after_id` and `enforce_strict_after_date` MUST mark `ADR002` slug drift, `ADR004`, `ADR005`, and `ADR010` on older records as `is_grandfathered = true`; `adrkeep audit` SHALL support `--compat-pyadr`, `--deny-warnings`, and `--format text|json|sarif|github`, rejecting unknown formats with `INVALID_FORMAT` (exit `2`).
 
 #### Scenario: Watermark suppresses strict rules on legacy records
 - **WHEN** `.adr.toml` sets `enforce_strict_after_id = 45` with legacy `0010` missing headings and `0046` containing `TBD`
