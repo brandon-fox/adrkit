@@ -1,16 +1,16 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-12
 archetype: default
 owners:
-  - "@brandon-fox"
+- '@brandon-fox'
 tags:
-  - "testing"
-  - "bdd"
+- testing
+- bdd
 affects:
-  - "tests/**"
-  - "crates/adrkeep-cli/tests/**"
-  - "deny.toml"
+- tests/**
+- crates/adrkeep-cli/tests/**
+- deny.toml
 ---
 
 # Choose the feature-test runner for Gherkin scenarios
@@ -44,7 +44,7 @@ Facts checked on main at 568c9bd (2026-12-12):
 
 ## Decision
 
-**Recommended, pending Brandon's choice: option C, pytest-bdd driving the `adrkeep` binary as a black box.**
+**Option C: pytest-bdd driving the `adrkeep` binary as a black box** (chosen by Brandon, 2026-12-12).
 
 * Feature tests exercise only the public CLI (binary or installed wheel), which is what BDD should verify, and the 13 in-process oracles become output assertions.
 * Python step definitions are shorter and readable by the audience filing scenarios; `.feature` files stay unchanged.
