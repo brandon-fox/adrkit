@@ -40,47 +40,7 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "Rust fmt, clippy, unit, contract & BDD tests",
-            "integration_id": 15368
-          },
-          {
-            "context": "Rust tests (macos-latest)",
-            "integration_id": 15368
-          },
-          {
-            "context": "Rust tests (windows-latest)",
-            "integration_id": 15368
-          },
-          {
-            "context": "Build maturin wheel & verify Python 3.12+ zero-dep wheel",
-            "integration_id": 15368
-          },
-          {
-            "context": "Wheel smoke + pyadr workflow (macos-latest, Python 3.12)",
-            "integration_id": 15368
-          },
-          {
-            "context": "Wheel smoke + pyadr workflow (windows-latest, Python 3.12)",
-            "integration_id": 15368
-          },
-          {
-            "context": "adrkeep audit (SARIF dogfood)",
-            "integration_id": 15368
-          },
-          {
-            "context": "cargo-deny supply chain",
-            "integration_id": 15368
-          },
-          {
-            "context": "cargo-deny (advisories, licenses, bans, sources)",
-            "integration_id": 15368
-          },
-          {
-            "context": "zizmor (workflow security)",
-            "integration_id": 15368
-          },
-          {
-            "context": "Coverage (cargo-llvm-cov -> Codacy)",
+            "context": "CI gate",
             "integration_id": 15368
           },
           {
@@ -89,10 +49,6 @@
           },
           {
             "context": "Analyze (python)",
-            "integration_id": 15368
-          },
-          {
-            "context": "README, changelog and docs links resolve",
             "integration_id": 15368
           },
           {
@@ -111,11 +67,6 @@
         "code_scanning_tools": [
           {
             "tool": "CodeQL",
-            "security_alerts_threshold": "high_or_higher",
-            "alerts_threshold": "errors"
-          },
-          {
-            "tool": "adrkeep",
             "security_alerts_threshold": "high_or_higher",
             "alerts_threshold": "errors"
           },
