@@ -1,6 +1,6 @@
-# Contributing to `adrkit`
+# Contributing to `adrkeep`
 
-Thank you for considering contributing to `adrkit`! This guide covers local setup, our strict **SDD -> BDD -> TDD** workflow, codebase orientation, and pull request checks.
+Thank you for considering contributing to `adrkeep`! This guide covers local setup, our strict **SDD -> BDD -> TDD** workflow, codebase orientation, and pull request checks.
 
 ## Prerequisites
 
@@ -32,25 +32,25 @@ cargo run --bin adr -- audit --pre-merge
 Documentation tools live in [`docs/requirements.txt`](./docs/requirements.txt) so [`pyproject.toml`](./pyproject.toml) keeps `dependencies = []`:
 
 ```bash
-python3 -m venv /tmp/adrkit-docs-venv
-/tmp/adrkit-docs-venv/bin/pip install --only-binary :all: --require-hashes --no-deps -r docs/requirements.txt
-/tmp/adrkit-docs-venv/bin/mkdocs serve
+python3 -m venv /tmp/adrkeep-docs-venv
+/tmp/adrkeep-docs-venv/bin/pip install --only-binary :all: --require-hashes --no-deps -r docs/requirements.txt
+/tmp/adrkeep-docs-venv/bin/mkdocs serve
 ```
 
 ---
 
 ## Codebase Orientation
 
-`adrkit` is organized as three `#![forbid(unsafe_code)]` crates:
+`adrkeep` is organized as three `#![forbid(unsafe_code)]` crates:
 
-* [`crates/adrkit-core`](./crates/adrkit-core/src/lib.rs) — Pure safe Rust domain engine (configuration, dual Format v1/v2 parser and atomic writer, lifecycle state machine + supersession DAG, 3-tier sandboxed `minijinja` templates, `ADR001`–`ADR011` audit engine & reporters, scoped context engine + search, agent bootstrapper, and hardened `git` CLI wrapper).
-* [`crates/adrkit-mcp`](./crates/adrkit-mcp/src/lib.rs) — Zero-extra-dependency stdio JSON-RPC 2.0 MCP server (`adr mcp`: 12 tools, `adr://` resources/templates, and prompts).
-* [`crates/adrkit-cli`](./crates/adrkit-cli/src/main.rs) — Primary `adr` CLI plus thin `pyadr` and `git-adr` sibling launchers, SDD contract tests ([`sdd_contracts.rs`](./crates/adrkit-cli/tests/sdd_contracts.rs)), and Cucumber BDD harness ([`bdd.rs`](./crates/adrkit-cli/tests/bdd.rs)).
+* [`crates/adrkeep-core`](./crates/adrkeep-core/src/lib.rs) — Pure safe Rust domain engine (configuration, dual Format v1/v2 parser and atomic writer, lifecycle state machine + supersession DAG, 3-tier sandboxed `minijinja` templates, `ADR001`–`ADR011` audit engine & reporters, scoped context engine + search, agent bootstrapper, and hardened `git` CLI wrapper).
+* [`crates/adrkeep-mcp`](./crates/adrkeep-mcp/src/lib.rs) — Zero-extra-dependency stdio JSON-RPC 2.0 MCP server (`adrkeep mcp`: 12 tools, `adr://` resources/templates, and prompts).
+* [`crates/adrkeep-cli`](./crates/adrkeep-cli/src/main.rs) — Primary `adr` CLI plus thin `pyadr` and `git-adr` sibling launchers, SDD contract tests ([`sdd_contracts.rs`](./crates/adrkeep-cli/tests/sdd_contracts.rs)), and Cucumber BDD harness ([`bdd.rs`](./crates/adrkeep-cli/tests/bdd.rs)).
 
 For a complete end-to-end command trace, module breakdown, and step-by-step extension recipes, read:
 
 * [Codebase Walkthrough](./docs/contributing/codebase-walkthrough.md)
-* [How to Extend `adrkit`](./docs/contributing/how-to-extend.md)
+* [How to Extend `adrkeep`](./docs/contributing/how-to-extend.md)
 
 ---
 
@@ -59,7 +59,7 @@ For a complete end-to-end command trace, module breakdown, and step-by-step exte
 Per [`AGENTS.md`](./AGENTS.md) and [ADR-0002](./docs/adr/0002-adopt-sdd-bdd-and-tdd-verification-pyramid-from-commit-zero.md):
 
 1. **SDD First:** Author or update the specification in [`specs/`](./specs) and Draft 2020-12 JSON Schema in [`schemas/`](./schemas) before writing Rust code.
-2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and step handlers in [`bdd.rs`](./crates/adrkit-cli/tests/bdd.rs).
+2. **BDD Second:** Add or extend executable Gherkin scenarios in [`tests/features/`](./tests/features) and step handlers in [`bdd.rs`](./crates/adrkeep-cli/tests/bdd.rs).
 3. **TDD Third:** Write failing unit/`proptest` tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
 ---

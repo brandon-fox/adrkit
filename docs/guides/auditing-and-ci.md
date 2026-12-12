@@ -1,6 +1,6 @@
 # Auditing & CI Governance
 
-`adr audit` runs eleven static checks (`ADR001`–`ADR011`) across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
+`adrkeep audit` runs eleven static checks (`ADR001`–`ADR011`) across your ADR directory, archetype schemas, `affects:` path globs, and source code citations in a single `.gitignore`-aware pass.
 
 ## Rule Catalog (`ADR001`–`ADR011`)
 
@@ -24,26 +24,26 @@
 
 ```bash
 # Full governance check (ADR001-ADR011, excluding ADR006 draft blocker)
-adr audit
+adrkeep audit
 
 # Pre-merge branch gate (enables ADR006; fails on proposed / XXXX- drafts)
-adr audit --pre-merge
+adrkeep audit --pre-merge
 
 # Legacy pyadr structural check (permits XXXX- drafts; checks ADR001/ADR002 prefix/ADR003/ADR009)
-adr audit --compat-pyadr
+adrkeep audit --compat-pyadr
 
 # Auto-fix ADR002 filename-slug drift before auditing
-adr audit --fix
+adrkeep audit --fix
 
 # Fail CI (exit code 1) on non-grandfathered warnings too
-adr audit --pre-merge --deny-warnings
+adrkeep audit --pre-merge --deny-warnings
 ```
 
 ---
 
 ## Progressive Rollout with Grandfathering
 
-Historical ADRs do not need to be rewritten to adopt `adrkit`. Configure watermarks in `.adr.toml` or `pyproject.toml`:
+Historical ADRs do not need to be rewritten to adopt `adrkeep`. Configure watermarks in `.adr.toml` or `pyproject.toml`:
 
 ```toml
 [audit]
@@ -76,14 +76,14 @@ When either threshold applies (`numeric_id <= enforce_strict_after_id` or `date 
 ```yaml
 - name: Audit ADRs (Pre-Merge + SARIF)
   run: |
-    adr audit --pre-merge --format github
-    adr audit --pre-merge --format sarif > adr-audit.sarif
+    adrkeep audit --pre-merge --format github
+    adrkeep audit --pre-merge --format sarif > adr-audit.sarif
 ```
 
 ### `pre-commit` Hooks
 
 The repository ships ready-made hook definitions in [`.pre-commit-hooks.yaml`](https://github.com/brandon-fox/adrkeep/blob/main/.pre-commit-hooks.yaml):
 
-* `adr-audit` (`adr audit`)
-* `adr-pre-merge` (`adr audit --pre-merge`)
+* `adr-audit` (`adrkeep audit`)
+* `adr-pre-merge` (`adrkeep audit --pre-merge`)
 * `pyadr-check-adr-repo` (`pyadr check-adr-repo`)

@@ -1,6 +1,6 @@
 # Configuration
 
-`adrkit` resolves configuration deterministically without external databases or network calls. Legacy `pyadr` / `git-adr` repositories work out of the box alongside modern `.adr.toml` projects.
+`adrkeep` resolves configuration deterministically without external databases or network calls. Legacy `pyadr` / `git-adr` repositories work out of the box alongside modern `.adr.toml` projects.
 
 ## Precedence Order
 
@@ -13,20 +13,20 @@ Settings layer from **lowest** to **highest** precedence:
 | 3 | `.adr.toml` | `[tool.adr]`, `[adr]`, or root keys + `[audit]` | Recommended for new projects |
 | 4 | `pyproject.toml` | `[tool.adr]` + `[tool.adr.audit]` | Ideal for Python projects already tracking tooling in `pyproject.toml` |
 | 5 | `.adr` INI | `[adr]` `records-dir = ...` | Legacy `pyadr` configuration format |
-| 6 | `.git/config` INI | `[adr]` or `[git-adr]` sections | Parsed directly by `adrkit-core` without spawning `git` |
+| 6 | `.git/config` INI | `[adr]` or `[git-adr]` sections | Parsed directly by `adrkeep-core` without spawning `git` |
 | 7 (Lowest) | Built-in defaults | `records_dir = "docs/adr"`, `id_strategy = "draft-xxxx"`, `default_archetype = "default"` | Always available even in empty directories |
 
 Inspect the active resolved configuration and winning source at any time:
 
 ```bash
-adr config --json
+adrkeep config --json
 ```
 
 ---
 
 ## `.adr.toml` Reference
 
-`adrkit` accepts top-level keys (written by `adr init`), `[adr]`, or `[tool.adr]` inside `.adr.toml`:
+`adrkeep` accepts top-level keys (written by `adrkeep init`), `[adr]`, or `[tool.adr]` inside `.adr.toml`:
 
 ```toml
 records_dir = "docs/adr"
@@ -67,8 +67,8 @@ scan_code_refs = true
 | :--- | :--- | :--- | :--- |
 | `records_dir` | string | `"docs/adr"` | Repository-relative folder storing ADR Markdown files (INI alias: `records-dir`). |
 | `id_strategy` | string | `"draft-xxxx"` | `"draft-xxxx"` writes `XXXX-<slug>.md` drafts until promotion; `"sequential"` assigns `NNNN-<slug>.md` immediately. |
-| `default_archetype` | string | `"default"` | Fallback archetype used by `adr propose` when `--type` is omitted (Format v1 repos auto-select `"legacy-madr2"`). |
-| `template_pack_dir` | string? | `None` | Tier-2 organization template pack directory (relative to `repo_root` or absolute). Falls back to `$XDG_CACHE_HOME/adrkit/packs`. |
+| `default_archetype` | string | `"default"` | Fallback archetype used by `adrkeep propose` when `--type` is omitted (Format v1 repos auto-select `"legacy-madr2"`). |
+| `template_pack_dir` | string? | `None` | Tier-2 organization template pack directory (relative to `repo_root` or absolute). Falls back to `$XDG_CACHE_HOME/adrkeep/packs`. |
 | `base_branch` | string | `"main"` | Base git ref used when `git-adr` creates `adr/propose-<slug>` branches. |
 | `audit.enforce_strict_after_id` | integer? | `None` | Marks `ADR002` (slug drift), `ADR004`, `ADR005`, and `ADR010` findings as `is_grandfathered = true` when `numeric_id <= limit`. |
 | `audit.enforce_strict_after_date` | string? | `None` | Marks the same strict rules as grandfathered when `date <= enforce_strict_after_date` (`YYYY-MM-DD`). |

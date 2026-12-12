@@ -1,6 +1,6 @@
-# Contributing to `adrkit`
+# Contributing to `adrkeep`
 
-Welcome! Whether you are fixing a parser edge case, extending audit rules, improving documentation, or adding a new MCP tool, this page explains how to set up your environment and follow `adrkit`'s engineering workflow.
+Welcome! Whether you are fixing a parser edge case, extending audit rules, improving documentation, or adding a new MCP tool, this page explains how to set up your environment and follow `adrkeep`'s engineering workflow.
 
 ## Prerequisites
 
@@ -33,13 +33,13 @@ cargo run --bin adr -- audit --pre-merge
 
 ```bash
 # Preview the MkDocs Material site locally (installs into a separate venv, never pyproject.toml)
-python3 -m venv /tmp/adrkit-docs-venv
-/tmp/adrkit-docs-venv/bin/pip install --only-binary :all: --require-hashes --no-deps -r docs/requirements.txt
-/tmp/adrkit-docs-venv/bin/mkdocs serve
+python3 -m venv /tmp/adrkeep-docs-venv
+/tmp/adrkeep-docs-venv/bin/pip install --only-binary :all: --require-hashes --no-deps -r docs/requirements.txt
+/tmp/adrkeep-docs-venv/bin/mkdocs serve
 
 # Build and smoke-test the zero-dependency Python wheel
 maturin build --release --out dist
-python3 tests/wheel_smoke.py ./dist/adrkit-*.whl
+python3 tests/wheel_smoke.py ./dist/adrkeep-*.whl
 ```
 
 ---
@@ -56,7 +56,7 @@ flowchart LR
 ```
 
 1. **SDD First:** Update or add the relevant specification in [`specs/`](https://github.com/brandon-fox/adrkeep/tree/main/specs) and Draft 2020-12 JSON Schema in [`schemas/`](https://github.com/brandon-fox/adrkeep/tree/main/schemas) before writing Rust implementation code.
-2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkit-cli/tests/bdd.rs).
+2. **BDD Second:** Author or extend executable Gherkin scenarios in [`tests/features/`](https://github.com/brandon-fox/adrkeep/tree/main/tests/features) and step definitions in [`tests/bdd.rs`](https://github.com/brandon-fox/adrkeep/blob/main/crates/adrkeep-cli/tests/bdd.rs).
 3. **TDD Third:** Write failing unit/property tests (`proptest`), implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass.
 
 ---
@@ -74,4 +74,4 @@ flowchart LR
 ## Next Reading for Contributors
 
 * [Codebase Walkthrough](codebase-walkthrough.md) — Understand all three crates, module boundaries, invariants `I1`–`I6`, and end-to-end execution flow.
-* [How to Extend `adrkit`](how-to-extend.md) — Step-by-step recipes for adding audit rules, archetypes, CLI subcommands, and MCP tools.
+* [How to Extend `adrkeep`](how-to-extend.md) — Step-by-step recipes for adding audit rules, archetypes, CLI subcommands, and MCP tools.

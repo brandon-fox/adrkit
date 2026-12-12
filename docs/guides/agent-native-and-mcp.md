@@ -1,6 +1,6 @@
 # Agent-Native CLI & Built-In MCP Server
 
-Coding agents are a first-class persona in `adrkit` (`ADR-0003`). Every command supports machine-readable output, automatic non-interactive safeguards, and zero-network stdio MCP tooling.
+Coding agents are a first-class persona in `adrkeep` (`ADR-0003`). Every command supports machine-readable output, automatic non-interactive safeguards, and zero-network stdio MCP tooling.
 
 ## 1. Universal `--json` Envelope
 
@@ -28,24 +28,24 @@ Non-interactive mode activates automatically when **any** of these is true:
 * `CI=1|true|yes` is set
 * `ADR_AGENT=1|true|yes` is set
 
-`adrkit` never spawns `$EDITOR` or stalls waiting on interactive prompts.
+`adrkeep` never spawns `$EDITOR` or stalls waiting on interactive prompts.
 
-## 3. Self-Discovery (`adr capabilities` & `adr schema`)
+## 3. Self-Discovery (`adrkeep capabilities` & `adrkeep schema`)
 
 Agents should never guess flags, archetype fields, or JSON structures:
 
 ```bash
 # Discover active commands, ADR001-ADR011 catalog, and resolved config
-adr capabilities --json
+adrkeep capabilities --json
 
 # Print embedded Draft 2020-12 JSON Schemas offline
-adr schema cli-envelope
-adr schema adr-frontmatter
-adr schema adr-record
-adr schema lifecycle-result
-adr schema audit-report
-adr schema capabilities
-adr schema context-bundle
+adrkeep schema cli-envelope
+adrkeep schema adr-frontmatter
+adrkeep schema adr-record
+adrkeep schema lifecycle-result
+adrkeep schema audit-report
+adrkeep schema capabilities
+adrkeep schema context-bundle
 ```
 
 ## 4. Non-Interactive Proposal Creation (`--from-json`)
@@ -65,21 +65,21 @@ Write a JSON draft file and propose without an interactive editor:
 ```
 
 ```bash
-adr propose --from-json draft.json --json
+adrkeep propose --from-json draft.json --json
 ```
 
 ---
 
-## 5. Scoped Context & Negative Guardrails (`adr context`)
+## 5. Scoped Context & Negative Guardrails (`adrkeep context`)
 
 Instead of stuffing every file in `docs/adr/` into an agent's context window, query only the decisions affecting touched paths or a git diff:
 
 ```bash
 # Scope by repository-relative paths
-adr context crates/auth/token.rs --token-budget 1200 --json
+adrkeep context crates/auth/token.rs --token-budget 1200 --json
 
 # Scope by branch diff + uncommitted/untracked working-tree changes
-adr context --diff origin/main --json
+adrkeep context --diff origin/main --json
 ```
 
 * **`active_decisions`:** Only `accepted` ADRs matching `affects:` globs or explicit `ADR-NNNN` source citations (plus active successors reached by walking `superseded_by`).
@@ -88,32 +88,32 @@ adr context --diff origin/main --json
 
 ---
 
-## 6. Agent & MCP Workspace Bootstrap (`adr init --agents`)
+## 6. Agent & MCP Workspace Bootstrap (`adrkeep init --agents`)
 
 Bootstrap repository agent instructions idempotently with a single command:
 
 ```bash
 # Writes .agents/skills/adr/SKILL.md, updates AGENTS.md safely, and merges .mcp.json
-adr init --agents
+adrkeep init --agents
 
-# Or only merge `adrkit` into `.mcp.json` while preserving other servers
-adr init --mcp
+# Or only merge `adrkeep` into `.mcp.json` while preserving other servers
+adrkeep init --mcp
 ```
 
-`AGENTS.md` updates replace only the bounded `<!-- adrkit:agents:start -->` … `<!-- adrkit:agents:end -->` block, leaving custom repository rules intact.
+`AGENTS.md` updates replace only the bounded `<!-- adrkeep:agents:start -->` … `<!-- adrkeep:agents:end -->` block, leaving custom repository rules intact.
 
 ---
 
-## 7. Built-In Stdio MCP Server (`adr mcp`)
+## 7. Built-In Stdio MCP Server (`adrkeep mcp`)
 
-`adr mcp` runs a newline-delimited JSON-RPC 2.0 Model Context Protocol server over `stdin`/`stdout` with zero HTTP/async dependencies (`crates/adrkit-mcp`).
+`adrkeep mcp` runs a newline-delimited JSON-RPC 2.0 Model Context Protocol server over `stdin`/`stdout` with zero HTTP/async dependencies (`crates/adrkeep-mcp`).
 
 ### Client Configuration (`.mcp.json`)
 
 ```json
 {
   "mcpServers": {
-    "adrkit": {
+    "adrkeep": {
       "command": "adr",
       "args": ["mcp"]
     }
@@ -137,7 +137,7 @@ Or target a specific repository root: `"args": ["--repo-root", "/path/to/repo", 
 | `adr_deprecate` | **Ready** | Deprecate an `accepted` ADR with optional reason |
 | `adr_supersede` | **Ready** | Atomically supersede an ADR with DAG validation (`accept` flag optional) |
 | `adr_audit` | **Ready** | Run `ADR001`–`ADR011` audit (`pre_merge`, `compat_pyadr`, `fix`) |
-| `adr_context_for_paths` | **Ready** | Token-budgeted active ADRs and `do_not_follow` guardrails (`adr context`) |
+| `adr_context_for_paths` | **Ready** | Token-budgeted active ADRs and `do_not_follow` guardrails (`adrkeep context`) |
 | `adr_search` | **Ready** | Offline ranked search across ADR IDs, titles, tags, `affects:` globs, and Markdown bodies |
 
 ### MCP Resources & URI Templates
@@ -157,8 +157,8 @@ Or target a specific repository root: `"args": ["--repo-root", "/path/to/repo", 
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"adr_context_for_paths","arguments":{"paths":["crates/adrkit-core/src/lib.rs"]}}}' \
-  | adr mcp
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"adr_context_for_paths","arguments":{"paths":["crates/adrkeep-core/src/lib.rs"]}}}' \
+  | adrkeep mcp
 ```
 
-Note that `notifications/initialized` has no `id`, so `adr mcp` correctly emits no response line per JSON-RPC 2.0. Domain errors inside `tools/call` return `isError: true` with text guidance rather than crashing the transport session.
+Note that `notifications/initialized` has no `id`, so `adrkeep mcp` correctly emits no response line per JSON-RPC 2.0. Domain errors inside `tools/call` return `isError: true` with text guidance rather than crashing the transport session.

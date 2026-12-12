@@ -1,10 +1,10 @@
 # Templates & Archetypes
 
-`adrkit` pairs sandboxed Jinja2 templates (`template.md.j2`) rendered via `minijinja` with optional declarative governance contracts (`schema.yaml`).
+`adrkeep` pairs sandboxed Jinja2 templates (`template.md.j2`) rendered via `minijinja` with optional declarative governance contracts (`schema.yaml`).
 
 ## 3-Tier Resolution Precedence
 
-When resolving an archetype name (validated strictly against `[a-z0-9_-]+` to prevent path traversal), `adrkit-core` checks tiers in order:
+When resolving an archetype name (validated strictly against `[a-z0-9_-]+` to prevent path traversal), `adrkeep-core` checks tiers in order:
 
 ```mermaid
 flowchart LR
@@ -17,8 +17,8 @@ If a repo-local or org-pack directory provides `template.md.j2` without a local 
 List active archetypes and see which tier won:
 
 ```bash
-adr templates list
-adr templates show security-waiver
+adrkeep templates list
+adrkeep templates show security-waiver
 ```
 
 ---
@@ -122,8 +122,8 @@ Create a directory under `<records_dir>/.templates/<archetype-name>/`:
 Verify it is discovered at `repo_local` tier and test creating a draft:
 
 ```bash
-adr templates list
-adr propose "Introduce v2 Pagination Cursor" \
+adrkeep templates list
+adrkeep propose "Introduce v2 Pagination Cursor" \
   --type api-change \
   --owner "@platform-api" \
   --affects "crates/**" \

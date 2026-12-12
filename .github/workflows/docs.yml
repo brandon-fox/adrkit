@@ -56,11 +56,11 @@ jobs:
           <html lang="en">
             <head>
               <meta charset="utf-8" />
-              <meta http-equiv="refresh" content="0; url=./adrkit_core/index.html" />
-              <title>adrkit Rust API Documentation</title>
+              <meta http-equiv="refresh" content="0; url=./adrkeep_core/index.html" />
+              <title>adrkeep Rust API Documentation</title>
             </head>
             <body>
-              <p>Redirecting to <a href="./adrkit_core/index.html">adrkit_core API documentation</a>…</p>
+              <p>Redirecting to <a href="./adrkeep_core/index.html">adrkeep_core API documentation</a>…</p>
             </body>
           </html>
           EOF
