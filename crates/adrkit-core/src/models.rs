@@ -482,13 +482,14 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "M3",
         "Run parallel ADR001-ADR011 governance and schema audits (text/json/sarif/github)",
     ),
+    (
+        "context",
+        "M4",
+        "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
+    ),
 ];
 
-const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[(
-    "context",
-    "M4",
-    "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
-)];
+const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[];
 
 const AUDIT_RULES: &[(&str, &str, AuditSeverity, &str)] = &[
     (

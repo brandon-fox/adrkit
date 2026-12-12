@@ -795,6 +795,23 @@ pub fn supersede_adr(
     })
 }
 
+pub fn render_index_preview(
+    repo_root: &Path,
+    cfg: &ResolvedConfig,
+    include_mermaid: bool,
+) -> Result<String, LifecycleError> {
+    let records_dir = repo_root.join(&cfg.records_dir);
+    let paths = discover_adr_files(&records_dir).map_err(|source| LifecycleError::Io {
+        path: records_dir.display().to_string(),
+        source,
+    })?;
+    let mut records = Vec::with_capacity(paths.len());
+    for path in paths {
+        records.push(parse_adr_file(repo_root, &path)?);
+    }
+    Ok(index::render_index_markdown(&records, include_mermaid))
+}
+
 pub fn build_index_report(
     repo_root: &Path,
     cfg: &ResolvedConfig,
@@ -886,6 +903,7 @@ pub fn migrate_records(
     cfg: &ResolvedConfig,
     target: Option<&str>,
     all: bool,
+    dry_run: bool,
 ) -> Result<LifecycleReport, LifecycleError> {
     let records_dir = repo_root.join(&cfg.records_dir);
     let paths = if let Some(q) = target {
@@ -904,24 +922,57 @@ pub fn migrate_records(
     };
 
     let mut affected = Vec::new();
+    let mut planned = Vec::new();
     let mut primary_record = None;
     for path in paths {
         let rec = parse_adr_file(repo_root, &path)?;
         if rec.format_version == FormatVersion::V1Madr2 {
             let raw = read_str(&path)?;
             let migrated = migrate_v1_to_v2(&raw, &rec.file_path)?;
-            affected.push(atomic_write_rel(repo_root, &path, &migrated)?);
-            let parsed = parse_adr_file(repo_root, &path)?;
-            if primary_record.is_none() {
-                primary_record = Some(parsed);
+            if dry_run {
+                planned.push(format!(
+                    "- {} ({} -> {} bytes)",
+                    rec.file_path,
+                    raw.len(),
+                    migrated.len()
+                ));
+                affected.push(rec.file_path.clone());
+                if primary_record.is_none() {
+                    primary_record = Some(rec);
+                }
+            } else {
+                affected.push(atomic_write_rel(repo_root, &path, &migrated)?);
+                let parsed = parse_adr_file(repo_root, &path)?;
+                if primary_record.is_none() {
+                    primary_record = Some(parsed);
+                }
             }
         }
     }
 
-    let index_path = refresh_existing_index_if_present(repo_root, &records_dir)?;
-    if let Some(ref idx) = index_path {
-        affected.push(idx.clone());
-    }
+    let index_path = if dry_run {
+        None
+    } else {
+        let refreshed = refresh_existing_index_if_present(repo_root, &records_dir)?;
+        if let Some(ref idx) = refreshed {
+            affected.push(idx.clone());
+        }
+        refreshed
+    };
+
+    let output = if dry_run {
+        if planned.is_empty() {
+            Some("Dry run: 0 Format v1 records require migration.".to_string())
+        } else {
+            Some(format!(
+                "Dry run: {} record(s) would be migrated:\n{}",
+                planned.len(),
+                planned.join("\n")
+            ))
+        }
+    } else {
+        None
+    };
 
     Ok(LifecycleReport {
         action: "migrate".to_string(),
@@ -933,7 +984,7 @@ pub fn migrate_records(
         index_path,
         git_branch: None,
         git_commit: None,
-        output: None,
+        output,
     })
 }
 
@@ -1056,5 +1107,28 @@ mod tests {
             err_reaccept.to_diagnostic().code,
             "INVALID_STATE_TRANSITION"
         );
+    }
+
+    #[test]
+    fn migrate_dry_run_previews_without_mutating_files() {
+        let dir = TempDir::new().expect("tempdir");
+        let cfg = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect("cfg");
+        let records = dir.path().join(&cfg.records_dir);
+        std::fs::create_dir_all(&records).expect("mkdir");
+        let legacy = "# 1. Legacy Decision\n\n* Status: accepted\n* Date: 2026-01-01\n\n## Context\n\nOld format\n";
+        let path = records.join("0001-legacy-decision.md");
+        std::fs::write(&path, legacy).expect("write");
+
+        let preview = migrate_records(dir.path(), &cfg, None, true, true).expect("dry run");
+        assert_eq!(
+            preview.affected_files,
+            vec!["docs/adr/0001-legacy-decision.md"]
+        );
+        assert!(preview
+            .output
+            .as_deref()
+            .unwrap_or("")
+            .contains("Dry run: 1 record(s) would be migrated"));
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), legacy);
     }
 }

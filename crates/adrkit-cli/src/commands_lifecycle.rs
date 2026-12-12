@@ -215,7 +215,12 @@ fn apply_git_workflow(
     Ok(())
 }
 
-pub(crate) fn run_init(ctx: CmdContext<'_>, format_flag: Option<&str>) -> ExitCode {
+pub(crate) fn run_init(
+    ctx: CmdContext<'_>,
+    format_flag: Option<&str>,
+    agents: bool,
+    mcp: bool,
+) -> ExitCode {
     let format = match format_flag {
         Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
             "v1" | "v1_madr2" | "madr1" => FormatVersion::V1Madr2,
@@ -268,6 +273,20 @@ pub(crate) fn run_init(ctx: CmdContext<'_>, format_flag: Option<&str>) -> ExitCo
                     );
                 }
                 rep.git_branch = Some(ctx.cfg.base_branch.clone());
+            }
+        }
+    }
+    if agents || mcp {
+        if let Ok(ref mut rep) = result {
+            match adrkit_core::bootstrap::bootstrap_agent_files(ctx.repo_root, agents, mcp) {
+                Ok(boot) => {
+                    for f in boot.affected_files {
+                        if !rep.affected_files.contains(&f) {
+                            rep.affected_files.push(f);
+                        }
+                    }
+                }
+                Err(err) => result = Err(err),
             }
         }
     }
@@ -508,10 +527,15 @@ pub(crate) fn run_sync(ctx: CmdContext<'_>) -> ExitCode {
     )
 }
 
-pub(crate) fn run_migrate(ctx: CmdContext<'_>, target: Option<&str>, all: bool) -> ExitCode {
+pub(crate) fn run_migrate(
+    ctx: CmdContext<'_>,
+    target: Option<&str>,
+    all: bool,
+    dry_run: bool,
+) -> ExitCode {
     emit_lifecycle_result(
         "migrate",
         ctx.json_mode,
-        migrate_records(ctx.repo_root, ctx.cfg, target, all),
+        migrate_records(ctx.repo_root, ctx.cfg, target, all, dry_run),
     )
 }

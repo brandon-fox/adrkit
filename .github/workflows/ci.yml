@@ -23,6 +23,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
         run: cargo test --workspace
+      - name: Dogfood ADR Pre-Merge Governance Audit
+        run: cargo run --bin adr -- audit --pre-merge --format github
 
   python-wheel-smoke:
     name: Build maturin wheel & verify Python 3.12+ zero-dep wheel
