@@ -551,6 +551,11 @@ const READY_COMMANDS: &[(&str, &str, &str)] = &[
         "M4",
         "Return token-budgeted active ADRs and do_not_follow guardrails for paths/diff",
     ),
+    (
+        "release",
+        "M5",
+        "Evaluate read-only REL001-REL010 release readiness gates and Conventional Commit bump status (release-please owns the release)",
+    ),
 ];
 
 const PLANNED_COMMANDS: &[(&str, &str, &str)] = &[];

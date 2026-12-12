@@ -21,3 +21,11 @@
   language: python
   pass_filenames: false
   always_run: true
+
+- id: adr-release-gates
+  name: Release readiness gates (adrkeep)
+  description: Evaluate read-only release readiness gates REL001-REL010
+  entry: adrkeep release gates --mode ci
+  language: python
+  pass_filenames: false
+  always_run: true

@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adrkeep:schema:v1:release-report",
+  "title": "AdrReleaseReport",
+  "type": "object",
+  "required": [
+    "action",
+    "ready",
+    "current_version",
+    "target_version",
+    "recommended_bump",
+    "gates"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "release_status",
+        "release_gates"
+      ]
+    },
+    "mode": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "ci",
+        "pre_cut",
+        "verify_cut",
+        "tag",
+        null
+      ]
+    },
+    "ready": {
+      "type": "boolean"
+    },
+    "current_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "latest_tag": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recommended_bump": {
+      "type": "string",
+      "enum": [
+        "none",
+        "patch",
+        "minor",
+        "major"
+      ]
+    },
+    "commit_summary": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "since_ref",
+        "total_commits",
+        "releasable_commits",
+        "recommended_bump",
+        "subjects"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "since_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total_commits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "releasable_commits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recommended_bump": {
+          "type": "string",
+          "enum": [
+            "none",
+            "patch",
+            "minor",
+            "major"
+          ]
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "gate_id",
+          "name",
+          "passed",
+          "severity",
+          "file_path",
+          "line_start",
+          "message",
+          "remediation_hint"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "gate_id": {
+            "type": "string",
+            "pattern": "^REL[0-9]{3}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning",
+              "info"
+            ]
+          },
+          "file_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line_start": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "remediation_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

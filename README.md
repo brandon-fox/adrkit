@@ -2,7 +2,7 @@
 
 **Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI** built in pure safe Rust (`#![forbid(unsafe_code)]`) and packaged as standalone static binaries and zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`).
 
-Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkit`), schema-backed archetypes, SARIF/JSON governance audits, and deterministic AI coding agent tooling.
+Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkeep`), schema-backed archetypes, SARIF/JSON governance audits, and deterministic AI coding agent tooling.
 
 **[Documentation Site](https://brandon-fox.github.io/adrkeep/)** · **[Getting Started](./docs/getting-started/index.md)** · **[Codebase Walkthrough](./docs/contributing/codebase-walkthrough.md)** · **[Contributing Guide](./CONTRIBUTING.md)**
 
@@ -83,3 +83,7 @@ Explore [`CONTRIBUTING.md`](./CONTRIBUTING.md) and the [Codebase Walkthrough](./
 ## License
 
 MIT — see [LICENSE](./LICENSE).
+
+## Releases
+
+Releases are automated by release-please (Conventional Commits → Release PR → tag → PyPI). `adrkeep release gates|status` adds read-only readiness gates `REL001`–`REL010`. See [`docs/RELEASE.md`](docs/RELEASE.md) and [`specs/005-release-readiness-gates.md`](specs/005-release-readiness-gates.md).

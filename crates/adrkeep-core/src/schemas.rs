@@ -23,6 +23,7 @@ pub enum SchemaKind {
     Lifecycle,
     /// Repository governance audit payload (`audit-report.schema.json`).
     Audit,
+    Release,
 }
 
 impl SchemaKind {
@@ -36,6 +37,7 @@ impl SchemaKind {
             "record" | "adr-record" => Some(Self::Record),
             "lifecycle" | "lifecycle-result" => Some(Self::Lifecycle),
             "audit" | "audit-report" => Some(Self::Audit),
+            "release" | "release-report" => Some(Self::Release),
             _ => None,
         }
     }
@@ -50,6 +52,7 @@ impl SchemaKind {
             Self::Record => include_str!("../../../schemas/adr-record.schema.json"),
             Self::Lifecycle => include_str!("../../../schemas/lifecycle-result.schema.json"),
             Self::Audit => include_str!("../../../schemas/audit-report.schema.json"),
+            Self::Release => include_str!("../../../schemas/release-report.schema.json"),
         }
     }
 
@@ -73,6 +76,7 @@ mod tests {
             SchemaKind::Record,
             SchemaKind::Lifecycle,
             SchemaKind::Audit,
+            SchemaKind::Release,
         ] {
             let parsed = kind.to_value().expect("schema JSON parses cleanly");
             assert_eq!(
