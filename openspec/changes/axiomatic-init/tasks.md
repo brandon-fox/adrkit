@@ -8,5 +8,5 @@
 
 ## 3. TDD
 - [ ] 3.1 Unit: init output audits clean for each built-in template (parameterized).
-- [ ] 3.2 Implement in `lifecycle/mod.rs` (`init_repo`), `commands_lifecycle.rs`, `builtins.rs` (`template-decision`); atomic accept+config write with rollback test.
+- [ ] 3.2 Implement in `lifecycle/mod.rs` (`init_repo`), `commands_lifecycle.rs`, `builtins.rs` (`template-decision`); ordered per-file atomic accept+config writes with crash-injection and idempotent re-run test.
 - [ ] 3.3 Gates: fmt, clippy, cargo test, pytest bdd, `audit --pre-merge`, `openspec validate --all --strict`.

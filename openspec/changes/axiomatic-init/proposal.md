@@ -8,7 +8,7 @@ A repo's ADR log should bootstrap from two accepted axioms and nothing unproven:
 - No placeholders in either record; text is real, not `TBD`.
 - Re-running `init` on a repo that has records never retro-creates 0001 (no ID collisions); the audit hint points to the template-decision path instead.
 - v1/pyadr persona: `init` output stays byte-identical to pyadr 0.19 (0000 + pyadr's 0001). The axiom rules apply to v2 only.
-- New archetype `template-decision` and `propose --type template-decision --template <name>`; `accept` supersedes the previous live template ADR and updates `default_archetype` in one atomic write.
+- New archetype `template-decision` and `propose --type template-decision --template <name>`; `accept` supersedes the previous live template ADR and updates `default_archetype` with ordered per-file atomic writes (config last); a crash is detected by audit and `accept` re-runs idempotently.
 
 ## Impact
 

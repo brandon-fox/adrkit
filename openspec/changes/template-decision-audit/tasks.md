@@ -3,7 +3,7 @@
 - [ ] 1.2 Depends on `configurable-adr-template` and `axiomatic-init` (frontmatter `decides`/`template`).
 
 ## 2. BDD
-- [ ] 2.1 `tests/features/audit_template.feature`: config drift, two live template ADRs, unknown template, empty section, legacy repo warning, template-in-force by ID.
+- [ ] 2.1 `tests/features/audit_template.feature`: config drift, two live template ADRs, unknown template, empty section, legacy repo stays green, first template ADR enables enforcement, template-in-force by ID incl. superseded, out-of-order accept.
 
 ## 3. TDD
 - [ ] 3.1 Proptest: any supersede chain yields exactly one live template ADR or a finding.
