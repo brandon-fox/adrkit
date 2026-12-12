@@ -43,7 +43,7 @@ fn transliterate(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     for ch in title.chars() {
         match ch {
-            'ß' => out.push_str("ss"),
+            'ß' | 'ẞ' => out.push_str("ss"),
             'ø' | 'Ø' => out.push('o'),
             'ł' | 'Ł' => out.push('l'),
             'ı' => out.push('i'),
@@ -80,6 +80,7 @@ mod tests {
         assert_eq!(slugify("Łódź Æther Œuvre"), "lodz-aether-oeuvre");
         assert_eq!(slugify("Þing Ðoor đ"), "thing-door-d");
         assert_eq!(slugify("Kırık"), "kirik");
+        assert_eq!(slugify("GROẞ"), "gross");
         // Precomposed ǿ (U+01FF) and its decomposed form both reach `o`.
         assert_eq!(slugify("S\u{01FF}l"), "sol");
         assert_eq!(slugify("S\u{00F8}\u{0301}l"), "sol");
