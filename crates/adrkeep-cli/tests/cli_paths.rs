@@ -78,6 +78,13 @@ fn expect_as(root: &Path, persona: Option<&str>, args: &[&str], code: i32) -> St
     text
 }
 
+/// Initializes git on `main` (idempotent) and commits everything with `message`.
+fn commit_all(root: &Path, message: &str) {
+    git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", message]);
+}
+
 fn v2_repo() -> TempDir {
     let dir = TempDir::new().expect("tempdir");
     expect(dir.path(), &["init", "--format", "v2"], 0);
@@ -178,23 +185,44 @@ fn context_markdown_lists_scoped_decisions_and_guardrails() {
     let unrelated = expect(r, &["context", "docs/readme.md"], 0);
     assert!(unrelated.contains("- _None matched._"), "{unrelated}");
     assert!(!unrelated.contains("Do Not Follow"), "{unrelated}");
+}
 
-    // A tiny budget truncates rather than overflowing, and says so.
-    let tiny = expect(
-        r,
-        &["context", "src/db/pool.rs", "--token-budget", "100"],
-        0,
-    );
-    assert!(tiny.contains("/100 tokens"), "{tiny}");
+#[test]
+fn context_markdown_truncates_within_the_token_budget() {
+    let dir = v2_repo();
+    let r = dir.path();
+    for engine in [
+        "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel",
+    ] {
+        let title = format!("Use {engine} storage engine for the payments ledger");
+        expect(
+            r,
+            &["propose", &title, "--affects", "src/**", "--no-branch"],
+            0,
+        );
+        expect(r, &["accept"], 0);
+    }
+
+    let roomy = expect(r, &["context", "src/x.rs", "--token-budget", "2000"], 0);
+    assert!(!roomy.contains("[truncated]"), "{roomy}");
+
+    let tiny = expect(r, &["context", "src/x.rs", "--token-budget", "100"], 0);
+    let header = tiny.lines().next().expect("header");
+    assert!(header.ends_with("[truncated]"), "{tiny}");
+    let used: usize = header
+        .split("(~")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no token estimate in {header}"));
+    assert!(used <= 100, "estimate {used} exceeds budget: {tiny}");
 }
 
 #[test]
 fn context_diff_reports_its_base_and_rejects_unknown_refs() {
     let dir = v2_repo();
     let r = dir.path();
-    git(r, &["init", "-q", "-b", "main"]);
-    git(r, &["add", "-A"]);
-    git(r, &["commit", "-q", "-m", "chore: seed"]);
+    commit_all(r, "chore: seed");
     fs::create_dir_all(r.join("src")).expect("mkdir");
     fs::write(r.join("src/lib.rs"), "// change\n").expect("write");
 
