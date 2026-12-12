@@ -9,7 +9,7 @@ We need a lightweight, reviewable record of the architectural decisions made in 
 
 ## Decision
 
-We will keep Architecture Decision Records as Markdown files under `docs/adr`.
+We will keep Architecture Decision Records as Markdown files under `doc/decisions`.
 
 ## Consequences
 

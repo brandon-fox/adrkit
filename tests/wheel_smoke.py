@@ -110,7 +110,7 @@ def pyadr_workflow(bin_dir: Path, repo_dir: Path) -> None:
     """Drives an existing pyadr (MADR 2.1.2, `.adr` INI) repo through the
     commands pyadr users run: check-adr-repo, new, accept, toc."""
     shutil.copytree(FIXTURE, repo_dir)
-    adr_dir = repo_dir / "docs" / "adr"
+    adr_dir = repo_dir / "doc" / "decisions"  # non-default: proves .adr is read
     legacy = sorted(adr_dir.glob("000[01]-*.md"))
     before = {p.name: p.read_bytes() for p in legacy}
     exe = str(bin_dir / ("pyadr.exe" if sys.platform == "win32" else "pyadr"))
