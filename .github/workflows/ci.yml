@@ -24,7 +24,7 @@ jobs:
       - name: Run Workspace Tests (Unit + Proptest + SDD Contracts + BDD)
         run: cargo test --workspace
       - name: Dogfood ADR Pre-Merge Governance Audit
-        run: cargo run --bin adr -- audit --pre-merge --format github
+        run: cargo run --bin adrkeep -- audit --pre-merge --format github
 
   python-wheel-smoke:
     name: Build maturin wheel & verify Python 3.12+ zero-dep wheel
@@ -40,4 +40,4 @@ jobs:
           python3 -m pip install --only-binary :all: --require-hashes --no-deps -r .github/requirements-ci.txt
           maturin build --release --out dist
       - name: Verify zero-dependency py3-none wheel
-        run: python3 tests/wheel_smoke.py ./dist/adrkit-*.whl
+        run: python3 tests/wheel_smoke.py ./dist/adrkeep-*.whl

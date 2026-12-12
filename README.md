@@ -1,18 +1,24 @@
-# `adrkit`
+# `adrkeep`
 
 **Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI** built in pure safe Rust (`#![forbid(unsafe_code)]`) and distributed as both standalone static binaries and zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`).
 
-Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility, schema-backed archetypes, SARIF/JSON governance audits, and deterministic AI coding agent tooling.
+Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (while shipping `adrkeep` instead of bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkit`), and deterministic AI coding agent tooling.
 
 ---
 
-## Key Capabilities
+## Current Status & Capabilities
 
-* **Fast & Portable Single Static Binary (`< 5 MB`):** Multi-call `argv[0]` dispatch for `adr`, `pyadr`, and `git-adr` via one stripped Rust binary—no `GitPython`, no `cleo`, no `libgit2-sys`, and no Python version ceiling.
-* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads legacy `.adr` INI configs and MADR 2.1.2 records natively while completing `deprecate`, `supersede`, and `git-adr commit`.
-* **Schema-Backed Templates & Repo Audits (`ADR001`–`ADR011`):** Sandboxed Jinja2 (`minijinja`) archetypes paired with `schema.yaml` contracts, grandfathering watermarks (`enforce_strict_after_id`), and `text` / `json` / `sarif` / `github` output.
-* **Agent-Native From Commit 0:** Universal `--json` envelope, TTY-aware `--non-interactive` execution, `adr capabilities --json`, token-budgeted `adr context` with `do_not_follow` negative guardrails, built-in stdio `adr mcp`, and `adr init --agents`.
+### Available Today (Milestones M0–M2)
+
+* **Fast & Portable Single Static Binary (`< 5 MB`):** Multi-call dispatch (`adrkeep`, `pyadr`, `git-adr`) via one stripped Rust binary—no `GitPython`, no `cleo`, no `libgit2-sys`, and no Python version ceiling.
+* **Drop-In `pyadr` & `git-adr` Compatibility:** Reads and writes `.adr` INI / `.adr.toml` configs, parses Format v1 (MADR 2.1.2) and Format v2 (YAML frontmatter) records cleanly, and implements `init`, `propose`/`new`, `accept`, `reject`, `deprecate`, atomic DAG-checked `supersede`, `index`/`toc` (`--mermaid`), `sync`, `migrate`, `commit`, `helper`, `config [get|set|list]`, and baseline audits (`ADR001`, `ADR002`, `ADR003`, `ADR006`, `ADR009`) including `pyadr check-adr-repo` and `git-adr pre-merge-checks`.
+* **Agent-Native Foundation:** Universal `--json` envelope (`schemas/cli-envelope.schema.json`), TTY-aware `--non-interactive` execution, `adrkeep capabilities --json`, `adrkeep schema <name>`, and built-in stdio JSON-RPC 2.0 `adrkeep mcp` server.
 * **SDD + BDD + TDD Verified:** Contracts (`schemas/*.schema.json` + `specs/*.md`), executable Gherkin scenarios (`tests/features/*.feature`), unit/property tests, and Python wheel E2E checks.
+
+### Planned (Milestones M3–M4)
+
+* **M3 — Sandboxed Templates & Full Audit Engine:** 3-tier `minijinja` archetypes + `schema.yaml` contracts, grandfathering watermarks, `ADR004`–`ADR011` (`--format sarif` and `--format github`).
+* **M4 — Scoped Agent Context & Repo Bootstrapper:** Token-budgeted `adrkeep context` / `adr_context_for_paths` with `do_not_follow` negative guardrails and `adrkeep init --agents`.
 
 ---
 
@@ -21,15 +27,15 @@ Designed to replace `pyadr` across multi-repository engineering organizations—
 ### Python (`uvx` / `pip` — Zero Transitive Dependencies)
 
 ```bash
-pip install adrkit
+pip install adrkeep
 # or run without mutating project lockfiles:
-uvx adrkit capabilities --json
+uvx adrkeep capabilities --json
 ```
 
 All three CLI entrypoints are available immediately across Python 3.10–3.15+:
 
 ```bash
-adr capabilities --json
+adrkeep capabilities --json
 pyadr --version
 git-adr --version
 ```
@@ -38,7 +44,7 @@ git-adr --version
 
 ```bash
 cargo build --release
-./target/release/adr capabilities --json
+./target/release/adrkeep capabilities --json
 ```
 
 ### Development Environment (Dev Container & Antigravity)

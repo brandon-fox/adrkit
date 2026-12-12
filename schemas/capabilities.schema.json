@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/capabilities.schema.json",
+  "$id": "urn:adrkeep:schema:v1:capabilities",
   "title": "AdrCapabilitiesReport",
   "type": "object",
   "required": [
@@ -18,11 +18,11 @@
   "properties": {
     "binary_name": {
       "type": "string",
-      "const": "adrkit"
+      "const": "adrkeep"
     },
     "invoked_as": {
       "type": "string",
-      "enum": ["adr", "pyadr", "git-adr"]
+      "enum": ["adrkeep", "pyadr", "git-adr"]
     },
     "version": {
       "type": "string"
@@ -34,7 +34,7 @@
       "type": "array",
       "items": {
         "type": "string",
-        "enum": ["adr", "pyadr", "git-adr"]
+        "enum": ["adrkeep", "pyadr", "git-adr"]
       }
     },
     "supported_formats": {
@@ -86,7 +86,7 @@
         "records_dir": { "type": "string" },
         "config_source": {
           "type": "string",
-          "enum": ["env", "toml", "pyproject", "legacy_ini", "default"]
+          "enum": ["cli", "env", "toml", "pyproject", "legacy_ini", "default"]
         },
         "id_strategy": {
           "type": "string",

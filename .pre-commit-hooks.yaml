@@ -1,15 +1,15 @@
-- id: adr-audit
-  name: Audit ADRs (adrkit)
+- id: adrkeep-audit
+  name: Audit ADRs (adrkeep)
   description: Validate ADR formatting, archetype schemas, expiration dates, and link integrity
-  entry: adr audit
+  entry: adrkeep audit
   language: python
   pass_filenames: false
   always_run: true
 
-- id: adr-pre-merge
-  name: Pre-merge ADR checks (adrkit)
+- id: adrkeep-pre-merge
+  name: Pre-merge ADR checks (adrkeep)
   description: Ensure no unaccepted XXXX/proposed ADRs are merged onto protected branches
-  entry: adr audit --pre-merge
+  entry: adrkeep audit --pre-merge
   language: python
   pass_filenames: false
   always_run: true

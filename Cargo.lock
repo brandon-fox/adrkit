@@ -3,11 +3,11 @@
 version = 4
 
 [[package]]
-name = "adrkit-cli"
+name = "adrkeep-cli"
 version = "0.1.0"
 dependencies = [
- "adrkit-core",
- "adrkit-mcp",
+ "adrkeep-core",
+ "adrkeep-mcp",
  "clap",
  "cucumber",
  "serde",
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "adrkit-core"
+name = "adrkeep-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -33,14 +33,15 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+ "toml_edit 0.22.27",
  "unicode-normalization",
 ]
 
 [[package]]
-name = "adrkit-mcp"
+name = "adrkeep-mcp"
 version = "0.1.0"
 dependencies = [
- "adrkit-core",
+ "adrkeep-core",
  "serde",
  "serde_json",
  "tempfile",

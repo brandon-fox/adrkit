@@ -9,8 +9,8 @@ tags:
   - mcp
   - cli
 affects:
-  - "crates/adrkit-mcp/**"
-  - "crates/adrkit-cli/**"
+  - "crates/adrkeep-mcp/**"
+  - "crates/adrkeep-cli/**"
   - "schemas/**"
 ---
 

@@ -2,7 +2,7 @@
 Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR003 diagnostics
   In order to read both legacy MADR 2.1.2 ADRs and modern YAML-frontmatter ADRs accurately
   As a platform engineer and autonomous coding agent
-  I want adr inspect and adr list to extract structured metadata, sections, links, and line-accurate ADR003 errors
+  I want adrkeep inspect and adrkeep list to extract structured metadata, sections, links, and line-accurate ADR003 errors
 
   Scenario: Inspecting a Format v2 YAML-frontmatter ADR returns structured sections and links
     Given an isolated repository directory with file "docs/adr/0042-use-async-retries.md" containing:
@@ -29,7 +29,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
 
       All retry workers enforce idempotency keys with exponential backoff.
       """
-    When I invoke the "adr" entrypoint with args "inspect 0042 --json"
+    When I invoke the "adrkeep" entrypoint with args "inspect 0042 --json"
     Then the command exits with code 0
     And JSON path "ok" equals boolean true
     And JSON path "data.format_version" equals string "v2_frontmatter"
@@ -57,9 +57,9 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
 
       We need to record architectural decisions in git.
       """
-    And file "doc/decisions/XXXX-adopt-adrkit.md" containing:
+    And file "doc/decisions/XXXX-adopt-adrkeep.md" containing:
       """
-      # Adopt adrkit For Decision Management
+      # Adopt adrkeep For Decision Management
 
       * Status: proposed
       * Deciders: Alice, Bob
@@ -69,11 +69,11 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
 
       Replace pyadr across company repositories.
       """
-    When I invoke the "adr" entrypoint with args "list --json"
+    When I invoke the "adrkeep" entrypoint with args "list --json"
     Then the command exits with code 0
     And JSON path "ok" equals boolean true
     And JSON path "data" has length 2
-    When I invoke the "adr" entrypoint with args "inspect XXXX-adopt-adrkit --json"
+    When I invoke the "adrkeep" entrypoint with args "inspect XXXX-adopt-adrkeep --json"
     Then the command exits with code 0
     And JSON path "data.format_version" equals string "v1_madr2"
     And JSON path "data.is_draft_xxxx" equals boolean true
@@ -94,7 +94,7 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
 
       February 30 does not exist.
       """
-    When I invoke the "adr" entrypoint with args "inspect 0009 --json"
+    When I invoke the "adrkeep" entrypoint with args "inspect 0009 --json"
     Then the command exits with code 1
     And JSON path "ok" equals boolean false
     And JSON path "diagnostics" has length 1
@@ -113,10 +113,34 @@ Feature: Milestone M1 dual Format v1/v2 ADR parser, inspection, listing, and ADR
 
       Forgot to include Status metadata bullet.
       """
-    When I invoke the "adr" entrypoint with args "inspect 0010 --json"
+    When I invoke the "adrkeep" entrypoint with args "inspect 0010 --json"
     Then the command exits with code 1
     And JSON path "ok" equals boolean false
     And JSON path "diagnostics" has length 1
     And JSON path "diagnostics.0.code" equals string "ADR003"
     And JSON path "diagnostics.0.line_start" equals integer 1
     And JSON path "diagnostics.0.message" contains string "Status"
+
+  Scenario: Inspect rejects path traversal targets outside records_dir with PATH_TRAVERSAL
+    Given an isolated repository directory with file "Cargo.toml" containing:
+      """
+      [package]
+      name = "dummy"
+      """
+    And file "docs/adr/0001-keep-records.md" containing:
+      """
+      ---
+      status: accepted
+      date: 2026-12-11
+      ---
+
+      # Keep Records
+      """
+    When I invoke the "adrkeep" entrypoint with args "inspect /etc/hostname --json"
+    Then the command exits with code 2
+    And JSON path "ok" equals boolean false
+    And JSON path "diagnostics.0.code" equals string "PATH_TRAVERSAL"
+    When I invoke the "adrkeep" entrypoint with args "inspect ../../Cargo.toml --json"
+    Then the command exits with code 2
+    And JSON path "ok" equals boolean false
+    And JSON path "diagnostics.0.code" equals string "PATH_TRAVERSAL"

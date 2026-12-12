@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/audit-report.schema.json",
+  "$id": "urn:adrkeep:schema:v1:audit-report",
   "title": "AdrAuditReport",
   "type": "object",
   "required": [
