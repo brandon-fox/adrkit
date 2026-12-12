@@ -18,6 +18,10 @@
 - [0016 - Run a slim CI path for docs-only and ADR-only PRs](0016-run-a-slim-ci-path-for-docs-only-and-adr-only-prs.md) (2026-12-12)
 - [0017 - Send coverage to both Codacy and SonarCloud from one CI run](0017-send-coverage-to-both-codacy-and-sonarcloud-from-one-ci-run.md) (2026-12-12)
 
+## Proposed Records
+
+- [XXXX - Authenticate SonarCloud analysis with OIDC instead of a stored token](XXXX-authenticate-sonarcloud-analysis-with-oidc-instead-of-a-stored-token.md) (2026-12-12)
+
 ## Superseded Records
 
 - [0011 - Path-filter CI inside one workflow and require a single gate job](0011-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12, superseded by 0014)
