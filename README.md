@@ -1,5 +1,23 @@
 # `adrkeep`
 
+<!-- badges:start (absolute URLs so they render on PyPI) -->
+[![CI](https://github.com/brandon-fox/adrkeep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/brandon-fox/adrkeep/actions/workflows/ci.yml)
+[![Security](https://github.com/brandon-fox/adrkeep/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/brandon-fox/adrkeep/actions/workflows/security.yml)
+[![CodeQL](https://github.com/brandon-fox/adrkeep/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/brandon-fox/adrkeep/actions/workflows/github-code-scanning/codeql)
+[![pre-commit.ci](https://results.pre-commit.ci/badge/github/brandon-fox/adrkeep/main.svg)](https://results.pre-commit.ci/latest/github/brandon-fox/adrkeep/main)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/brandon-fox/adrkeep/badge)](https://scorecard.dev/viewer/?uri=github.com/brandon-fox/adrkeep)
+
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=brandon-fox_adrkit&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=brandon-fox_adrkit)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=brandon-fox_adrkit&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=brandon-fox_adrkit)
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=brandon-fox_adrkit&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=brandon-fox_adrkit)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=brandon-fox_adrkit&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=brandon-fox_adrkit)
+
+[![PyPI](https://img.shields.io/pypi/v/adrkeep)](https://pypi.org/project/adrkeep/)
+[![Python versions](https://img.shields.io/pypi/pyversions/adrkeep)](https://pypi.org/project/adrkeep/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/brandon-fox/adrkeep/blob/main/LICENSE)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success)](https://github.com/rust-secure-code/safety-dance/)
+<!-- badges:end -->
+
 **Fast, portable, agent-native Architecture Decision Record (ADR) lifecycle, template, and governance CLI** built in pure safe Rust (`#![forbid(unsafe_code)]`) and packaged as standalone static binaries and zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`).
 
 Designed to replace `pyadr` across multi-repository engineering organizations—supporting **Python 3.10–3.15+** and polyglot repositories with **zero Python runtime dependencies**, drop-in `pyadr` / `git-adr` compatibility (shipping `adrkeep` rather than bare `adr` to avoid colliding with `adr-tools` and `mbeacom/adrkeep`), schema-backed archetypes, SARIF/JSON governance audits, and deterministic AI coding agent tooling.
