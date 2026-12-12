@@ -1,18 +1,5 @@
 # Architecture Decision Records
 
-```mermaid
-flowchart LR
-  ADR_0001["0001: Rust Multi-Call Binary and Zero-Dependency maturin Python Wheels"]
-  ADR_0002["0002: Adopt SDD, BDD, and TDD Verification Pyramid From Commit Zero"]
-  ADR_0003["0003: Agent-Native JSON Envelope, Scoped Guardrails, and Built-In Stdio MCP Server"]
-  ADR_0004["0004: Rename to adrkeep and Drop Bare adr Binary"]
-  ADR_0005["0005: Evaluate SDD Spec-Management Frameworks and Adopt OpenSpec"]
-  ADR_0006["0006: MkDocs Material and Rustdoc Documentation Site"]
-  ADR_0007["0007: Read-Only Release Readiness Gates Alongside release-please"]
-  ADR_0008["0008: Scope v0.1 to the pyadr replacement core"]
-  ADR_0009["0009: Choose the feature-test runner for Gherkin scenarios"]
-```
-
 ## Accepted Records
 
 - [0001 - Rust Multi-Call Binary and Zero-Dependency maturin Python Wheels](0001-rust-multi-call-binary-and-zero-dependency-maturin-python-wheels.md) (2026-12-11)
@@ -24,3 +11,10 @@ flowchart LR
 - [0007 - Read-Only Release Readiness Gates Alongside release-please](0007-read-only-release-readiness-gates-alongside-release-please.md) (2026-12-11)
 - [0008 - Scope v0.1 to the pyadr replacement core](0008-scope-v0-1-to-the-pyadr-replacement-core.md) (2026-12-12)
 - [0009 - Choose the feature-test runner for Gherkin scenarios](0009-choose-the-feature-test-runner-for-gherkin-scenarios.md) (2026-12-12)
+
+## Proposed Records
+
+- [XXXX - Cache dependencies and build artifacts in CI, saved from main only](XXXX-cache-dependencies-and-build-artifacts-in-ci-saved-from-main-only.md) (2026-12-12)
+- [XXXX - Path-filter CI inside one workflow and require a single gate job](XXXX-path-filter-ci-inside-one-workflow-and-require-a-single-gate-job.md) (2026-12-12)
+- [XXXX - Split CI into an orchestrator and reusable workflows](XXXX-split-ci-into-an-orchestrator-and-reusable-workflows.md) (2026-12-12)
+- [XXXX - Use mise as the pinned toolchain manager for local and CI](XXXX-use-mise-as-the-pinned-toolchain-manager-for-local-and-ci.md) (2026-12-12)
