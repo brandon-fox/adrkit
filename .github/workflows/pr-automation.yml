@@ -1,9 +1,10 @@
 name: PR Automation
 
-# pull_request_target so Dependabot PRs get a write token for labels/assignees.
-# Safe: no checkout or execution of PR code happens in this workflow.
+# Plain pull_request: GitHub blocks pull_request_target on public repos by
+# default. Dependabot and fork PRs get a read-only token here, so labeling and
+# size steps are skipped for them; Dependabot sets its own assignees and labels.
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions: {}
@@ -11,6 +12,7 @@ permissions: {}
 jobs:
   triage:
     name: Label, size, assign
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
