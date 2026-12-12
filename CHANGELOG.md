@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.1.1](https://github.com/brandon-fox/adrkeep/compare/v0.1.0...v0.1.1) (2026-12-12)
+
+
+### Features
+
+* **skills:** Gherkin issue to OpenSpec change and pending test ([#113](https://github.com/brandon-fox/adrkeep/issues/113)) ([e5fd7ad](https://github.com/brandon-fox/adrkeep/commit/e5fd7adb02a6806f8753f9bc8ea6c3eac4794e60))
+
+
+### Bug Fixes
+
+* **cli:** accept pyadr global options (-n, -q, -v, --ansi, --no-ansi) ([73b2766](https://github.com/brandon-fox/adrkeep/commit/73b27665bae66e6b9a42236bebbbfb25c1e88410))
+* **cli:** accept pyadr global options (-n, -q, -v, --ansi, --no-ansi) ([62bf3cd](https://github.com/brandon-fox/adrkeep/commit/62bf3cd69f674d3896716770a48324b002a79d2c))
+* **cli:** parse global options after helper title words ([ca5d256](https://github.com/brandon-fox/adrkeep/commit/ca5d25693af92b56ee90bf6182b165f44f974752))
+* **core:** let --records-dir override an unsafe stored records_dir; refuse dangling symlinks ([52d3efa](https://github.com/brandon-fox/adrkeep/commit/52d3efa5a17c0410d3ffc13ca19552055f76096f))
+* **core:** refuse records_dir outside the repository root ([8af798b](https://github.com/brandon-fox/adrkeep/commit/8af798bfe54f2adf320442f2be7e5ce971c02a13))
+* **core:** refuse records_dir outside the repository root ([30b0e58](https://github.com/brandon-fox/adrkeep/commit/30b0e58e60fc919f7d5fb27cc90dcb95938adadf)), closes [#72](https://github.com/brandon-fox/adrkeep/issues/72)
+* **core:** reject dangling records_dir symlinks; validate after CLI overrides ([f8c8616](https://github.com/brandon-fox/adrkeep/commit/f8c86166b323eed3075b28cda085419e9357a78f))
+* **core:** stop sync and v1 writes from losing ADR content; accept XXXX ([c3fb632](https://github.com/brandon-fox/adrkeep/commit/c3fb632714a2256c2a59379cff8ca68ce420d527)), closes [#51](https://github.com/brandon-fox/adrkeep/issues/51) [#52](https://github.com/brandon-fox/adrkeep/issues/52) [#53](https://github.com/brandon-fox/adrkeep/issues/53)
+* **docs:** keep the Mermaid lineage graph in the regenerated ADR index ([5f3de4f](https://github.com/brandon-fox/adrkeep/commit/5f3de4fcb944d04965aed5a6b5331645206cb70a))
+* **docs:** make README links absolute so they resolve on PyPI ([3e410a9](https://github.com/brandon-fox/adrkeep/commit/3e410a923780fe4ee0b2768959a9e30c8476270c))
+* **docs:** make README links absolute so they resolve on PyPI ([8dd776d](https://github.com/brandon-fox/adrkeep/commit/8dd776d482788b4ad2a46aad8f9add1f5107ad74))
+* remove lint suppressions and fix the findings instead ([f82d085](https://github.com/brandon-fox/adrkeep/commit/f82d0853876b77803a74415444427d9f76c2ee2d))
+* remove lint suppressions and fix the findings instead ([acc5721](https://github.com/brandon-fox/adrkeep/commit/acc57219032023c4d2c76604c1fbfb3a9dba9192))
+* **scripts:** check only the repo README; wheel_smoke imports the check for METADATA ([46657e4](https://github.com/brandon-fox/adrkeep/commit/46657e462931d69a715198a94a3111a26f7f0521))
+* **scripts:** close code fences per CommonMark so nested examples are not scanned ([671baf9](https://github.com/brandon-fox/adrkeep/commit/671baf9d9dcda9d8afc8813d7bb9a16121f98e1c))
+* stop sync and v1 writes losing ADR content, accept XXXX, gate PyPI publish ([e14158b](https://github.com/brandon-fox/adrkeep/commit/e14158baa0a41af065a156256957d6cdfe9b2a67))
+
 ## [0.1.0](https://github.com/brandon-fox/adrkeep/compare/v0.1.0...v0.1.0) (2026-12-12)
 
 

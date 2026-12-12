@@ -93,7 +93,7 @@ Install the hook from PyPI with a `local` hook. This avoids building the Rust so
       name: Audit ADRs (adrkeep)
       entry: adrkeep audit
       language: python
-      additional_dependencies: ["adrkeep==0.1.0"] # x-release-please-version
+      additional_dependencies: ["adrkeep==0.1.1"] # x-release-please-version
       pass_filenames: false
       always_run: true
 ```
