@@ -1,13 +1,15 @@
 # Product Requirements Document (PRD): `adrkeep`
 
-**Status:** Draft v0.1 (Pre-Implementation Sign-Off)  
+**Status:** Baseline v0.1 Charter (Normative Living Specs in [openspec/specs/](../openspec/specs/))  
 **Target Stack:** Rust static multi-call binary + zero-dependency `maturin` Python wheels (`py3-none-<platform>.whl`, Python 3.10–3.15+ & polyglot)  
 **Companion Documents:**
+* Technical Architecture Overview: [SPEC.md](./SPEC.md)
 * Entity-Relationship Model & JSON Schemas: [ERD.md](./ERD.md)
-* Technical, Agent-Native & SDD/BDD/TDD Specification: [SPEC.md](./SPEC.md)
+* Living Capability Specifications: [openspec/specs/](../openspec/specs/)
+* Architecture Decision Records: [docs/adr/index.md](./adr/index.md)
 
 > [!NOTE]
-> `adrkeep` is designed from commit 0 as an **agent-native, ultra-fast, single-binary ADR engine** governed strictly by Spec-Driven Development (SDD), Behavior-Driven Development (BDD), and Test-Driven Development (TDD).
+> `adrkeep` is governed by **SDD -> BDD -> TDD**. This PRD captures the v0.1 product baseline; authoritative behavioral requirements live in [`openspec/specs/`](../openspec/specs/) (per [ADR-0005](./adr/0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md)), wire contracts in [`schemas/`](../schemas/), and architectural decisions in [`docs/adr/`](./adr/).
 
 ---
 
@@ -90,8 +92,8 @@ Build **`adrkeep`**: a portable, zero-Python-dependency Rust CLI and embedded MC
 `adrkeep` enforces a strict three-stage quality pipeline from commit 0; no production feature is merged without all three layers passing:
 
 1. **SDD (Spec-Driven Development) — Contract First:**
-   * Every feature spec (`specs/NNN-*.md`) and machine-readable JSON Schema (`schemas/*.schema.json`) is authored and reviewed *before* Rust module implementation.
-   * Automated contract tests validate every `--json`, `--format sarif`, and `adrkeep mcp` JSON-RPC payload directly against `schemas/*.schema.json`.
+   * Behavioral specifications (`openspec/specs/<capability>/spec.md`, evolved via `openspec/changes/` deltas) and machine-readable Draft 2020-12 JSON Schemas (`schemas/*.schema.json`) are authored and reviewed *before* Rust module implementation.
+   * Automated contract tests validate every `--json`, `--format sarif`, and `adrkeep mcp` JSON-RPC payload directly against `schemas/*.schema.json`, while `openspec validate --all --strict` gates specification integrity in CI.
    * The repository dogfoods itself: architectural decisions for `adrkeep` live in `docs/adr/` and are gated by `adrkeep`'s own CI audit.
 2. **BDD (Behavior-Driven Development) — Executable Behavior First:**
    * All user-facing CLI workflows, `pyadr`/`git-adr` compatibility guarantees, audit rules, and agent context behaviors are specified in Gherkin `.feature` files under `tests/features/` and executed via `cucumber-rs` against hermetic temporary Git repositories.

@@ -174,3 +174,27 @@ Feature: Milestone M3 3-tier sandboxed templates, code audits, and reporters
     And JSON path "ok" equals boolean true
     And file "docs/adr/0001-use-postgresql-storage.md" exists
     And file "docs/adr/0001-wrong-slug.md" does not exist
+
+  Scenario: Repo scan excludes openspec living specs and deltas from ADR011 stale citation warnings
+    Given an initialized v2 repository
+    And file "openspec/specs/lifecycle-graph/spec.md" containing:
+      """
+      # Lifecycle Graph Specification
+
+      ## Purpose
+
+      Tracks decision state transitions.
+
+      ## Requirements
+
+      ### Requirement: Citation safety
+
+      Scenarios SHALL describe transitions without polluting source scans.
+
+      #### Scenario: Hypothetical citation stays ignored
+      - **WHEN** an archived scenario references ADR-9999
+      - **THEN** audit ignores living spec documentation
+      """
+    When I run "adrkeep audit --deny-warnings --format json"
+    Then the command exits with code 0
+    And JSON path "ok" equals boolean true

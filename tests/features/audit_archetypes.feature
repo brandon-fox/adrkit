@@ -6,7 +6,7 @@ Feature: Archetype schema enforcement, waiver expiry, and legacy grandfathering
 
   Scenario: Security waiver fails ADR004 when TTL exceeds 180 days and ADR008 when expired
     Given an initialized v2 repository
-    And a security-waiver ADR "0050" dated "2025-01-01" with "review_after: 2025-03-01" and no "Security Risk & Mitigations" heading
+    And a security-waiver ADR "0050" dated "2025-01-01" with "review_after: 2025-09-01" and no "Security Risk & Mitigations" heading
     When I run "adrkeep audit --format sarif"
     Then the command exits with code 1
     And the output validates against SARIF v2.1.0

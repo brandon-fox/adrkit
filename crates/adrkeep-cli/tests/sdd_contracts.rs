@@ -177,11 +177,22 @@ fn inspect_and_list_conform_to_envelope_and_adr_record_schemas() {
     validate_against_schema(&inspect_env["data"], &record_schema, "$.data");
     assert_eq!(inspect_env["data"]["numeric_id"], "0001");
 
+    let (ok_inspect_5, inspect_env_5) =
+        run_adr_json(&["--repo-root", root, "inspect", "0005", "--json"]);
+    assert!(ok_inspect_5);
+    validate_against_schema(&inspect_env_5, &envelope_schema, "$");
+    validate_against_schema(&inspect_env_5["data"], &record_schema, "$.data");
+    assert_eq!(inspect_env_5["data"]["numeric_id"], "0005");
+    assert_eq!(
+        inspect_env_5["data"]["frontmatter"]["archetype"],
+        "vendor-eval"
+    );
+
     let (ok_list, list_env) = run_adr_json(&["--repo-root", root, "list", "--json"]);
     assert!(ok_list);
     validate_against_schema(&list_env, &envelope_schema, "$");
     let records = list_env["data"].as_array().expect("records array");
-    assert_eq!(records.len(), 4);
+    assert_eq!(records.len(), 5);
     for (idx, rec) in records.iter().enumerate() {
         validate_against_schema(rec, &record_schema, &format!("$.data[{idx}]"));
     }
@@ -471,4 +482,44 @@ fn context_json_conforms_to_envelope_and_context_bundle_schemas_and_migrate_dry_
         std::fs::read_to_string(&legacy_path).expect("read"),
         legacy_raw
     );
+}
+
+#[test]
+fn openspec_living_specs_conform_to_structure_and_context_budget() {
+    let root = workspace_root();
+    assert!(
+        root.join("openspec/config.yaml").is_file(),
+        "openspec/config.yaml must exist"
+    );
+
+    for cap in [
+        "dual-parser",
+        "lifecycle-graph",
+        "templates-and-audit",
+        "agent-context-mcp",
+        "packaging-and-compat",
+    ] {
+        let path = root.join("openspec/specs").join(cap).join("spec.md");
+        let raw = std::fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("missing OpenSpec spec {}: {err}", path.display()));
+        let lines = raw.lines().count();
+        assert!(
+            lines < 300,
+            "OpenSpec capability '{}' exceeds 300-line context budget ({lines} lines)",
+            cap
+        );
+        for required_marker in [
+            "## Purpose",
+            "## Requirements",
+            "### Requirement:",
+            "#### Scenario:",
+        ] {
+            assert!(
+                raw.contains(required_marker),
+                "OpenSpec capability '{}' missing required section '{}'",
+                cap,
+                required_marker
+            );
+        }
+    }
 }

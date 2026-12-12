@@ -1,18 +1,29 @@
 # Agent Instructions (`adrkeep`)
 
-This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineering discipline.
+This repository builds **`adrkeep`** using strict **SDD -> BDD -> TDD** engineering discipline, pairing `adrkeep` (`docs/adr/`) with **OpenSpec** (`openspec/`) per [ADR-0005](./docs/adr/0005-evaluate-sdd-spec-management-frameworks-and-adopt-openspec.md).
+
+## Artifact Routing Boundary
+
+* **Architectural decisions ("why") -> `docs/adr/`** via `.agents/skills/adr/SKILL.md` (`adrkeep capabilities --json`, `adrkeep context <paths...> --json`, `adrkeep propose`, `adrkeep audit --pre-merge`). Never apply decisions marked `rejected`, `deprecated`, or `superseded`.
+* **Behavioral capability specs & deltas ("what") -> `openspec/`** via `.agents/skills/openspec-*/SKILL.md` (`/openspec-propose`, `/openspec-apply-change`, `/openspec-archive-change`). Customize OpenSpec workflow guidance in `openspec/config.yaml`, not by editing generated `openspec-*` skill files.
+* **Telemetry opt-out:** Always set `OPENSPEC_TELEMETRY=0` and `DO_NOT_TRACK=1` when running `openspec` commands.
 
 ## Mandatory Workflow for Every Feature
 
-1. **SDD First:** Update or add the relevant spec in `specs/` and JSON Schema in `schemas/` before writing Rust code.
+1. **SDD First:** Propose or update behavioral delta specs in `openspec/changes/` against `openspec/specs/<capability>/spec.md`, update Draft 2020-12 contracts in `schemas/*.schema.json`, and validate specs before writing Rust code:
+   ```bash
+   OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
+   ```
 2. **BDD Second:** Author or extend executable Gherkin scenarios in `tests/features/*.feature`.
-3. **TDD Third:** Write failing unit/property tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/`, and verify all checks pass:
+3. **TDD Third:** Write failing unit/property tests, implement minimal `#![forbid(unsafe_code)]` Rust in `crates/adrkeep-*`, archive completed OpenSpec deltas (`/openspec-archive-change`), and verify all checks pass:
    ```bash
    cargo fmt --all -- --check
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
+   cargo run -q -p adrkeep-cli --bin adrkeep -- audit --pre-merge --deny-warnings --format json
+   OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 openspec validate --all --strict
    ```
 4. **Security & Portability Invariants:**
    * Never introduce `unsafe` Rust, `libgit2-sys`, `openssl-sys`, or Python runtime dependencies (`pyproject.toml` `dependencies` MUST remain `[]`).
    * Keep CLI `--json` responses strictly aligned with `schemas/cli-envelope.schema.json`.
-   * Keep architectural decisions documented under `docs/adr/`.
+   * Keep architectural decisions documented under `docs/adr/` and living capability specs concise (`< 300` lines each) under `openspec/specs/`.

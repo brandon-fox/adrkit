@@ -13,7 +13,7 @@ affects:
   - "pyproject.toml"
   - "crates/**"
   - "schemas/**"
-  - "specs/**"
+  - "openspec/**"
 ---
 
 # Rename to adrkeep and Drop Bare adr Binary
