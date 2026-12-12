@@ -86,6 +86,14 @@ pub fn validate_records_dir(repo_root: &Path, value: &str) -> Result<(), ConfigE
             }
             return Ok(());
         }
+        // A symlink that cannot be resolved (dangling) may point anywhere once its
+        // target is created, so refuse it rather than trust the lexical path.
+        if probe
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            return Err(outside());
+        }
         // Stop at the repository root: what lies above it is not ours to judge.
         if !probe.pop() || probe.as_path() == repo_root {
             return Ok(());
@@ -143,6 +151,17 @@ impl ResolvedConfig {
     /// Taking `env_overrides` as a parameter keeps unit tests deterministic and
     /// avoids mutating process-global environment variables across parallel tests.
     pub fn load(
+        repo_root: &Path,
+        env_overrides: &BTreeMap<String, String>,
+    ) -> Result<Self, ConfigError> {
+        let cfg = Self::load_unchecked(repo_root, env_overrides)?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    /// Like [`ResolvedConfig::load`] but skips [`ResolvedConfig::validate`], so a caller can
+    /// apply CLI overrides first (or repair config) and then validate the effective value.
+    pub fn load_unchecked(
         repo_root: &Path,
         env_overrides: &BTreeMap<String, String>,
     ) -> Result<Self, ConfigError> {
@@ -224,8 +243,12 @@ impl ResolvedConfig {
         // 1. Environment variable overrides (`ADR_*`)
         apply_env(&mut cfg, env_overrides)?;
 
-        validate_records_dir(repo_root, &cfg.records_dir)?;
         Ok(cfg)
+    }
+
+    /// Checks the effective `records_dir` stays inside the repository root.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        validate_records_dir(Path::new(&self.repo_root), &self.records_dir)
     }
 
     pub fn apply_cli_overrides(&mut self, records_dir: Option<&str>) -> Result<(), ConfigError> {
@@ -884,5 +907,41 @@ mod tests {
         assert_eq!(cfg.records_dir, "arch/./decisions");
         cfg.apply_cli_overrides(Some("not/yet/created"))
             .expect("missing dir ok");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_records_dir_symlink_is_rejected() {
+        let dir = TempDir::new().expect("tempdir");
+        let outside = TempDir::new().expect("tempdir");
+        fs::create_dir_all(dir.path().join("docs")).expect("mkdir");
+        std::os::unix::fs::symlink(outside.path().join("not-yet"), dir.path().join("docs/adr"))
+            .expect("symlink");
+        let err = ResolvedConfig::load(dir.path(), &BTreeMap::new()).expect_err("dangling link");
+        assert!(
+            matches!(err, ConfigError::RecordsDirOutsideRepo { .. }),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn invalid_stored_records_dir_can_be_overridden_or_repaired() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::write(
+            dir.path().join(".adr.toml"),
+            "records_dir = \"../victim\"\n",
+        )
+        .expect("write");
+        let mut cfg =
+            ResolvedConfig::load_unchecked(dir.path(), &BTreeMap::new()).expect("unchecked load");
+        assert!(cfg.validate().is_err());
+        cfg.apply_cli_overrides(Some("docs/adr"))
+            .expect("cli rescue");
+        cfg.validate().expect("effective value is valid");
+
+        let repaired =
+            ResolvedConfig::set_config_value(dir.path(), "records_dir", "docs/adr", false)
+                .expect("config set repairs an invalid stored value");
+        assert_eq!(repaired.records_dir, "docs/adr");
     }
 }
