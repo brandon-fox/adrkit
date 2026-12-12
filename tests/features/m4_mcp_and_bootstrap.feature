@@ -4,7 +4,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
   I want token-budgeted diff/path context, full offline MCP resources/prompts, and idempotent agent bootstrapping
   So that architectural constraints are surfaced safely without stale guidance or network calls
 
-  Scenario: Scoped adr context with --diff main respects token budget and Invariant I6
+  Scenario: Scoped adrkeep context with --diff main respects token budget and Invariant I6
     Given an empty git repository
     And a file ".adr.toml" with contents:
       """
@@ -19,7 +19,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
       def retry_payment():
           return True
       """
-    And I run "adr context --diff main --token-budget 260 --json"
+    And I run "adrkeep context --diff main --token-budget 260 --json"
     Then the command succeeds with exit code 0
     And the JSON envelope command is "context" and ok is true
     And the JSON path "data.diff_base" equals "main"
@@ -29,7 +29,7 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
     And active_decisions contains "0001" and omits "0002"
     And do_not_follow contains "0002" with status "rejected"
 
-  Scenario: adr init --agents bootstraps SKILL.md, AGENTS.md, and .mcp.json idempotently
+  Scenario: adrkeep init --agents bootstraps SKILL.md, AGENTS.md, and .mcp.json idempotently
     Given an empty git repository
     And a file ".mcp.json" with contents:
       """
@@ -42,20 +42,20 @@ Feature: Scoped ADR context budgeting, MCP resources/prompts/search, and agent b
         }
       }
       """
-    When I run "adr init --agents --json"
+    When I run "adrkeep init --agents --json"
     Then the command succeeds with exit code 0
     And the file ".agents/skills/adr/SKILL.md" exists
-    And the file "AGENTS.md" contains "adr context"
-    And the JSON file ".mcp.json" has server "existing-tool" and server "adrkit"
-    When I run "adr init --agents --json"
+    And the file "AGENTS.md" contains "adrkeep context"
+    And the JSON file ".mcp.json" has server "existing-tool" and server "adrkeep"
+    When I run "adrkeep init --agents --json"
     Then the command succeeds with exit code 0
-    And the file "AGENTS.md" contains managed adrkit section exactly once
-    And the JSON file ".mcp.json" has server "existing-tool" and server "adrkit"
+    And the file "AGENTS.md" contains managed adrkeep section exactly once
+    And the JSON file ".mcp.json" has server "existing-tool" and server "adrkeep"
 
-  Scenario: adr mcp exposes live resources, prompts, and adr_search with zero network
+  Scenario: adrkeep mcp exposes live resources, prompts, and adr_search with zero network
     Given an empty git repository
     And an accepted ADR "0001" titled "Zero Dependency Python Wrapper" affecting "python/**"
-    When I stream JSON-RPC requests to "adr mcp" without network:
+    When I stream JSON-RPC requests to "adrkeep mcp" without network:
       """
       {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}
       {"jsonrpc":"2.0","id":2,"method":"resources/list"}

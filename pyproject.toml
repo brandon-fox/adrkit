@@ -3,7 +3,7 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "adrkit"
+name = "adrkeep"
 version = "0.1.0"
 description = "Fast, portable, agent-native ADR lifecycle and governance CLI"
 readme = "README.md"
@@ -24,13 +24,13 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/brandon-fox/adrkit"
-Repository = "https://github.com/brandon-fox/adrkit"
-Changelog = "https://github.com/brandon-fox/adrkit/blob/main/CHANGELOG.md"
-Issues = "https://github.com/brandon-fox/adrkit/issues"
+Homepage = "https://github.com/brandon-fox/adrkeep"
+Repository = "https://github.com/brandon-fox/adrkeep"
+Changelog = "https://github.com/brandon-fox/adrkeep/blob/main/CHANGELOG.md"
+Issues = "https://github.com/brandon-fox/adrkeep/issues"
 
 [tool.maturin]
 bindings = "bin"
-manifest-path = "crates/adrkit-cli/Cargo.toml"
+manifest-path = "crates/adrkeep-cli/Cargo.toml"
 strip = true
 include = ["schemas/**/*", "CHANGELOG.md"]

@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in adrkeep is broken
+labels: ["type:bug"]
+assignees: ["brandon-fox"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Command run, actual vs expected output (paste `--json` output if possible).
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. adrkeep init
+        2. adrkeep propose "..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: adrkeep version and install method
+      placeholder: "adrkeep --version; pip / uvx / cargo / binary"
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Impact
+      options:
+        - Low
+        - Normal
+        - High (blocks my workflow)
+        - Critical (security or data loss)

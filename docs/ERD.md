@@ -1,15 +1,16 @@
-# Entity-Relationship Diagram (ERD) & Canonical Data Model: `adrkit`
+# Entity-Relationship Diagram (ERD) & Canonical Data Model: `adrkeep`
 
-**Status:** Draft v0.1 (Authoritative SDD Data & Schema Contract)  
+**Status:** Baseline v0.1 Domain Model (Normative Wire Schemas in [schemas/](https://github.com/brandon-fox/adrkeep/tree/main/schemas/) & Living Specs in [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/))  
 **Companion Documents:**
 * Product Requirements Document: [PRD.md](./PRD.md)
-* Technical, Agent-Native & SDD/BDD/TDD Specification: [SPEC.md](./SPEC.md)
+* Technical Architecture Overview: [SPEC.md](./SPEC.md)
+* Living Capability Specifications: [openspec/specs/](https://github.com/brandon-fox/adrkeep/tree/main/openspec/specs/)
 
 ---
 
 ## 1. Git-Native Persistence Projection
 
-`adrkit` treats the local Git repository and filesystem as the single source of truth—no external database is required. At runtime, `adrkit-core` projects configuration files (`.adr.toml`, `pyproject.toml`, `.adr`, `git config`), template packs (`template.md.j2` + `schema.yaml`), Markdown ADRs (`docs/adr/*.md`), and source tree references (`# ADR-NNNN`) deterministically into an in-memory relational and directed-acyclic-graph (DAG) model in under 5 milliseconds. An optional generated manifest (`docs/adr/.index.json`) mirrors the projected graph for CI scorecards and zero-parse tooling integration.
+`adrkeep` treats the local Git repository and filesystem as the single source of truth—no external database is required. At runtime, `adrkeep-core` projects configuration files (`.adr.toml`, `pyproject.toml`, `.adr`, `git config`), template packs (`template.md.j2` + `schema.yaml`), Markdown ADRs (`docs/adr/*.md`), and source tree references (`# ADR-NNNN`) deterministically into an in-memory relational and directed-acyclic-graph (DAG) model in under 5 milliseconds. An optional generated manifest (`docs/adr/.index.json`) mirrors the projected graph for CI scorecards and zero-parse tooling integration.
 
 ---
 
@@ -22,7 +23,7 @@ erDiagram
         string root_path "Absolute path to git working tree root"
         string records_dir "Configured ADR directory default docs/adr"
         string config_source "toml | pyproject | legacy_ini | default"
-        string id_strategy "draft_xxxx | sequential"
+        string id_strategy "draft-xxxx | sequential"
         string default_archetype "Fallback archetype name e.g. default"
         int strict_after_id "Nullable grandfathering ID watermark"
         date strict_after_date "Nullable grandfathering ISO date watermark"
@@ -65,7 +66,7 @@ erDiagram
         string format_version "v1_madr2 | v2_frontmatter"
         string title "H1 title text"
         string status "proposed | accepted | rejected | deprecated | superseded"
-        date created_date "ISO-8601 decision/proposal date"
+        date date "ISO-8601 frontmatter date (frontmatter.date)"
         date review_after "Nullable ISO-8601 expiry or revisit date"
         string content_sha256 "File digest for deterministic caching"
     }
@@ -165,29 +166,29 @@ erDiagram
 
 ## 3. Domain Integrity Invariants (I1–I6)
 
-Every mutation and audit pass enforces six formal invariants defined in `adrkit-core`:
+Every mutation and audit pass enforces six formal invariants defined in `adrkeep-core`:
 
 | Invariant | Formal Rule | Enforcing Subsystem |
 | :--- | :--- | :--- |
 | **I1: Draft & Numeric ID Exclusivity** | `is_draft_xxxx == true` implies `numeric_id == null` AND `status == proposed`. Once promoted (`accept` or `reject`), `numeric_id` is non-null, zero-padded to 4 digits (`0000`–`9999`), and strictly unique across `ADR_RECORD` in a `REPOSITORY`. | `lifecycle.rs` & `ADR001`/`ADR002` |
 | **I2: Supersession DAG & Reciprocity** | Edges of type `supersedes` and `superseded_by` form a strict Directed Acyclic Graph (zero self-loops, zero cycles). Every `superseded` record MUST declare `superseded_by -> NNNN`, and target `NNNN` MUST carry a reciprocal `supersedes` link (`is_reciprocal == true`) and resolve to an active or chain-terminating `accepted` record. | `lifecycle::supersede` & `ADR009` |
 | **I3: Monotonic Terminal States** | `rejected`, `deprecated`, and `superseded` are terminal sink states. Lifecycle commands refuse transitions out of terminal states unless forced by explicit manual override (`--force`). | `lifecycle.rs` state machine |
-| **I4: Format-Preserving Updates** | Mutating metadata or links on a `format_version == v1_madr2` record writes updates back in MADR 2.1.2 bullet syntax without rewriting untouched sections; conversion to `v2_frontmatter` occurs only via explicit `adr migrate`. | `parser/writer.py` -> Rust `writer.rs` |
-| **I5: Bounded Waiver TTL** | If an `ARCHETYPE` defines `max_ttl_days`, then `review_after` MUST be present and satisfy `created_date < review_after <= created_date + max_ttl_days`. Any `accepted` record with `today > review_after` triggers `ADR008`. | `templates/schema.rs` & `ADR004`/`ADR008` |
+| **I4: Format-Preserving Updates** | Mutating metadata or links on a `format_version == v1_madr2` record writes updates back in MADR 2.1.2 bullet syntax without rewriting untouched sections; conversion to `v2_frontmatter` occurs only via explicit `adrkeep migrate`. | `crates/adrkeep-core/src/parser/writer.rs` |
+| **I5: Bounded Waiver TTL** | If an `ARCHETYPE` defines `max_ttl_days`, then `review_after` MUST be present and satisfy `date < review_after <= date + max_ttl_days`. Any `accepted` record with `today > review_after` triggers `ADR008`. | `templates/schema.rs` & `ADR004`/`ADR008` |
 | **I6: Negative-Constraint Completeness** | Whenever an `AGENT_CONTEXT_BUNDLE` matches a file path via `CODE_SCOPE_GLOB` or `CODE_CITATION` to an `ADR_RECORD` with status `superseded`, `rejected`, or `deprecated`, that record MUST NOT appear in `active_decisions` and MUST appear in `do_not_follow`. | `agent/context.rs` |
 
 ---
 
 ## 4. Authoritative SDD JSON Schema Contracts (`schemas/`)
 
-Under `adrkit`'s Spec-Driven Development discipline, these Draft 2020-12 JSON Schemas are committed under `schemas/` before code implementation and validated automatically on every test run.
+Under `adrkeep`'s Spec-Driven Development discipline, these Draft 2020-12 JSON Schemas are committed under `schemas/` before code implementation and validated automatically on every test run.
 
 ### 4.1 `schemas/adr-frontmatter.schema.json`
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/adr-frontmatter.schema.json",
+  "$id": "urn:adrkeep:schema:v1:adr-frontmatter",
   "title": "ADRFormatV2Frontmatter",
   "type": "object",
   "required": ["status", "date"],
@@ -248,15 +249,15 @@ Under `adrkit`'s Spec-Driven Development discipline, these Draft 2020-12 JSON Sc
 
 ### 4.2 `schemas/cli-envelope.schema.json`
 
-Every `adr <subcommand> --json` invocation returns an instance matching this envelope so coding agents parse outcomes and self-heal failures uniformly:
+Every `adrkeep <subcommand> --json` invocation returns an instance matching this envelope so coding agents parse outcomes and self-heal failures uniformly:
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/cli-envelope.schema.json",
+  "$id": "urn:adrkeep:schema:v1:cli-envelope",
   "title": "AdrCliJsonEnvelope",
   "type": "object",
-  "required": ["schema_version", "ok", "command", "data", "diagnostics"],
+  "required": ["schema_version", "ok", "command", "exit_code", "data", "diagnostics"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
@@ -298,12 +299,12 @@ Every `adr <subcommand> --json` invocation returns an instance matching this env
 
 ### 4.3 `schemas/context-bundle.schema.json`
 
-Defines the `data` payload returned by `adr context --json` and the `adr_context_for_paths` MCP tool:
+Defines the `data` payload returned by `adrkeep context --json` and the `adr_context_for_paths` MCP tool:
 
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://adrkit.dev/schemas/v1/context-bundle.schema.json",
+  "$id": "urn:adrkeep:schema:v1:context-bundle",
   "title": "AgentContextBundle",
   "type": "object",
   "required": [

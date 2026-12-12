@@ -7,10 +7,10 @@ To avoid `CHANGELOG.md` merge conflicts across concurrent pull requests, store p
 Run the built-in CLI helper (or create the file manually):
 
 ```bash
-adr changelog add \
+adrkeep changelog add \
   --category added \
   --bump minor \
-  --adr 0004 \
+  --adr 0007 \
   --summary "Add release readiness gates and changelog tooling."
 ```
 
@@ -29,6 +29,6 @@ One concise, user-facing bullet summarizing the change.
 
 ## PR Governance Gate (`REL008`)
 
-Pull requests that modify `crates/`, `schemas/`, `Cargo.toml`, `pyproject.toml`, or `.pre-commit-hooks.yaml` must include at least one `.changes/<slug>.md` fragment (or update `CHANGELOG.md`), verified in CI by `adr changelog status --require-entry --diff origin/main`.
+Pull requests that modify `crates/`, `schemas/`, `Cargo.toml`, `pyproject.toml`, or `.pre-commit-hooks.yaml` must include at least one `.changes/<slug>.md` fragment (or update `CHANGELOG.md`), verified in CI by `adrkeep changelog status --require-entry --diff origin/main`.
 
-When cutting a release via `adr release cut <bump>`, all `.changes/*.md` fragments are validated, promoted into `CHANGELOG.md` under the new version heading, and removed atomically.
+When cutting a release via `adrkeep release cut <bump>`, all `.changes/*.md` fragments are validated, promoted into `CHANGELOG.md` under the new version heading, and removed atomically.

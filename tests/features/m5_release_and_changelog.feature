@@ -1,6 +1,6 @@
 @m5
 Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change checks
-  As a maintainer of adrkit
+  As a maintainer of adrkeep
   I want conflict-free change fragments, strict Go/No-Go release gates, and synchronized manifest updates
   So that every version cut is intentional, auditable, and safe to deploy across Rust and Python channels
 
@@ -9,36 +9,36 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
     And a file "Cargo.toml" with contents:
       """
       [workspace]
-      members = ["crates/adrkit-core", "crates/adrkit-mcp", "crates/adrkit-cli"]
+      members = ["crates/adrkeep-core", "crates/adrkeep-mcp", "crates/adrkeep-cli"]
       resolver = "2"
 
       [workspace.package]
       version = "0.1.0"
       edition = "2021"
       license = "MIT"
-      repository = "https://github.com/brandon-fox/adrkit"
+      repository = "https://github.com/brandon-fox/adrkeep"
 
       [workspace.lints.rust]
       unsafe_code = "forbid"
 
       [workspace.dependencies]
-      adrkit-core = { path = "crates/adrkit-core", version = "0.1.0" }
-      adrkit-mcp = { path = "crates/adrkit-mcp", version = "0.1.0" }
+      adrkeep-core = { path = "crates/adrkeep-core", version = "0.1.0" }
+      adrkeep-mcp = { path = "crates/adrkeep-mcp", version = "0.1.0" }
       """
     And a file "Cargo.lock" with contents:
       """
       version = 3
 
       [[package]]
-      name = "adrkit-core"
+      name = "adrkeep-core"
       version = "0.1.0"
 
       [[package]]
-      name = "adrkit-mcp"
+      name = "adrkeep-mcp"
       version = "0.1.0"
 
       [[package]]
-      name = "adrkit-cli"
+      name = "adrkeep-cli"
       version = "0.1.0"
       """
     And a file "pyproject.toml" with contents:
@@ -48,19 +48,19 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
       build-backend = "maturin"
 
       [project]
-      name = "adrkit"
+      name = "adrkeep"
       version = "0.1.0"
       dependencies = []
 
       [tool.maturin]
       bindings = "bin"
-      manifest-path = "crates/adrkit-cli/Cargo.toml"
+      manifest-path = "crates/adrkeep-cli/Cargo.toml"
       """
     And a file "CHANGELOG.md" with contents:
       """
       # Changelog
 
-      All notable changes to `adrkit` are documented in this file.
+      All notable changes to `adrkeep` are documented in this file.
 
       ## [Unreleased]
 
@@ -70,23 +70,23 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
 
       - Initial v0.1.0 release.
 
-      [Unreleased]: https://github.com/brandon-fox/adrkit/compare/v0.1.0...HEAD
-      [0.1.0]: https://github.com/brandon-fox/adrkit/releases/tag/v0.1.0
+      [Unreleased]: https://github.com/brandon-fox/adrkeep/compare/v0.1.0...HEAD
+      [0.1.0]: https://github.com/brandon-fox/adrkeep/releases/tag/v0.1.0
       """
-    When I run "adr init --format v2 --json"
+    When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
     When I commit all files on branch "main"
     And I create git tag "v0.1.0"
-    And I run "adr changelog add --category added --bump minor --adr 0000 --summary 'Add conflict-free release cut engine.' --json"
+    And I run "adrkeep changelog add --category added --bump minor --adr 0000 --summary 'Add conflict-free release cut engine.' --json"
     Then the command succeeds with exit code 0
     And the JSON envelope command is "changelog" and ok is true
     And the file ".changes/add-conflict-free-release-cut-engine.md" exists
-    When I run "adr changelog status --json"
+    When I run "adrkeep changelog status --json"
     Then the command succeeds with exit code 0
     And the JSON path "data.recommended_bump" equals "minor"
     And JSON path "data.pending_fragments" has length 1
     When I commit all files with message "docs(changelog): add release cut engine fragment"
-    And I run "adr release cut minor --date 2026-12-12 --commit --tag --json"
+    And I run "adrkeep release cut minor --date 2026-12-12 --commit --tag --json"
     Then the command succeeds with exit code 0
     And the JSON envelope command is "release" and ok is true
     And the JSON path "data.current_version" equals "0.1.0"
@@ -96,14 +96,14 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
     And the file "Cargo.lock" contains "0.2.0"
     And the file "pyproject.toml" contains "0.2.0"
     And the file "CHANGELOG.md" contains "## [0.2.0] - 2026-12-12"
-    And the file "CHANGELOG.md" contains "[0.2.0]: https://github.com/brandon-fox/adrkit/compare/v0.1.0...v0.2.0"
+    And the file "CHANGELOG.md" contains "[0.2.0]: https://github.com/brandon-fox/adrkeep/compare/v0.1.0...v0.2.0"
     And file ".changes/add-conflict-free-release-cut-engine.md" does not exist
     And git tag "v0.2.0" exists
     And git latest commit subject contains "chore(release): cut v0.2.0"
-    When I run "adr changelog notes --version 0.2.0 --json"
+    When I run "adrkeep changelog notes --version 0.2.0 --json"
     Then the command succeeds with exit code 0
     And JSON path "data.release_notes" contains string "Add conflict-free release cut engine. (ADR-0000)"
-    When I run "adr release gates --mode tag --verify-tag v0.2.0 --json"
+    When I run "adrkeep release gates --mode tag --verify-tag v0.2.0 --json"
     Then the command succeeds with exit code 0
     And JSON field "data.ready" is true
 
@@ -112,12 +112,12 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
     And a file "Cargo.toml" with contents:
       """
       [workspace]
-      members = ["crates/adrkit-core"]
+      members = ["crates/adrkeep-core"]
       resolver = "2"
 
       [workspace.package]
       version = "0.1.0"
-      repository = "https://github.com/brandon-fox/adrkit"
+      repository = "https://github.com/brandon-fox/adrkeep"
 
       [workspace.lints.rust]
       unsafe_code = "forbid"
@@ -127,13 +127,13 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
       version = 3
 
       [[package]]
-      name = "adrkit-cli"
+      name = "adrkeep-cli"
       version = "0.1.0"
       """
     And a file "pyproject.toml" with contents:
       """
       [project]
-      name = "adrkit"
+      name = "adrkeep"
       version = "0.1.0"
       dependencies = []
 
@@ -152,23 +152,23 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
 
       - Initial release.
       """
-    When I run "adr init --format v2 --json"
+    When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
     When I commit all files on branch "main"
     And I create git tag "v0.1.0"
     And a file "README.md" with contents:
       """
-      # adrkit
+      # adrkeep
       """
     And I commit all files with message "chore: add README"
-    And I run "adr release gates --mode pre-cut --from-commits --json"
+    And I run "adrkeep release gates --mode pre-cut --from-commits --json"
     Then the command succeeds with exit code 1
     And the JSON envelope command is "release" and ok is false
     And the JSON gate "REL003" has passed false
-    When I run "adr changelog add --category added --bump minor --summary 'Expose new audit flag.' --json"
+    When I run "adrkeep changelog add --category added --bump minor --summary 'Expose new audit flag.' --json"
     Then the command succeeds with exit code 0
     When I commit all files with message "docs(changelog): expose audit flag"
-    And I run "adr release cut 0.1.1 --date 2026-12-12 --json"
+    And I run "adrkeep release cut 0.1.1 --date 2026-12-12 --json"
     Then the command succeeds with exit code 1
     And the JSON envelope command is "release" and ok is false
     And the JSON gate "REL004" has passed false
@@ -197,7 +197,7 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
       Blocks release cut until accepted or rejected.
       """
     And I commit all files with message "docs(adr): add proposed draft"
-    And I run "adr release cut minor --date 2026-12-12 --json"
+    And I run "adrkeep release cut minor --date 2026-12-12 --json"
     Then the command succeeds with exit code 1
     And the JSON gate "REL005" has passed false
     And the JSON gate "REL006" has passed false
@@ -207,12 +207,12 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
     And a file "Cargo.toml" with contents:
       """
       [workspace]
-      members = ["crates/adrkit-core"]
+      members = ["crates/adrkeep-core"]
       resolver = "2"
 
       [workspace.package]
       version = "0.1.0"
-      repository = "https://github.com/brandon-fox/adrkit"
+      repository = "https://github.com/brandon-fox/adrkeep"
 
       [workspace.lints.rust]
       unsafe_code = "forbid"
@@ -222,13 +222,13 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
       version = 3
 
       [[package]]
-      name = "adrkit-cli"
+      name = "adrkeep-cli"
       version = "0.1.0"
       """
     And a file "pyproject.toml" with contents:
       """
       [project]
-      name = "adrkit"
+      name = "adrkeep"
       version = "0.2.0"
       dependencies = ["requests>=2.31"]
 
@@ -247,17 +247,17 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
 
       - Initial release.
       """
-    When I run "adr init --format v2 --json"
+    When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
     When I commit all files on branch "main"
-    And I run "adr release gates --mode ci --json"
+    And I run "adrkeep release gates --mode ci --json"
     Then the command succeeds with exit code 1
     And the JSON gate "REL001" has passed false
     And the JSON gate "REL007" has passed false
     When a file "pyproject.toml" with contents:
       """
       [project]
-      name = "adrkit"
+      name = "adrkeep"
       version = "0.1.0"
       dependencies = []
 
@@ -265,7 +265,7 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
       bindings = "bin"
       """
     And I commit all files with message "fix(pkg): align pyproject version and clear deps"
-    And I run "adr release gates --mode tag --verify-tag v0.9.0 --json"
+    And I run "adrkeep release gates --mode tag --verify-tag v0.9.0 --json"
     Then the command succeeds with exit code 1
     And the JSON gate "REL010" has passed false
 
@@ -274,12 +274,12 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
     And a file "Cargo.toml" with contents:
       """
       [workspace]
-      members = ["crates/adrkit-core"]
+      members = ["crates/adrkeep-core"]
       resolver = "2"
 
       [workspace.package]
       version = "0.1.0"
-      repository = "https://github.com/brandon-fox/adrkit"
+      repository = "https://github.com/brandon-fox/adrkeep"
 
       [workspace.lints.rust]
       unsafe_code = "forbid"
@@ -289,13 +289,13 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
       version = 3
 
       [[package]]
-      name = "adrkit-core"
+      name = "adrkeep-core"
       version = "0.1.0"
       """
     And a file "pyproject.toml" with contents:
       """
       [project]
-      name = "adrkit"
+      name = "adrkeep"
       version = "0.1.0"
       dependencies = []
 
@@ -314,29 +314,29 @@ Feature: Keep a Changelog fragments, SemVer release-cut gates, and PR change che
 
       - Initial release.
       """
-    And a file "crates/adrkit-core/src/lib.rs" with contents:
+    And a file "crates/adrkeep-core/src/lib.rs" with contents:
       """
       #![forbid(unsafe_code)]
       pub fn baseline() -> u32 { 1 }
       """
-    When I run "adr init --format v2 --json"
+    When I run "adrkeep init --format v2 --json"
     Then the command succeeds with exit code 0
     When I commit all files on branch "main"
     And I create and checkout git branch "feat/fix-baseline"
-    And a file "crates/adrkit-core/src/lib.rs" with contents:
+    And a file "crates/adrkeep-core/src/lib.rs" with contents:
       """
       #![forbid(unsafe_code)]
       pub fn baseline() -> u32 { 2 }
       """
     And I commit all files with message "fix(core): update baseline return value"
-    And I run "adr changelog status --require-entry --diff main --json"
+    And I run "adrkeep changelog status --require-entry --diff main --json"
     Then the command succeeds with exit code 1
     And the JSON envelope command is "changelog" and ok is false
     And the JSON gate "REL008" has passed false
     And the JSON diagnostics contain code "REL008"
-    When I run "adr changelog add --category fixed --bump patch --summary 'Update baseline return value.' --json"
+    When I run "adrkeep changelog add --category fixed --bump patch --summary 'Update baseline return value.' --json"
     Then the command succeeds with exit code 0
-    When I run "adr changelog status --require-entry --diff main --json"
+    When I run "adrkeep changelog status --require-entry --diff main --json"
     Then the command succeeds with exit code 0
     And the JSON envelope command is "changelog" and ok is true
     And JSON field "data.ready" is true

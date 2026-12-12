@@ -1,0 +1,25 @@
+# actions/labeler: changed paths -> area labels
+"area:core":
+  - changed-files:
+      - any-glob-to-any-file: "crates/adrkeep-core/**"
+"area:mcp":
+  - changed-files:
+      - any-glob-to-any-file: "crates/adrkeep-mcp/**"
+"area:cli":
+  - changed-files:
+      - any-glob-to-any-file: "crates/adrkeep-cli/**"
+"area:specs":
+  - changed-files:
+      - any-glob-to-any-file: ["specs/**", "schemas/**", "docs/adr/**", "openspec/**"]
+"area:tests":
+  - changed-files:
+      - any-glob-to-any-file: ["tests/**", "crates/*/tests/**"]
+"area:packaging":
+  - changed-files:
+      - any-glob-to-any-file: ["Cargo.toml", "Cargo.lock", "crates/*/Cargo.toml", "pyproject.toml", "deny.toml", ".pre-commit-hooks.yaml", "release-please-config.json", ".release-please-manifest.json"]
+"area:ci":
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", ".coderabbit.yaml"]
+"area:docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "*.md", "mkdocs.yml"]

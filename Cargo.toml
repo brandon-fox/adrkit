@@ -1,8 +1,8 @@
 [workspace]
 members = [
-  "crates/adrkit-core",
-  "crates/adrkit-mcp",
-  "crates/adrkit-cli",
+  "crates/adrkeep-core",
+  "crates/adrkeep-mcp",
+  "crates/adrkeep-cli",
 ]
 resolver = "2"
 
@@ -10,7 +10,7 @@ resolver = "2"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/brandon-fox/adrkit"
+repository = "https://github.com/brandon-fox/adrkeep"
 rust-version = "1.88"
 
 [workspace.lints.rust]
@@ -23,6 +23,3 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-[workspace.dependencies]
-adrkit-core = { path = "crates/adrkit-core", version = "0.1.0" }
-adrkit-mcp = { path = "crates/adrkit-mcp", version = "0.1.0" }

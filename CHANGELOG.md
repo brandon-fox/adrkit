@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `adrkit` are documented in this file.
+All notable changes to `adrkeep` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -17,11 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Implemented the full ADR lifecycle state machine (`init`, `propose`, `accept`, `reject`, `deprecate`, atomic bidirectional DAG `supersede`, `index --mermaid`, `sync`, `commit`, `helper`) and drop-in `pyadr` / `git-adr` compatibility shims.
 - Implemented the 3-tier sandboxed `minijinja` template engine (`default`, `legacy-madr2`, `security-waiver`, `data-contract`, `vendor-eval`, `rfc-lite`) and parallel audit engine (`ADR001`–`ADR011`) with `text`, `json`, `sarif`, and `github` reporters and grandfathering watermarks.
 - Implemented agent-native primitives (`--json` envelope, `--non-interactive`, `adr capabilities`, `adr schema`, token-budgeted `adr context` with `do_not_follow` guardrails, offline stdio MCP server `adr mcp`, and idempotent `adr init --agents`) (ADR-0003).
-- Added Keep a Changelog + `.changes/*.md` change tooling (`adr changelog add|status|notes`), release-cut readiness gates (`REL001`–`REL010`, `adr release gates|cut`), and multi-channel binary/PyPI release automation (ADR-0004).
+- Added Keep a Changelog + `.changes/*.md` change tooling (`adrkeep changelog add|status|notes`), release-cut readiness gates (`REL001`–`REL010`, `adrkeep release gates|cut`), and multi-channel binary/PyPI release automation (ADR-0007).
 
 ### Security
 
 - Enforced `#![forbid(unsafe_code)]`, banned `libgit2-sys` and `openssl-sys` via `deny.toml`, hardened git CLI invocations with explicit `--` separators and ref validation, and disabled network access across `propose`, `audit`, `context`, `changelog`, `release`, and `mcp` (ADR-0001, ADR-0004).
 
-[Unreleased]: https://github.com/brandon-fox/adrkit/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/brandon-fox/adrkit/releases/tag/v0.1.0
+[Unreleased]: https://github.com/brandon-fox/adrkeep/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/brandon-fox/adrkeep/releases/tag/v0.1.0

@@ -2,16 +2,16 @@
 
 **Milestone:** M5  
 **Schemas:** [release-report.schema.json](../schemas/release-report.schema.json), [cli-envelope.schema.json](../schemas/cli-envelope.schema.json)  
-**Companion ADR:** [0004-changelog-version-cut-gates-and-multi-channel-release-pipeline.md](../docs/adr/0004-changelog-version-cut-gates-and-multi-channel-release-pipeline.md)  
+**Companion ADR:** [0007-changelog-version-cut-gates-and-multi-channel-release-pipeline.md](../docs/adr/0007-changelog-version-cut-gates-and-multi-channel-release-pipeline.md)  
 **BDD Suite:** `tests/features/m5_release_and_changelog.feature`
 
 ## 1. Purpose & Design Invariants
 
-`adrkit` ships across two synchronized distribution ecosystems (Rust static multi-call binaries + zero-dependency `maturin` Python wheels/sdist) plus `.pre-commit-hooks.yaml`. To eliminate version drift, empty/chore-only release cuts, manual changelog merge conflicts, and unverified deployments, M5 introduces offline-first release engineering primitives directly in `adrkit-core` and `adrkit-cli`:
+`adrkeep` ships across two synchronized distribution ecosystems (Rust static multi-call binaries + zero-dependency `maturin` Python wheels/sdist) plus `.pre-commit-hooks.yaml`. To eliminate version drift, empty/chore-only release cuts, manual changelog merge conflicts, and unverified deployments, M5 introduces offline-first release engineering primitives directly in `adrkeep-core` and `adrkeep-cli`:
 
-1. `#![forbid(unsafe_code)]`, **zero** new external Cargo dependencies, **zero** Python runtime dependencies (`pyproject.toml` `dependencies = []`), and **zero** network calls during `adr changelog` and `adr release`.
+1. `#![forbid(unsafe_code)]`, **zero** new external Cargo dependencies, **zero** Python runtime dependencies (`pyproject.toml` `dependencies = []`), and **zero** network calls during `adrkeep changelog` and `adrkeep release`.
 2. Strict alignment with `schemas/cli-envelope.schema.json` and `schemas/release-report.schema.json` across every `--json` invocation.
-3. Transactional, atomic writes (`atomic_write_str`) during `adr release cut` so any pre-cut gate failure leaves manifests, `CHANGELOG.md`, `.changes/`, and git refs completely unmodified on disk.
+3. Transactional, atomic writes (`atomic_write_str`) during `adrkeep release cut` so any pre-cut gate failure leaves manifests, `CHANGELOG.md`, `.changes/`, and git refs completely unmodified on disk.
 
 ---
 
@@ -79,7 +79,7 @@ All workspace version files MUST remain synchronized to a single active version:
 | :--- | :--- | :--- |
 | Rust workspace | `Cargo.toml` (`[workspace.package].version`) | SemVer 2.0.0 (`X.Y.Z` or `X.Y.Z-rc.N`) |
 | Workspace crates | `Cargo.toml` (`[workspace.dependencies]`), `crates/*/Cargo.toml` | `version.workspace = true` + matching pinned `version` |
-| Rust lockfile | `Cargo.lock` (`[[package]]` for `adrkit-core`, `adrkit-mcp`, `adrkit-cli`) | SemVer 2.0.0 |
+| Rust lockfile | `Cargo.lock` (`[[package]]` for `adrkeep-core`, `adrkeep-mcp`, `adrkeep-cli`) | SemVer 2.0.0 |
 | Python wheel/sdist | `pyproject.toml` (`[project].version`) | PEP 440 mapped from SemVer (`-alpha.N`->`aN`, `-beta.N`->`bN`, `-rc.N`->`rcN`, stable identical) |
 
 Target bump calculation (`0.y.z` vs `>= 1.0.0`):
@@ -93,7 +93,7 @@ Target bump calculation (`0.y.z` vs `>= 1.0.0`):
 
 ## 5. Rigorous Release-Cut Gate Rules (`REL001`–`REL010`)
 
-`adr release gates` evaluates 10 deterministic checks across 4 modes (`ci`, `pre-cut`, `verify-cut`, `tag`):
+`adrkeep release gates` evaluates 10 deterministic checks across 4 modes (`ci`, `pre-cut`, `verify-cut`, `tag`):
 
 | Gate ID | Name | Modes | Blocking Condition & Contract |
 | :--- | :--- | :--- | :--- |
@@ -101,7 +101,7 @@ Target bump calculation (`0.y.z` vs `>= 1.0.0`):
 | **`REL002`** | Changelog & Fragment Integrity | All | `CHANGELOG.md` exists, has `## [Unreleased]`, uses only valid Keep a Changelog sections and calendar dates, contains zero unfilled placeholders (`TBD`, `TODO`, `FIXME`, `YYYY-MM-DD` outside fences), and every `.changes/*.md` fragment parses cleanly. |
 | **`REL003`** | Releasable Change Delta | `pre-cut`, `verify-cut`, `tag` | **When to Cut Gate:** In `pre-cut`, blocks empty or chore-only cuts unless at least one `.changes/*.md` fragment, `[Unreleased]` item, or (`--from-commits`) releasable commit exists (overridable only via `--allow-empty`). In `verify-cut`/`tag`, requires a non-empty `## [<version>] - YYYY-MM-DD` section in `CHANGELOG.md` AND zero leftover `.changes/*.md` fragments. |
 | **`REL004`** | SemVer Monotonicity & Bump Alignment | `pre-cut`, `verify-cut`, `tag` | Target/current version strictly exceeds all previous `CHANGELOG.md` versions and `v*` git tags, and the cut bump level is `>=` the highest required bump across `.changes/*.md` fragments and Conventional Commits since the last `v*` tag. |
-| **`REL005`** | Strict ADR Governance Gate | All | Runs `adrkit-core::audit::run_audit` (`AuditMode::PreMerge`): requires `0` errors, `0` non-grandfathered warnings, `0` proposed/`XXXX-*` ADRs (`ADR006`), and `0` expired decisions or waivers (`ADR008`). |
+| **`REL005`** | Strict ADR Governance Gate | All | Runs `adrkeep-core::audit::run_audit` (`AuditMode::PreMerge`): requires `0` errors, `0` non-grandfathered warnings, `0` proposed/`XXXX-*` ADRs (`ADR006`), and `0` expired decisions or waivers (`ADR008`). |
 | **`REL006`** | ADR Index Freshness | All | `<records_dir>/index.md` exists and byte-equals `render_index_preview` (preserving Mermaid mode when present). |
 | **`REL007`** | Supply-Chain & Portability Invariants | All | `pyproject.toml` has `dependencies = []` and `[tool.maturin] bindings = "bin"`, `Cargo.toml` has `unsafe_code = "forbid"`, and `Cargo.lock` contains zero banned C `-sys` crates (`libgit2-sys`, `openssl-sys`). |
 | **`REL008`** | PR Change-Entry Gate | When `--require-entry --diff <base>` | If changed paths since `<base>` touch `crates/**`, `schemas/**`, `Cargo.toml`, `pyproject.toml`, or `.pre-commit-hooks.yaml`, requires a modified `CHANGELOG.md` or `.changes/*.md` fragment. |
@@ -112,18 +112,18 @@ Target bump calculation (`0.y.z` vs `>= 1.0.0`):
 
 ## 6. CLI Command Surfaces
 
-### 6.1 `adr changelog`
-* `adr changelog add --category <added|changed|deprecated|removed|fixed|security> --summary <text> [--bump patch|minor|major] [--adr NNNN]... [--slug <name>] [--json]`
+### 6.1 `adrkeep changelog`
+* `adrkeep changelog add --category <added|changed|deprecated|removed|fixed|security> --summary <text> [--bump patch|minor|major] [--adr NNNN]... [--slug <name>] [--json]`
   * Writes `.changes/<slug>.md` atomically and emits `ReleaseReport` (`action: "changelog_add"`).
-* `adr changelog status [--diff <base>] [--require-entry] [--since-tag <tag>] [--json]`
+* `adrkeep changelog status [--diff <base>] [--require-entry] [--since-tag <tag>] [--json]`
   * Reports current manifest version, pending `.changes/*.md` fragments, `[Unreleased]` entry counts, Conventional Commit analysis, recommended SemVer bump, and optional `REL008` PR change-entry status (`action: "changelog_status"`).
-* `adr changelog notes [--version <X.Y.Z>] [--json]`
+* `adrkeep changelog notes [--version <X.Y.Z>] [--json]`
   * Extracts release notes markdown for `<version>` (or current manifest version when omitted), suitable for `--notes-file` in GitHub Releases (`action: "changelog_notes"`).
 
-### 6.2 `adr release`
-* `adr release gates [--mode ci|pre-cut|verify-cut|tag] [--target <bump|X.Y.Z>] [--verify-tag <vX.Y.Z>] [--from-commits] [--allow-empty] [--allow-dirty] [--allow-branch] [--no-git] [--format text|json|github]`
+### 6.2 `adrkeep release`
+* `adrkeep release gates [--mode ci|pre-cut|verify-cut|tag] [--target <bump|X.Y.Z>] [--verify-tag <vX.Y.Z>] [--from-commits] [--allow-empty] [--allow-dirty] [--allow-branch] [--no-git] [--format text|json|github]`
   * Evaluates `REL001`–`REL010` according to mode (`action: "release_gates"`, exit code `0` when `ready == true`, exit code `1` when any gate fails).
-* `adr release cut <bump_or_version> [--date YYYY-MM-DD] [--from-commits] [--allow-empty] [--allow-dirty] [--allow-branch] [--no-git] [--dry-run] [--commit] [--tag] [--json]`
+* `adrkeep release cut <bump_or_version> [--date YYYY-MM-DD] [--from-commits] [--allow-empty] [--allow-dirty] [--allow-branch] [--no-git] [--dry-run] [--commit] [--tag] [--json]`
   * Evaluates `pre-cut` gates (`REL001`–`REL010`). If any gate fails, exits `1` without touching disk.
   * When gates pass: collects `.changes/*.md` fragments + `[Unreleased]` entries (plus releasable commits if `--from-commits`), promotes to `## [<target>] - <date>` in `CHANGELOG.md` with comparison links, synchronizes `Cargo.toml`, `Cargo.lock`, and `pyproject.toml`, removes consumed `.changes/*.md` fragments (unless `--dry-run`), and optionally creates release commit `chore(release): cut v<target>` (`--commit`) and annotated tag `v<target>` (`--tag`).
 
@@ -132,7 +132,7 @@ Target bump calculation (`0.y.z` vs `>= 1.0.0`):
 ## 7. Multi-Channel Release & Deployment Pipeline (`.github/workflows/release.yml`)
 
 Triggered on version tag push `v[0-9]+.[0-9]+.[0-9]+*` or manual `workflow_dispatch`:
-1. **`release-gate`**: Full checkout (`fetch-depth: 0`), `cargo fmt`, `cargo clippy`, `cargo test --workspace`, `cargo-deny`, `adr release gates --mode tag --verify-tag "$RELEASE_TAG"` (or `verify-cut`), and `adr changelog notes` extraction.
+1. **`release-gate`**: Full checkout (`fetch-depth: 0`), `cargo fmt`, `cargo clippy`, `cargo test --workspace`, `cargo-deny`, `adrkeep release gates --mode tag --verify-tag "$RELEASE_TAG"` (or `verify-cut`), and `adrkeep changelog notes` extraction.
 2. **`build-binaries`**: Cross-platform static release binary matrix (`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`), strict `< 5 MiB` footprint gate, binary smoke verification, `.tar.gz`/`.zip` + `.sha256` packaging.
 3. **`build-wheels-and-sdist`**: `PyO3/maturin-action` wheel matrix across Linux `x86_64`, Linux `aarch64`, macOS `x86_64`, macOS `aarch64`, Windows `x86_64`, plus `maturin sdist`, verified on native runners via `tests/wheel_smoke.py`.
 4. **`publish-github-release`**: Merges all binary archives, wheels, sdist, unified `SHA256SUMS.txt`, signs SLSA build provenance attestations (`actions/attest-build-provenance`), and creates the GitHub Release via `gh release create --verify-tag`.

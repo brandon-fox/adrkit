@@ -1,10 +1,10 @@
-# Release Engineering & Cut Runbook (`adrkit`)
+# Release Engineering & Cut Runbook (`adrkeep`)
 
-This document defines **when** `adrkit` is permitted to cut a release, **how** changes are authored without changelog conflicts, and **how** version cuts are verified and deployed across GitHub Releases, static binaries, PyPI (`maturin` wheels + sdist), and `pre-commit`.
+This document defines **when** `adrkeep` is permitted to cut a release, **how** changes are authored without changelog conflicts, and **how** version cuts are verified and deployed across GitHub Releases, static binaries, PyPI (`maturin` wheels + sdist), and `pre-commit`.
 
 Companion specifications:
 * [Spec 005: Changelog, Change Tooling & Release Engineering](../specs/005-changelog-and-release-engineering.md)
-* [ADR-0004: Changelog, Version-Cut Gates, and Multi-Channel Release Pipeline](./adr/0004-changelog-version-cut-gates-and-multi-channel-release-pipeline.md)
+* [ADR-0007: Changelog, Version-Cut Gates, and Multi-Channel Release Pipeline](./adr/0007-changelog-version-cut-gates-and-multi-channel-release-pipeline.md)
 
 ---
 
@@ -15,12 +15,12 @@ Companion specifications:
 | Target Bump | Required Trigger Condition | Examples |
 | :--- | :--- | :--- |
 | **Patch (`0.1.Z`)** | At least one pending `.changes/*.md` fragment, `[Unreleased]` entry, or releasable commit (`fix`, `perf`, `security`, `deprecate`) with **no** breaking changes or new public CLI/MCP surface. | Parser edge-case fix, audit rule bugfix, CVE dependency bump, security hardening. |
-| **Minor (`0.Y.0`)** | Backward-compatible new CLI subcommand, MCP tool/resource/prompt, audit rule, archetype, output format, or — while `0.y.z` (SemVer initial development) — a breaking contract change. | Adding `adr changelog` / `adr release`, adding `ADR012`, new `--format` option. |
+| **Minor (`0.Y.0`)** | Backward-compatible new CLI subcommand, MCP tool/resource/prompt, audit rule, archetype, output format, or — while `0.y.z` (SemVer initial development) — a breaking contract change. | Adding `adrkeep changelog` / `adrkeep release`, adding `ADR012`, new `--format` option. |
 | **Major (`X.0.0`)** | Once `>= 1.0.0`, any incompatible change to `schemas/*.schema.json`, CLI exit codes/flags, MCP schemas, or drop-in `pyadr`/`git-adr` behavior. | Removing deprecated flag or bumping `cli-envelope` `schema_version` to `"2.0"`. |
 
 ### Hard No-Go Freeze Conditions (Release Cut Blocked Automatically)
 
-`adr release gates` / `adr release cut` **blocks** cutting a release if **any** of `REL001`–`REL010` fails:
+`adrkeep release gates` / `adrkeep release cut` **blocks** cutting a release if **any** of `REL001`–`REL010` fails:
 
 1. **`REL001` — Manifest Parity Drift:** `Cargo.toml`, `Cargo.lock`, and `pyproject.toml` disagree on version or contain invalid SemVer / PEP 440 strings.
 2. **`REL002` — Broken Changelog or Fragment:** `CHANGELOG.md` lacks `## [Unreleased]`, has invalid category headings or calendar dates, contains placeholders (`TBD`, `TODO`, `FIXME`, `YYYY-MM-DD` outside fences), or `.changes/*.md` fails frontmatter validation.
@@ -40,10 +40,10 @@ Companion specifications:
 1. Implement code/docs changes following **SDD -> BDD -> TDD** (`AGENTS.md`).
 2. Record the user-visible change as a conflict-free fragment:
    ```bash
-   adr changelog add \
+   adrkeep changelog add \
      --category added \
      --bump minor \
-     --adr 0004 \
+     --adr 0007 \
      --summary "Describe the user-facing change."
    ```
 3. Verify PR readiness locally before pushing:
@@ -52,7 +52,7 @@ Companion specifications:
    cargo clippy --workspace --all-targets -- -D warnings
    cargo test --workspace
    adr audit --pre-merge --deny-warnings --format json
-   adr changelog status --require-entry --diff origin/main
+   adrkeep changelog status --require-entry --diff origin/main
    ```
 
 ---
@@ -63,14 +63,14 @@ Companion specifications:
 
 ```bash
 git checkout main && git pull --ff-only
-adr changelog status
-adr release gates --mode pre-cut --target minor
+adrkeep changelog status
+adrkeep release gates --mode pre-cut --target minor
 ```
 
 ### Step 3.2: Preview the Cut (`--dry-run`)
 
 ```bash
-adr release cut minor --dry-run
+adrkeep release cut minor --dry-run
 ```
 
 Inspect the planned version bump, `CHANGELOG.md` promotion, manifest updates, and removed `.changes/*.md` files.
@@ -78,7 +78,7 @@ Inspect the planned version bump, `CHANGELOG.md` promotion, manifest updates, an
 ### Step 3.3: Execute the Atomic Cut, Commit, and Annotated Tag
 
 ```bash
-adr release cut minor --commit --tag
+adrkeep release cut minor --commit --tag
 ```
 
 This single atomic transaction:
@@ -104,7 +104,7 @@ git push origin "v0.2.0"
 
 ```mermaid
 flowchart TD
-    tag["Push tag vX.Y.Z (or workflow_dispatch dry_run)"] --> gate["Job 1: release-gate (fmt, clippy, test, cargo-deny, adr release gates --mode tag)"]
+    tag["Push tag vX.Y.Z (or workflow_dispatch dry_run)"] --> gate["Job 1: release-gate (fmt, clippy, test, cargo-deny, adrkeep release gates --mode tag)"]
     gate --> bins["Job 2: build-binaries (Linux musl x64/arm64, macOS x64/arm64, Windows x64, under 5 MB check)"]
     gate --> wheels["Job 3: build-wheels-and-sdist (maturin wheels across 5 targets + wheel_smoke.py + sdist)"]
     bins --> ghr["Job 4: publish-github-release (SHA256SUMS.txt + SLSA attestations + gh release create)"]
@@ -116,10 +116,10 @@ flowchart TD
 ### Distribution Channels Covered
 
 1. **GitHub Releases (`publish-github-release`):**
-   * Static stripped archives (`adrkit-vX.Y.Z-<target>.tar.gz` / `.zip`) bundling `adr`, `pyadr`, and `git-adr` binaries plus `.sha256` files.
-   * Zero-dependency Python wheels (`py3-none-<platform>.whl`) and source distribution (`adrkit-<pep440>.tar.gz`).
+   * Static stripped archives (`adrkeep-vX.Y.Z-<target>.tar.gz` / `.zip`) bundling `adr`, `pyadr`, and `git-adr` binaries plus `.sha256` files.
+   * Zero-dependency Python wheels (`py3-none-<platform>.whl`) and source distribution (`adrkeep-<pep440>.tar.gz`).
    * Unified `SHA256SUMS.txt` and SLSA v1 build provenance attestations (`actions/attest-build-provenance`).
-   * Release notes extracted directly from `CHANGELOG.md` via `adr changelog notes --version X.Y.Z`.
+   * Release notes extracted directly from `CHANGELOG.md` via `adrkeep changelog notes --version X.Y.Z`.
 2. **PyPI (`deploy-pypi`, gated by `pypi` environment + `vars.ENABLE_PYPI_PUBLISH == 'true'`):**
    * Uses OIDC Trusted Publishing (`id-token: write`, no long-lived PyPI API tokens stored in secrets) with PEP 740 attestations enabled.
 3. **`pre-commit` (`pre-commit-hooks.yaml`):**
@@ -132,7 +132,7 @@ flowchart TD
 1. **Create GitHub Environment `pypi`:**
    * Repository **Settings -> Environments -> New environment**: name it `pypi`, and configure required reviewers if manual sign-off before PyPI upload is desired.
 2. **Register PyPI Trusted Publisher:**
-   * On PyPI (**Publishing -> Add a new pending publisher**): owner `brandon-fox`, repository `adrkit`, workflow `.github/workflows/release.yml`, environment `pypi`.
+   * On PyPI (**Publishing -> Add a new pending publisher**): owner `brandon-fox`, repository `adrkeep`, workflow `.github/workflows/release.yml`, environment `pypi`.
 3. **Enable PyPI Publishing Variable:**
    * Repository **Settings -> Secrets and variables -> Actions -> Variables**: set `ENABLE_PYPI_PUBLISH` to `true` once Trusted Publishing is configured.
 4. **Protect Release Tags:**
@@ -146,11 +146,11 @@ flowchart TD
 
 ```bash
 # Verify GitHub Release assets and SLSA provenance attestations
-gh release view "v0.1.0" -R brandon-fox/adrkit
-gh attestation verify SHA256SUMS.txt --repo brandon-fox/adrkit
+gh release view "v0.1.0" -R brandon-fox/adrkeep
+gh attestation verify SHA256SUMS.txt --repo brandon-fox/adrkeep
 
 # Verify zero-dep Python execution via uvx / pip
-uvx --from "adrkit==0.1.0" adr capabilities --json
+uvx --from "adrkeep==0.1.0" adr capabilities --json
 ```
 
 ### Rollback / Bad Release Handling

@@ -1,148 +1,71 @@
 name: Release
 
+# release-please keeps a Release PR open; merging it tags vX.Y.Z and creates the GitHub Release.
+# Wheels are then built with maturin-action and published to PyPI via Trusted Publishing (no tokens).
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
-  workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Build and verify only; do not publish"
-        type: boolean
-        default: true
+    branches: [main]
 
-permissions:
-  contents: read
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  release-gate:
-    name: Release gates
+  release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     outputs:
-      version: ${{ steps.meta.outputs.version }}
-      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: rp
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         with:
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          components: rustfmt, clippy
-      - name: Format
-        run: cargo fmt --all -- --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Tests
-        run: cargo test --workspace
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-      - name: Tag gates
-        if: github.ref_type == 'tag'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: cargo run --bin adr -- release gates --mode tag --verify-tag "$RELEASE_TAG" --format github
-      - name: Verify-cut gates (manual dispatch)
-        if: github.ref_type != 'tag'
-        run: cargo run --bin adr -- release gates --mode verify-cut --allow-branch --format github
-      - name: Extract release notes and metadata
-        id: meta
-        run: |
-          version="$(cargo run -q --bin adr -- changelog notes --json | jq -r '.data.target_version // .data.current_version')"
-          cargo run -q --bin adr -- changelog notes --version "$version" --json | jq -r '.data.release_notes' > RELEASE_NOTES.md
-          test -s RELEASE_NOTES.md
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          case "$version" in *-*) echo "is_prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "is_prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-notes
-          path: RELEASE_NOTES.md
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
 
-  build-binaries:
-    name: Binary ${{ matrix.target }}
-    needs: release-gate
-    runs-on: ${{ matrix.os }}
+  wheels:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-13, target: x86_64-apple-darwin }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          targets: ${{ matrix.target }}
-      - name: Build
-        run: cargo build --release --locked --bin adr --target ${{ matrix.target }}
-      - name: Size gate and archive
-        shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          VERSION: ${{ needs.release-gate.outputs.version }}
-        run: |
-          ext=""; case "$TARGET" in *windows*) ext=".exe" ;; esac
-          bin="target/$TARGET/release/adr$ext"
-          size=$(wc -c < "$bin")
-          echo "binary size: $size"
-          test "$size" -lt 5242880
-          name="adrkit-$VERSION-$TARGET"
-          mkdir -p "dist/$name"
-          cp "$bin" "dist/$name/"
-          cp README.md CHANGELOG.md "dist/$name/"
-          cd dist
-          if [ -n "$ext" ]; then 7z a "$name.zip" "$name" >/dev/null; f="$name.zip"; else tar czf "$name.tar.gz" "$name"; f="$name.tar.gz"; fi
-          if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: binary-${{ matrix.target }}
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/*.sha256
-
-  build-wheels-and-sdist:
-    name: Wheel ${{ matrix.target }}
-    needs: release-gate
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, manylinux: musllinux_1_2 }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl, manylinux: musllinux_1_2 }
           - { os: ubuntu-latest, target: x86_64, manylinux: auto }
-          - { os: ubuntu-24.04-arm, target: aarch64, manylinux: auto }
-          - { os: macos-latest, target: aarch64, manylinux: "" }
-          - { os: windows-latest, target: x64, manylinux: "" }
+          - { os: ubuntu-latest, target: aarch64, manylinux: auto }
+          - { os: macos-latest, target: x86_64-apple-darwin, manylinux: "off" }
+          - { os: macos-latest, target: aarch64-apple-darwin, manylinux: "off" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, manylinux: "off" }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
+          persist-credentials: false
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
-          command: build
-          args: --release --out dist
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-      - name: Smoke test wheel
-        if: matrix.os != 'ubuntu-24.04-arm' || matrix.target == 'aarch64'
-        shell: bash
-        run: python3 tests/wheel_smoke.py dist/adrkit-*.whl
+          args: --release --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wheel-${{ matrix.os }}-${{ matrix.target }}
+          name: wheel-${{ matrix.target }}-${{ matrix.manylinux }}
           path: dist/*.whl
 
-  build-sdist:
-    name: Source distribution
-    needs: release-gate
+  sdist:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           command: sdist
@@ -152,55 +75,23 @@ jobs:
           name: sdist
           path: dist/*.tar.gz
 
-  publish-github-release:
-    name: Publish GitHub Release
-    if: github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
-    needs: [release-gate, build-binaries, build-wheels-and-sdist, build-sdist]
+  publish:
+    needs: [release-please, wheels, sdist]
     runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/adrkeep
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: write # attach artifacts to the GitHub Release
+      id-token: write # PyPI Trusted Publishing
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
-          merge-multiple: true
-      - name: Checksums
-        run: |
-          cd artifacts
-          sha256sum *.tar.gz *.zip *.whl > SHA256SUMS.txt
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            artifacts/*.tar.gz
-            artifacts/*.zip
-            artifacts/*.whl
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          IS_PRERELEASE: ${{ needs.release-gate.outputs.is_prerelease }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          flags=""
-          if [ "$IS_PRERELEASE" = "true" ]; then flags="--prerelease"; fi
-          gh release create "$RELEASE_TAG" artifacts/* --verify-tag --title "$RELEASE_TAG" --notes-file artifacts/RELEASE_NOTES.md $flags
-
-  deploy-pypi:
-    name: Publish to PyPI
-    if: github.ref_type == 'tag' && vars.ENABLE_PYPI_PUBLISH == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
-    needs: [publish-github-release]
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: "{wheel-*,sdist}"
           path: dist
           merge-multiple: true
+      - name: Attach to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          attestations: true
