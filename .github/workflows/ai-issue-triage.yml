@@ -4,16 +4,17 @@ on:
   issues:
     types: [opened, labeled]
 
-permissions:
-  contents: read
-  issues: write
-  models: read # Grants GITHUB_TOKEN access to GitHub Models free tier
+permissions: {}
 
 jobs:
   triage-issue:
     # Run on newly opened issues, or when manually re-triggered with the "ai-triage" label
     if: github.event.action == 'opened' || github.event.label.name == 'ai-triage'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # labels and the triage comment
+      models: read # GitHub Models free tier
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
