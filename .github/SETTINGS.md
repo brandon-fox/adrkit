@@ -35,8 +35,7 @@ when a workflow starts failing for no code reason.
   commit SHA" on. Allowlist (non-GitHub owners):
   `dtolnay/rust-toolchain@*, Swatinem/rust-cache@*, taiki-e/install-action@*,
   EmbarkStudios/cargo-deny-action@*, PyO3/maturin-action@*, zizmorcore/zizmor-action@*,
-  amannn/action-semantic-pull-request@*, codelytv/pr-size-labeler@*,
-  toshimaru/auto-author-assign@*, crazy-max/ghaction-github-labeler@*,
+  amannn/action-semantic-pull-request@*, crazy-max/ghaction-github-labeler@*,
   autofix-ci/action@*, codacy/codacy-coverage-reporter-action@*,
   googleapis/release-please-action@*, pypa/gh-action-pypi-publish@*,
   ossf/scorecard-action@*`. GitHub-owned (`actions/*`, `github/codeql-action/*`)

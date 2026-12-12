@@ -79,6 +79,21 @@ class GateAndRuleset(unittest.TestCase):
         self.assertIn("Conventional PR title", [j["name"] for j in jobs.values()])
 
 
+class NoNoise(unittest.TestCase):
+    """Workflows cut as noise in #92 stay cut."""
+
+    def test_removed_workflows_stay_removed(self):
+        for name in ("ai-spec-review.yml", "ai-issue-triage.yml", "security.yml", "label-sync.yml"):
+            self.assertFalse((WORKFLOWS / name).exists(), name)
+
+    def test_pr_automation_only_labels_and_checks_the_title(self):
+        uses = [s["uses"] for job in load("pr-automation.yml")["jobs"].values() for s in steps(job) if "uses" in s]
+        self.assertFalse([u for u in uses if "size-labeler" in u or "auto-author-assign" in u])
+
+    def test_scorecard_runs_weekly_not_on_every_push(self):
+        self.assertNotIn("push", load("scorecard.yml")["on"])
+
+
 class DraftPolicy(unittest.TestCase):
     """Drafts get fast feedback; the slow jobs start on ready_for_review."""
 
